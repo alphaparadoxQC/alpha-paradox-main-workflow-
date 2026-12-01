@@ -83,21 +83,8 @@ export const Navbar = ({ onCtaClick }) => {
           ))}
         </nav>
 
-        {/* Right: Launch Platform Direct CTA */}
-        <div className="hidden md:flex items-center space-x-3">
-          <Link
-            to="/home"
-            className="px-4 py-1.5 rounded-full bg-gradient-to-r from-[#3B0A6B] via-[#7B1FA2] to-[#00E5FF] text-white text-xs font-semibold uppercase tracking-wider shadow-[0_0_15px_rgba(0,229,255,0.25)] hover:shadow-[0_0_25px_rgba(0,229,255,0.45)] transition-all hover:scale-[1.02]"
-          >
-            Dashboard
-          </Link>
-          <Link
-            to="/auth"
-            className="px-3 py-1.5 rounded-full bg-white/[0.05] border border-white/10 text-white/80 hover:text-white hover:border-white/30 text-xs tracking-wider transition-all"
-          >
-            Sign In
-          </Link>
-        </div>
+        {/* Right spacer to keep center navigation balanced */}
+        <div className="hidden md:block w-[110px] sm:w-[130px]" aria-hidden="true" />
 
         {/* Mobile Hamburger Button */}
         <div className="flex md:hidden items-center space-x-2">
@@ -155,13 +142,6 @@ export const Navbar = ({ onCtaClick }) => {
               </a>
             ))}
             <div className="pt-3 border-t border-white/10 flex flex-col space-y-2">
-              <Link
-                to="/home"
-                onClick={() => setMobileMenuOpen(false)}
-                className="inline-flex w-full items-center justify-center py-2.5 px-4 rounded-full bg-gradient-to-r from-royal-amethyst via-[#7B1FA2] to-electric-cyan text-white text-xs font-semibold uppercase tracking-wider shadow-[0_0_20px_rgba(0,229,255,0.25)]"
-              >
-                OPEN WORKLOAD DASHBOARD
-              </Link>
               <Link
                 to="/composer"
                 onClick={() => setMobileMenuOpen(false)}
