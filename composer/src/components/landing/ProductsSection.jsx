@@ -1,5 +1,4 @@
 import React from "react";
-import { Link } from "react-router-dom";
 
 export const ProductsSection = () => {
   return (
@@ -44,83 +43,55 @@ export const ProductsSection = () => {
         </div>
       </div>
 
-      {/* Direct Interactive Launch Cards */}
+      {/* Overview Feature Cards (read-only) */}
       <div className="relative z-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 max-w-6xl w-full mt-12">
-        <Link
-          to="/composer"
-          className="group p-5 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-[#00E5FF]/40 backdrop-blur-md transition-all hover:-translate-y-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
-        >
+        <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#3B0A6B] to-[#00E5FF]/40 flex items-center justify-center text-white font-mono text-sm mb-3">
             QC
           </div>
-          <h3 className="text-sm font-semibold text-white group-hover:text-[#00E5FF] transition-colors">
+          <h3 className="text-sm font-semibold text-white">
             Quantum Composer
           </h3>
           <p className="text-xs text-white/60 mt-1 line-clamp-2">
             Visual multi-qubit circuit builder with statevector, density matrix, and QASM export.
           </p>
-          <div className="mt-3 text-[11px] font-mono text-[#00E5FF] flex items-center space-x-1">
-            <span>Launch Composer</span>
-            <span>&rarr;</span>
-          </div>
-        </Link>
+        </div>
 
-        <Link
-          to="/labs"
-          className="group p-5 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-[#00E5FF]/40 backdrop-blur-md transition-all hover:-translate-y-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
-        >
+        <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#7B1FA2] to-[#00E5FF]/40 flex items-center justify-center text-white font-mono text-sm mb-3">
             DL
           </div>
-          <h3 className="text-sm font-semibold text-white group-hover:text-[#00E5FF] transition-colors">
+          <h3 className="text-sm font-semibold text-white">
             6 Quantum Domain Labs
           </h3>
           <p className="text-xs text-white/60 mt-1 line-clamp-2">
             Chemistry VQE, QML, QAOA Optimization, Surface Codes, Cryptography, and Finance.
           </p>
-          <div className="mt-3 text-[11px] font-mono text-[#00E5FF] flex items-center space-x-1">
-            <span>Explore Labs</span>
-            <span>&rarr;</span>
-          </div>
-        </Link>
+        </div>
 
-        <Link
-          to="/eda"
-          className="group p-5 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-[#00E5FF]/40 backdrop-blur-md transition-all hover:-translate-y-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
-        >
+        <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#3B0A6B] to-[#7B1FA2] flex items-center justify-center text-white font-mono text-sm mb-3">
             EDA
           </div>
-          <h3 className="text-sm font-semibold text-white group-hover:text-[#00E5FF] transition-colors">
+          <h3 className="text-sm font-semibold text-white">
             Semiconductor EDA Studio
           </h3>
           <p className="text-xs text-white/60 mt-1 line-clamp-2">
             Multi-layer GDSII chip design, DRC verification, and electromagnetic simulations.
           </p>
-          <div className="mt-3 text-[11px] font-mono text-[#00E5FF] flex items-center space-x-1">
-            <span>Open EDA Studio</span>
-            <span>&rarr;</span>
-          </div>
-        </Link>
+        </div>
 
-        <Link
-          to="/lab"
-          className="group p-5 rounded-2xl bg-white/[0.03] border border-white/10 hover:border-[#00E5FF]/40 backdrop-blur-md transition-all hover:-translate-y-1 shadow-[0_8px_24px_rgba(0,0,0,0.5)]"
-        >
+        <div className="p-5 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-md shadow-[0_8px_24px_rgba(0,0,0,0.5)]">
           <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-[#0A3A44] to-[#00E5FF]/40 flex items-center justify-center text-white font-mono text-sm mb-3">
             NB
           </div>
-          <h3 className="text-sm font-semibold text-white group-hover:text-[#00E5FF] transition-colors">
+          <h3 className="text-sm font-semibold text-white">
             Quantum Notebook
           </h3>
           <p className="text-xs text-white/60 mt-1 line-clamp-2">
             Interactive Jupyter-style runtime for hybrid quantum-classical algorithms and execution.
           </p>
-          <div className="mt-3 text-[11px] font-mono text-[#00E5FF] flex items-center space-x-1">
-            <span>Open Notebook</span>
-            <span>&rarr;</span>
-          </div>
-        </Link>
+        </div>
       </div>
     </section>
   );

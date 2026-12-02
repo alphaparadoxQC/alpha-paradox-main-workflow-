@@ -1,10 +1,8 @@
 import React, { useState, useEffect } from "react";
-import { Link, useNavigate } from "react-router-dom";
 
-export const Navbar = ({ onCtaClick }) => {
+export const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const navigate = useNavigate();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -87,13 +85,7 @@ export const Navbar = ({ onCtaClick }) => {
         <div className="hidden md:block w-[110px] sm:w-[130px]" aria-hidden="true" />
 
         {/* Mobile Hamburger Button */}
-        <div className="flex md:hidden items-center space-x-2">
-          <Link
-            to="/composer"
-            className="px-2.5 py-1 rounded-full bg-gradient-to-r from-[#3B0A6B] to-[#00E5FF] text-white text-[10px] font-semibold uppercase tracking-wider"
-          >
-            Launch
-          </Link>
+        <div className="flex md:hidden items-center">
           <button
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -141,22 +133,6 @@ export const Navbar = ({ onCtaClick }) => {
                 {link.label}
               </a>
             ))}
-            <div className="pt-3 border-t border-white/10 flex flex-col space-y-2">
-              <Link
-                to="/composer"
-                onClick={() => setMobileMenuOpen(false)}
-                className="inline-flex w-full items-center justify-center py-2 px-4 rounded-full bg-white/[0.05] border border-white/15 text-white/80 text-xs tracking-wider"
-              >
-                QUANTUM COMPOSER
-              </Link>
-              <Link
-                to="/labs"
-                onClick={() => setMobileMenuOpen(false)}
-                className="inline-flex w-full items-center justify-center py-2 px-4 rounded-full bg-white/[0.05] border border-white/15 text-white/80 text-xs tracking-wider"
-              >
-                EXPLORE DOMAIN LABS
-              </Link>
-            </div>
           </div>
         </div>
       )}
