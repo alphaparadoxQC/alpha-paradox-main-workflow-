@@ -231,7 +231,7 @@ export default function ResultsPage({ session }) {
                 <MetaRow label="Circuit ID" value={job.id.replace('vqpu-', '').replace('job-', '')} />
                 <MetaRow label="Circuit Name" value={job.circuitName || 'Untitled'} />
                 <MetaRow label="Resource" value={job.processor === 'VQPU' ? "Alpha-Paradox vQPU (Cloud GPU)" : `Local ${job.processor}`} />
-                <MetaRow label="Backend" value={metadata.backend || (encoding.decoder ? `qldpc_bp_osd (${encoding.decoder})` : 'qldpc_virtual_chip')} />
+                <MetaRow label="Backend" value={metadata.backend || job.backends?.[0] || (encoding.decoder ? `qldpc_bp_osd (${encoding.decoder})` : 'qldpc_virtual_chip')} />
                 <MetaRow label="Status" value={job.status?.toUpperCase()} highlight={job.status === 'completed' ? '#10b981' : job.status === 'failed' ? '#ef4444' : '#eab308'} />
                 <MetaRow label="Noise Used" value={metadata.noiseModel ? (metadata.noiseModel.decoder ? 'Yes (Hardware-Extracted)' : 'Yes') : 'No'} />
               </div>
@@ -623,18 +623,26 @@ function buildQASM(circuit) {
     } else if (gate === 'barrier') {
       const qs = op.qubits?.map(q => `q[${q}]`).join(', ') || '';
       lines.push(`barrier ${qs};`);
-    } else if (gate === 'cx' || gate === 'cnot') {
-      lines.push(`cx q[${op.qubits[0]}], q[${op.qubits[1]}];`);
-    } else if (gate === 'cz') {
-      lines.push(`cz q[${op.qubits[0]}], q[${op.qubits[1]}];`);
-    } else if (gate === 'swap') {
-      lines.push(`swap q[${op.qubits[0]}], q[${op.qubits[1]}];`);
-    } else if (gate === 'ccx') {
-      lines.push(`ccx q[${op.qubits[0]}], q[${op.qubits[1]}], q[${op.qubits[2]}];`);
-    } else if (op.params && op.params.length > 0) {
-      lines.push(`${gate}(${op.params.join(',')}) q[${op.qubits[0]}];`);
+    } else if (gate === 'reset') {
+      lines.push(`reset q[${op.qubits[0]}];`);
+    } else if (gate === 'i' || gate === 'id') {
+      lines.push(`id q[${op.qubits[0]}];`);
+    } else if (gate === 'cx' || gate === 'cnot' || gate === 'cy' || gate === 'cz' || gate === 'ch' || gate === 'swap') {
+      const qasmGate = gate === 'cnot' ? 'cx' : gate;
+      lines.push(`${qasmGate} q[${op.qubits[0]}], q[${op.qubits[1]}];`);
+    } else if (gate === 'ccx' || gate === 'cswap') {
+      lines.push(`${gate} q[${op.qubits[0]}], q[${op.qubits[1]}], q[${op.qubits[2]}];`);
     } else {
-      lines.push(`${gate} q[${op.qubits[0]}];`);
+      const paramVals = Array.isArray(op.params)
+        ? op.params
+        : op.params && typeof op.params === 'object'
+          ? ['theta', 'phi', 'lambda']
+              .filter(k => op.params[k] !== undefined)
+              .map(k => op.params[k])
+          : [];
+      const paramStr = paramVals.length > 0 ? `(${paramVals.map(v => Number(v).toFixed(4)).join(',')})` : '';
+      const targetStr = (op.qubits || []).map(q => `q[${q}]`).join(', ');
+      lines.push(`${gate}${paramStr} ${targetStr};`);
     }
   }
   return lines.join('\n');

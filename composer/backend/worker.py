@@ -194,9 +194,12 @@ def execute_vqpu_job(
             return _run_cpu_simulation(self, circuit_json, shots, backend, noise_config)
 
     except Exception as e:
+        err_msg = str(e).strip()
+        if not err_msg or isinstance(e, KeyError):
+            err_msg = f"{type(e).__name__}: {repr(e.args[0]) if e.args else err_msg}"
         return {
             "status": "FAILED",
-            "error": str(e),
+            "error": err_msg,
             "traceback": traceback.format_exc(),
         }
 
@@ -539,7 +542,8 @@ def _run_cpu_simulation(self, circuit_json, shots, backend, noise_config):
 
     # Apply custom noise if enabled
     if noise_config and noise_config.get("noiseType") == "custom":
-        depol = noise_config.get("depolarizingError", {}).get("p", 0.0) if noise_config.get("depolarizingError", {}).get("enabled") else 0.0
+        depol_cfg = noise_config.get("depolarizingError", {})
+        depol = depol_cfg.get("probability", depol_cfg.get("p", 0.0)) if depol_cfg.get("enabled") else 0.0
         if depol > 0:
             uniform = np.ones(len(probs)) / len(probs)
             probs = (1.0 - depol) * probs + depol * uniform

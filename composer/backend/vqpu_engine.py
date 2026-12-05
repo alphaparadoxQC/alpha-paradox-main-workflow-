@@ -116,19 +116,70 @@ class QASMParser:
         }
 
     @staticmethod
+    def extract_params(params, keys=("theta", "phi", "lambda")):
+        """Normalize operation params from dict ({theta, phi, lambda}), list, or scalar into floats."""
+        if params is None:
+            return []
+        if isinstance(params, (int, float)):
+            return [float(params)]
+        if isinstance(params, (list, tuple)):
+            return [float(p) for p in params if p is not None]
+        if isinstance(params, dict):
+            values = []
+            for key in keys:
+                if key in params and params[key] is not None:
+                    values.append(float(params[key]))
+            if not values:
+                for key in ("angle", "gamma", "beta", "lam"):
+                    if key in params and params[key] is not None:
+                        values.append(float(params[key]))
+            if not values:
+                for v in params.values():
+                    if isinstance(v, (int, float)):
+                        values.append(float(v))
+            return values
+        return []
+
+    @staticmethod
+    def _param_at(params, idx=0, keys=("theta", "phi", "lambda"), default=0.0):
+        vals = QASMParser.extract_params(params, keys=keys)
+        return vals[idx] if idx < len(vals) else default
+
+    @staticmethod
     def to_qiskit_circuit(parsed):
         """
-        Convert parsed circuit dict to a Alpha QuantumCircuit.
-        Only used when Alpha is available on the GPU worker.
+        Convert parsed circuit dict to a Qiskit QuantumCircuit.
+        Supports both dict params ({theta, phi, lambda}) and list params ([theta, ...]).
         """
         try:
-            from qiskit import QuantumCircuit, QuantumRegister, ClassicalRegister
+            from qiskit import QuantumCircuit
 
             n_q = parsed["num_qubits"]
             n_c = parsed["num_clbits"] or n_q
             qc = QuantumCircuit(n_q, n_c)
 
+            p_at = QASMParser._param_at
+
+            def apply_qft(qc, qubits, inverse=False):
+                n_sub = len(qubits)
+                if inverse:
+                    for i in range(n_sub // 2):
+                        qc.swap(qubits[i], qubits[n_sub - 1 - i])
+                    for i in range(n_sub - 1, -1, -1):
+                        for j in range(n_sub - 1, i, -1):
+                            qc.cp(-np.pi / (2 ** (j - i)), qubits[j], qubits[i])
+                        qc.h(qubits[i])
+                else:
+                    for i in range(n_sub):
+                        qc.h(qubits[i])
+                        for j in range(i + 1, n_sub):
+                            qc.cp(np.pi / (2 ** (j - i)), qubits[j], qubits[i])
+                    for i in range(n_sub // 2):
+                        qc.swap(qubits[i], qubits[n_sub - 1 - i])
+
             gate_map = {
+                "I": lambda qc, qubits, params: qc.id(qubits[0]),
+                "ID": lambda qc, qubits, params: qc.id(qubits[0]),
                 "H": lambda qc, qubits, params: qc.h(qubits[0]),
                 "X": lambda qc, qubits, params: qc.x(qubits[0]),
                 "Y": lambda qc, qubits, params: qc.y(qubits[0]),
@@ -138,17 +189,51 @@ class QASMParser:
                 "T": lambda qc, qubits, params: qc.t(qubits[0]),
                 "TDG": lambda qc, qubits, params: qc.tdg(qubits[0]),
                 "SX": lambda qc, qubits, params: qc.sx(qubits[0]),
-                "RX": lambda qc, qubits, params: qc.rx(params[0] if params else 0, qubits[0]),
-                "RY": lambda qc, qubits, params: qc.ry(params[0] if params else 0, qubits[0]),
-                "RZ": lambda qc, qubits, params: qc.rz(params[0] if params else 0, qubits[0]),
-                "P": lambda qc, qubits, params: qc.p(params[0] if params else 0, qubits[0]),
+                "RX": lambda qc, qubits, params: qc.rx(p_at(params, 0, ("theta",)), qubits[0]),
+                "RY": lambda qc, qubits, params: qc.ry(p_at(params, 0, ("theta",)), qubits[0]),
+                "RZ": lambda qc, qubits, params: qc.rz(p_at(params, 0, ("theta",)), qubits[0]),
+                "P": lambda qc, qubits, params: qc.p(p_at(params, 0, ("lambda", "theta")), qubits[0]),
+                "U1": lambda qc, qubits, params: qc.p(p_at(params, 0, ("lambda", "theta")), qubits[0]),
+                "U": lambda qc, qubits, params: qc.u(
+                    p_at(params, 0, ("theta", "phi", "lambda")),
+                    p_at(params, 1, ("theta", "phi", "lambda")),
+                    p_at(params, 2, ("theta", "phi", "lambda")),
+                    qubits[0],
+                ),
+                "U3": lambda qc, qubits, params: qc.u(
+                    p_at(params, 0, ("theta", "phi", "lambda")),
+                    p_at(params, 1, ("theta", "phi", "lambda")),
+                    p_at(params, 2, ("theta", "phi", "lambda")),
+                    qubits[0],
+                ),
                 "CX": lambda qc, qubits, params: qc.cx(qubits[0], qubits[1]),
+                "CNOT": lambda qc, qubits, params: qc.cx(qubits[0], qubits[1]),
                 "CY": lambda qc, qubits, params: qc.cy(qubits[0], qubits[1]),
                 "CZ": lambda qc, qubits, params: qc.cz(qubits[0], qubits[1]),
+                "CH": lambda qc, qubits, params: qc.ch(qubits[0], qubits[1]),
                 "SWAP": lambda qc, qubits, params: qc.swap(qubits[0], qubits[1]),
+                "CP": lambda qc, qubits, params: qc.cp(p_at(params, 0, ("theta", "lambda")), qubits[0], qubits[1]),
+                "CRX": lambda qc, qubits, params: qc.crx(p_at(params, 0, ("theta",)), qubits[0], qubits[1]),
+                "CRY": lambda qc, qubits, params: qc.cry(p_at(params, 0, ("theta",)), qubits[0], qubits[1]),
+                "CRZ": lambda qc, qubits, params: qc.crz(p_at(params, 0, ("theta",)), qubits[0], qubits[1]),
+                "CU": lambda qc, qubits, params: qc.cu(
+                    p_at(params, 0, ("theta", "phi", "lambda")),
+                    p_at(params, 1, ("theta", "phi", "lambda")),
+                    p_at(params, 2, ("theta", "phi", "lambda")),
+                    0.0,
+                    qubits[0],
+                    qubits[1],
+                ),
+                "RXX": lambda qc, qubits, params: qc.rxx(p_at(params, 0, ("theta",)), qubits[0], qubits[1]),
+                "RYY": lambda qc, qubits, params: qc.ryy(p_at(params, 0, ("theta",)), qubits[0], qubits[1]),
+                "RZZ": lambda qc, qubits, params: qc.rzz(p_at(params, 0, ("theta",)), qubits[0], qubits[1]),
                 "CCX": lambda qc, qubits, params: qc.ccx(qubits[0], qubits[1], qubits[2]),
+                "CSWAP": lambda qc, qubits, params: qc.cswap(qubits[0], qubits[1], qubits[2]),
+                "MCX": lambda qc, qubits, params: qc.mcx(qubits[:-1], qubits[-1]),
+                "QFT": lambda qc, qubits, params: apply_qft(qc, qubits, inverse=False),
+                "IQFT": lambda qc, qubits, params: apply_qft(qc, qubits, inverse=True),
                 "MEASURE": lambda qc, qubits, params: None,  # Handled separately
-                "BARRIER": lambda qc, qubits, params: qc.barrier(*qubits),
+                "BARRIER": lambda qc, qubits, params: qc.barrier(*qubits) if qubits else qc.barrier(),
                 "RESET": lambda qc, qubits, params: qc.reset(qubits[0]),
             }
 
@@ -708,17 +793,21 @@ class AlphaParadoxVQPU:
                 state = apply_cx(state, qubits[1], qubits[0], n)
                 state = apply_cx(state, qubits[0], qubits[1], n)
             elif gate == "RZ":
-                angle = params[0] if params else 0
+                angle = QASMParser._param_at(params, 0, ("theta",))
                 rz = np.array([[np.exp(-1j * angle / 2), 0],
                                [0, np.exp(1j * angle / 2)]], dtype=complex)
                 state = apply_single(state, rz, qubits[0], n)
+            elif gate == "P":
+                angle = QASMParser._param_at(params, 0, ("lambda", "theta"))
+                p_mat = np.array([[1, 0], [0, np.exp(1j * angle)]], dtype=complex)
+                state = apply_single(state, p_mat, qubits[0], n)
             elif gate == "RX":
-                angle = params[0] if params else 0
+                angle = QASMParser._param_at(params, 0, ("theta",))
                 rx = np.array([[np.cos(angle / 2), -1j * np.sin(angle / 2)],
                                [-1j * np.sin(angle / 2), np.cos(angle / 2)]], dtype=complex)
                 state = apply_single(state, rx, qubits[0], n)
             elif gate == "RY":
-                angle = params[0] if params else 0
+                angle = QASMParser._param_at(params, 0, ("theta",))
                 ry = np.array([[np.cos(angle / 2), -np.sin(angle / 2)],
                                [np.sin(angle / 2), np.cos(angle / 2)]], dtype=complex)
                 state = apply_single(state, ry, qubits[0], n)
