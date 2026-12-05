@@ -1,9 +1,9 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
+import AlphaNeuralSchema from "../neural/AlphaNeuralSchema";
 
 export const AboutSection: React.FC = () => {
-  const [activeSchemaView, setActiveSchemaView] = useState<"all" | "part1" | "part2">("all");
 
   return (
     <section
@@ -37,120 +37,8 @@ export const AboutSection: React.FC = () => {
           </p>
         </div>
 
-        {/* Alpha Neural Schema Interactive Specification Viewer */}
-        <div className="relative p-4 sm:p-8 rounded-3xl bg-[#08080a]/90 border border-white/[0.08] backdrop-blur-xl shadow-[0_16px_50px_rgba(0,0,0,0.8)] space-y-6">
-          {/* Controls Header */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/[0.08] pb-4">
-            <div className="flex items-center space-x-3">
-              <span className="w-2 h-2 rounded-full bg-electric-cyan animate-pulse shadow-[0_0_8px_#00E5FF]" />
-              <span className="text-xs font-mono text-white/80 tracking-wider uppercase">
-                {activeSchemaView === "all"
-                  ? "FULL STACK SPECIFICATION (LAYERS 1 & 2)"
-                  : activeSchemaView === "part1"
-                  ? "PART 1: COGNITIVE & TCAD LAYERS (ULLA10)"
-                  : "PART 2: HARDWARE EXECUTION & DECODER (ULLA12)"}
-              </span>
-            </div>
-
-            {/* Segmented View Toggles */}
-            <div className="flex items-center space-x-1.5 bg-white/[0.03] p-1 rounded-xl border border-white/[0.06] self-start sm:self-auto">
-              <button
-                type="button"
-                onClick={() => setActiveSchemaView("all")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                  activeSchemaView === "all"
-                    ? "bg-[#3B0A6B] text-white border border-[#00E5FF]/40 shadow-[0_0_12px_rgba(0,229,255,0.2)]"
-                    : "text-white/60 hover:text-white hover:bg-white/[0.04]"
-                }`}
-              >
-                Full Stack
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveSchemaView("part1")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                  activeSchemaView === "part1"
-                    ? "bg-[#3B0A6B] text-white border border-[#00E5FF]/40 shadow-[0_0_12px_rgba(0,229,255,0.2)]"
-                    : "text-white/60 hover:text-white hover:bg-white/[0.04]"
-                }`}
-              >
-                Part 1 (ulla10)
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveSchemaView("part2")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono transition-all ${
-                  activeSchemaView === "part2"
-                    ? "bg-[#3B0A6B] text-white border border-[#00E5FF]/40 shadow-[0_0_12px_rgba(0,229,255,0.2)]"
-                    : "text-white/60 hover:text-white hover:bg-white/[0.04]"
-                }`}
-              >
-                Part 2 (ulla12)
-              </button>
-            </div>
-          </div>
-
-          {/* Schematic Diagram Canvases */}
-          <div className="space-y-6">
-            {(activeSchemaView === "all" || activeSchemaView === "part1") && (
-              <div className="relative group rounded-2xl overflow-hidden border border-white/[0.06] bg-black/60">
-                <div className="absolute top-3 left-4 z-10 px-2.5 py-1 rounded-md bg-black/75 border border-white/10 text-[10px] font-mono text-white/80">
-                  LAYER 01 // COGNITIVE, SYNAPTIC HUB & PHYSICAL TCAD
-                </div>
-                <img
-                  src="/images/ulla10.jpeg"
-                  alt="Alpha Neural Schema - Cognitive and Physical TCAD Layer (ulla10)"
-                  className="w-full h-auto object-contain select-none"
-                  loading="lazy"
-                />
-              </div>
-            )}
-
-            {activeSchemaView === "all" && (
-              <div className="flex items-center justify-center space-x-3 py-2 text-xs font-mono text-electric-cyan/70">
-                <span className="h-[1px] w-12 bg-gradient-to-r from-transparent to-[#00E5FF]/40" />
-                <span className="text-[10px] uppercase tracking-widest px-3 py-1 rounded-full bg-white/[0.02] border border-white/[0.06]">
-                  ▼ SYNAPSE W_9 / W_10 INTERCONNECT ▼
-                </span>
-                <span className="h-[1px] w-12 bg-gradient-to-l from-transparent to-[#00E5FF]/40" />
-              </div>
-            )}
-
-            {(activeSchemaView === "all" || activeSchemaView === "part2") && (
-              <div className="relative group rounded-2xl overflow-hidden border border-white/[0.06] bg-black/60">
-                <div className="absolute top-3 left-4 z-10 px-2.5 py-1 rounded-md bg-black/75 border border-white/10 text-[10px] font-mono text-white/80">
-                  LAYER 02 // HARDWARE EXECUTION & FAULT-TOLERANT QLDPC DECODER
-                </div>
-                <img
-                  src="/images/ulla12.jpeg"
-                  alt="Alpha Neural Schema - Hardware Execution and Decoder Layer (ulla12)"
-                  className="w-full h-auto object-contain select-none"
-                  loading="lazy"
-                />
-              </div>
-            )}
-          </div>
-
-          {/* Schema Legend / Technical Specs Bar */}
-          <div className="pt-4 border-t border-white/[0.08] grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-mono">
-            <div className="space-y-1">
-              <span className="text-white/40 uppercase text-[10px]">Logical Synapses</span>
-              <p className="text-white font-semibold">W_1 to W_12</p>
-            </div>
-            <div className="space-y-1">
-              <span className="text-white/40 uppercase text-[10px]">Physics Engines</span>
-              <p className="text-electric-cyan font-semibold">Schrödinger + HFSS 3D</p>
-            </div>
-            <div className="space-y-1">
-              <span className="text-white/40 uppercase text-[10px]">Target QPU</span>
-              <p className="text-white font-semibold">1,100 Transmons</p>
-            </div>
-            <div className="space-y-1">
-              <span className="text-white/40 uppercase text-[10px]">Error Correction</span>
-              <p className="text-[#C77DFF] font-semibold">QLDPC Bivariate (d=16)</p>
-            </div>
-          </div>
-        </div>
+        {/* Alpha Neural Schema Interactive Vector Specification */}
+        <AlphaNeuralSchema />
 
         {/* Mission & Vision Section (Reference Style) */}
         <div className="relative py-10 sm:py-16 space-y-20 sm:space-y-28 text-center max-w-5xl mx-auto">
@@ -237,7 +125,7 @@ export const AboutSection: React.FC = () => {
         </div>
 
         {/* 3 Core Strategic Pillars */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4">
+        <div id="solutions" className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 scroll-mt-20">
           {/* Pillar 1 */}
           <div className="group p-6 sm:p-8 rounded-2xl bg-white/[0.02] border border-white/[0.06] hover:border-[#3B0A6B]/60 hover:bg-white/[0.04] transition-all duration-300 space-y-3">
             <div className="flex items-center justify-between">
@@ -285,6 +173,12 @@ export const AboutSection: React.FC = () => {
               Advancing cryogenic thermal staging, microwave electronics, and superconducting qubit architectures engineered for zero-noise coherence.
             </p>
           </div>
+        </div>
+
+        {/* Contact & Enterprise Licensing Anchor */}
+        <div id="faqs" className="pt-12 border-t border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/60 font-mono scroll-mt-20">
+          <span>ALPHA PARADOX QC // FULL-STACK QUANTUM CO-DESIGN &amp; Q-EDA</span>
+          <span>sales@alphaparadox.com · Kolkata, IN</span>
         </div>
       </div>
     </section>

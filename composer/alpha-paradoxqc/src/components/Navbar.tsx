@@ -26,13 +26,10 @@ export const Navbar: React.FC<NavbarProps> = ({ onCtaClick }) => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
-  const DOMAIN_URL = process.env.NEXT_PUBLIC_DOMAIN_URL || "https://alphaparadoxqc.com";
-  const NOTEBOOK_DASHBOARD_URL = `${DOMAIN_URL}/home`;
-
-  const navLinks = [
+  const navLinks: Array<{ label: string; href: string; isExternalPage?: boolean }> = [
     { label: "Get to Know Us", href: "#about" },
     { label: "Technology", href: "#technology" },
-    { label: "Software solutions/Products", href: NOTEBOOK_DASHBOARD_URL, isExternalPage: true },
+    { label: "Software solutions/Products", href: "#products" },
     { label: "Problems & Solutions", href: "#solutions" },
     { label: "Contact Us", href: "#faqs" },
   ];
@@ -70,7 +67,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onCtaClick }) => {
         {/* Left: Brand Logo */}
         <div className="flex items-center space-x-3">
           <Link
-            href={DOMAIN_URL}
+            href="/"
             className="group flex items-center text-white/90 hover:text-white transition-colors"
           >
             {/* Logo Image */}
@@ -101,15 +98,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onCtaClick }) => {
           ))}
         </nav>
 
-        {/* Right CTA / Dashboard */}
-        <div className="hidden md:flex items-center space-x-4">
-          <a
-            href={NOTEBOOK_DASHBOARD_URL}
-            className="inline-flex items-center px-4 py-1.5 rounded-full bg-gradient-to-r from-royal-amethyst via-[#7B1FA2] to-electric-cyan text-white text-xs font-semibold tracking-wider uppercase border border-white/20 shadow-[0_0_20px_rgba(0,229,255,0.25)] hover:shadow-[0_0_25px_rgba(0,229,255,0.45)] hover:scale-105 transition-all duration-200"
-          >
-            DASHBOARD →
-          </a>
-        </div>
+        {/* Right spacer to keep center navigation balanced */}
+        <div className="hidden md:block w-[95px] sm:w-[115px]" aria-hidden="true" />
 
 
 
@@ -162,14 +152,6 @@ export const Navbar: React.FC<NavbarProps> = ({ onCtaClick }) => {
                 {link.label}
               </Link>
             ))}
-            <div className="pt-2 border-t border-white/10 flex flex-col space-y-2">
-              <a
-                href={NOTEBOOK_DASHBOARD_URL}
-                className="inline-flex w-full items-center justify-center py-2.5 px-4 rounded-full bg-gradient-to-r from-royal-amethyst via-[#7B1FA2] to-electric-cyan text-white text-xs font-semibold uppercase tracking-wider shadow-[0_0_20px_rgba(0,229,255,0.25)]"
-              >
-                OPEN DASHBOARD →
-              </a>
-            </div>
           </div>
         </div>
       )}

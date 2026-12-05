@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
 
 export const Navbar = () => {
   const [scrolled, setScrolled] = useState(false);
@@ -48,22 +49,22 @@ export const Navbar = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 flex items-center justify-between">
         {/* Left: Brand Logo */}
         <div className="flex items-center space-x-3">
-          <a
-            href="/"
+          <Link
+            to="/"
             className="group flex items-center text-white/90 hover:text-white transition-colors"
           >
             <div className="relative h-8 sm:h-9 w-[110px] sm:w-[130px] flex items-center flex-shrink-0">
               <img
-                src="/logo.png"
+                src="/images/logo.png"
                 alt="Alpha Paradox QC"
                 className="h-8 sm:h-9 object-contain object-left mix-blend-screen filter brightness-110"
                 onError={(e) => {
                   e.target.onerror = null;
-                  e.target.src = "/alpha-logo.png";
+                  e.target.src = "/logo.png";
                 }}
               />
             </div>
-          </a>
+          </Link>
         </div>
 
         {/* Center: Minimalist Links */}

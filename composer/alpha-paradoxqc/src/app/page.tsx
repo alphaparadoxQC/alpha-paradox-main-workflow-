@@ -1,6 +1,7 @@
 import { Navbar } from "@/components/Navbar";
 import { QuantumScrollytelling } from "@/components/QuantumScrollytelling";
 import { TechnologySection } from "@/components/TechnologySection";
+import { ProductsSection } from "@/components/ProductsSection";
 import { AboutSection } from "@/components/AboutSection";
 
 export default function Home() {
@@ -9,6 +10,7 @@ export default function Home() {
       <Navbar />
       <QuantumScrollytelling />
       <TechnologySection />
+      <ProductsSection />
       <AboutSection />
     </main>
   );

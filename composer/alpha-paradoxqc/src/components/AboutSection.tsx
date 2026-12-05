@@ -129,7 +129,7 @@ export const AboutSection: React.FC = () => {
         </div>
 
         {/* 3 Core Strategic Pillars */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4">
+        <div id="solutions" className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 scroll-mt-20">
           {/* Pillar 1 */}
           <div className="group p-6 sm:p-8 rounded-2xl bg-white/[0.02] border border-white/[0.06] hover:border-[#3B0A6B]/60 hover:bg-white/[0.04] transition-all duration-300 space-y-3">
             <div className="flex items-center justify-between">
@@ -177,6 +177,12 @@ export const AboutSection: React.FC = () => {
               Advancing cryogenic thermal staging, microwave electronics, and superconducting qubit architectures engineered for zero-noise coherence.
             </p>
           </div>
+        </div>
+
+        {/* Contact & Enterprise Licensing Anchor */}
+        <div id="faqs" className="pt-12 border-t border-white/[0.08] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-white/60 font-mono scroll-mt-20">
+          <span>ALPHA PARADOX QC // FULL-STACK QUANTUM CO-DESIGN &amp; Q-EDA</span>
+          <span>sales@alphaparadox.com · Kolkata, IN</span>
         </div>
       </div>
     </section>

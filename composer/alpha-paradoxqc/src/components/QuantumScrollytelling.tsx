@@ -17,7 +17,7 @@ const MILESTONES: HardwareMilestone[] = [
   {
     step: "01",
     side: "right",
-    range: [0.0, 0.15],
+    range: [0.0, 0.14],
     title: "Full-Stack Quantum Co-Design Platform",
     subtitle:
       "Alpha Notebook and Composer unify high-level algorithmic circuits with physical cryogenic transmon physics, co-designing QPU topology and multi-qubit Hamiltonian matrices before fabrication.",
@@ -25,7 +25,7 @@ const MILESTONES: HardwareMilestone[] = [
   {
     step: "02",
     side: "left",
-    range: [0.15, 0.4],
+    range: [0.18, 0.37],
     title: "Silicon EDA to Cleanroom GDSII Tapeout",
     subtitle:
       "Our Silicon EDA 2D/3D Engine translates schematic qubits into sub-micron lithography masks, generating DRC/LVS-verified GDSII layouts for Dolan Josephson junctions and coplanar waveguide resonators.",
@@ -33,7 +33,7 @@ const MILESTONES: HardwareMilestone[] = [
   {
     step: "03",
     side: "right",
-    range: [0.4, 0.65],
+    range: [0.41, 0.61],
     title: "Microwave Pulse Synthesis & AWG Control",
     subtitle:
       "The Microwave Pulse Engine compiles abstract gate operations into sub-nanosecond DRAG envelopes I(t) and Q(t), directly driving Arbitrary Waveform Generators to suppress state leakage into non-computational manifolds.",
@@ -41,7 +41,7 @@ const MILESTONES: HardwareMilestone[] = [
   {
     step: "04",
     side: "left",
-    range: [0.65, 0.85],
+    range: [0.65, 0.83],
     title: "Cryogenic Interconnect & 3D Packaging",
     subtitle:
       "Our 3D EM Solver computes high-frequency S-parameters and return loss (S11 < -25 dB) across superconducting coaxial feedlines, preserving microwave phase coherence from 300 K racks down to the 10 mK mixing chamber.",
@@ -49,7 +49,7 @@ const MILESTONES: HardwareMilestone[] = [
   {
     step: "05",
     side: "right",
-    range: [0.85, 1.0],
+    range: [0.87, 1.0],
     title: "Autonomous Real-Time QLDPC Decoder",
     subtitle:
       "The QLDPC Decoder Engine closes the hardware loop, extracting physical syndrome measurements and executing sub-microsecond BP-OSD correction on Bivariate Bicycle codes (d=16) within physical coherence windows.",
@@ -77,19 +77,19 @@ export const QuantumScrollytelling: React.FC = () => {
   // Helper to calculate target hardware horizontal glide ratio (-1 = left, +1 = right)
   const getHardwareTargetShift = useCallback((p: number): number => {
     const buffer = 0.035;
-    if (p <= 0.15 - buffer) return -1;
-    if (p < 0.15 + buffer) {
-      const t = (p - (0.15 - buffer)) / (2 * buffer);
+    if (p <= 0.16 - buffer) return -1;
+    if (p < 0.16 + buffer) {
+      const t = (p - (0.16 - buffer)) / (2 * buffer);
       return -1 + 2 * t;
     }
-    if (p <= 0.4 - buffer) return 1;
-    if (p < 0.4 + buffer) {
-      const t = (p - (0.4 - buffer)) / (2 * buffer);
+    if (p <= 0.39 - buffer) return 1;
+    if (p < 0.39 + buffer) {
+      const t = (p - (0.39 - buffer)) / (2 * buffer);
       return 1 - 2 * t;
     }
-    if (p <= 0.65 - buffer) return -1;
-    if (p < 0.65 + buffer) {
-      const t = (p - (0.65 - buffer)) / (2 * buffer);
+    if (p <= 0.63 - buffer) return -1;
+    if (p < 0.63 + buffer) {
+      const t = (p - (0.63 - buffer)) / (2 * buffer);
       return -1 + 2 * t;
     }
     if (p <= 0.85 - buffer) return 1;
@@ -348,10 +348,10 @@ export const QuantumScrollytelling: React.FC = () => {
     };
   }, [renderFrame, getHardwareTargetShift]);
 
-  // Calculate cross-fade opacity for each milestone stage
+  // Calculate cross-fade opacity for each milestone stage (non-overlapping transition windows)
   const calculateStageOpacity = useCallback(
     (start: number, end: number, isFirst: boolean, isLast: boolean): number => {
-      const buffer = 0.025; // 2.5% crossfade window
+      const buffer = 0.02; // 2% transition window matching gap between stages
 
       if (!isFirst && scrollProgress < start - buffer) return 0;
       if (!isLast && scrollProgress > end + buffer) return 0;
