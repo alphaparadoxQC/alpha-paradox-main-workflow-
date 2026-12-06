@@ -34,7 +34,7 @@ function renderOutput(output, cellId) {
       return <StreamOutput name={output.name} text={output.text} cellId={cellId} />;
     case 'display_data':
     case 'execute_result':
-      return <DisplayDataOutput data={output.data} />;
+      return <DisplayDataOutput data={output.data} cellId={cellId} />;
     case 'error':
       return <ErrorOutput ename={output.ename} evalue={output.evalue} traceback={output.traceback} />;
     default:
@@ -93,8 +93,12 @@ function StreamOutput({ name, text, cellId }) {
 }
 
 // ─── Display Data (images, HTML, LaTeX, plain text) ──────────────────────────
-function DisplayDataOutput({ data }) {
+function DisplayDataOutput({ data, cellId }) {
   if (!data) return null;
+
+  if (data['application/x-alpha-qasm']) {
+    return <InteractiveCircuitWidget cellId={cellId} qasm={data['application/x-alpha-qasm']} />;
+  }
 
   // Priority order: HTML > image/svg > image/png > text/latex > text/plain
   if (data['text/html']) {

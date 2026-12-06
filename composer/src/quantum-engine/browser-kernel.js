@@ -103,6 +103,20 @@ export async function executeInBrowser(code, cellId = 'cell') {
         name: 'stdout',
         text: result.stdout
       });
+    }
+
+    if (result.circuits && result.circuits.length > 0) {
+      const latestCircuit = result.circuits[result.circuits.length - 1];
+      outputs.push({
+        output_type: 'display_data',
+        data: {
+          'application/x-alpha-qasm': latestCircuit.toOpenQASM(),
+          'text/plain': ''
+        }
+      });
+    }
+
+    if (outputs.length > 0) {
       return { status: 'success', outputs, variables: result.variables };
     }
 

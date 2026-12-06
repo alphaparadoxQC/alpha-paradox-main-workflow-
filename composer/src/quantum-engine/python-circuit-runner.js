@@ -824,6 +824,79 @@ class PyQuantumCircuit {
       operations: this.operations
     });
   }
+
+  toOpenQASM() {
+    const nQ = Math.max(1, this.numQubits);
+    const nC = Math.max(this.numClbits, 0);
+    const lines = [
+      'OPENQASM 2.0;',
+      'include "qelib1.inc";',
+      `qreg q[${nQ}];`,
+      ...(nC > 0 ? [`creg c[${nC}];`] : [])
+    ];
+    const fmtNum = (v) => (typeof v === 'number' && !Number.isNaN(v) ? String(v) : '0.5');
+
+    for (const op of this.operations) {
+      const g = (op.gate || '').toUpperCase();
+      const qs = op.qubits || [];
+      if (g === 'COMPOSITE') {
+        const lbl = (op.label || '').toUpperCase();
+        if (lbl === 'QFT' || lbl === 'IQFT') {
+          const isInv = lbl === 'IQFT';
+          const n = qs.length;
+          if (isInv) {
+            for (let i = 0; i < Math.floor(n / 2); i++) {
+              lines.push(`swap q[${qs[i]}],q[${qs[n - 1 - i]}];`);
+            }
+            for (let j = 0; j < n; j++) {
+              for (let m = 0; m < j; m++) {
+                lines.push(`cp(${-Math.PI / Math.pow(2, j - m)}) q[${qs[m]}],q[${qs[j]}];`);
+              }
+              lines.push(`h q[${qs[j]}];`);
+            }
+          } else {
+            for (let j = n - 1; j >= 0; j--) {
+              lines.push(`h q[${qs[j]}];`);
+              for (let m = j - 1; m >= 0; m--) {
+                lines.push(`cp(${Math.PI / Math.pow(2, j - m)}) q[${qs[m]}],q[${qs[j]}];`);
+              }
+            }
+            for (let i = 0; i < Math.floor(n / 2); i++) {
+              lines.push(`swap q[${qs[i]}],q[${qs[n - 1 - i]}];`);
+            }
+          }
+        }
+        continue;
+      }
+      if (g === 'MCX') {
+        if (qs.length === 2) lines.push(`cx q[${qs[0]}],q[${qs[1]}];`);
+        else lines.push(`ccx q[${qs[0]}],q[${qs[1]}],q[${qs[qs.length - 1]}];`);
+        continue;
+      }
+      if (g === 'BARRIER') {
+        if (qs.length > 0) lines.push(`barrier ${qs.map((q) => `q[${q}]`).join(',')};`);
+        continue;
+      }
+      if (g === 'MEASURE') {
+        const cl = op.clbits && op.clbits.length > 0 ? op.clbits[0] : 0;
+        if (nC > 0) lines.push(`measure q[${qs[0]}] -> c[${cl}];`);
+        continue;
+      }
+      if (g === 'RESET') {
+        lines.push(`reset q[${qs[0]}];`);
+        continue;
+      }
+      const p = op.params || [];
+      if (['RX', 'RY', 'RZ', 'P', 'CP', 'CRX', 'CRY', 'CRZ', 'RXX', 'RYY', 'RZZ'].includes(g)) {
+        lines.push(`${g.toLowerCase()}(${fmtNum(p[0])}) ${qs.map((q) => `q[${q}]`).join(',')};`);
+      } else if (g === 'U') {
+        lines.push(`u(${fmtNum(p[0])},${fmtNum(p[1])},${fmtNum(p[2])}) q[${qs[0]}];`);
+      } else {
+        lines.push(`${g.toLowerCase()} ${qs.map((q) => `q[${q}]`).join(',')};`);
+      }
+    }
+    return lines.join('\n') + '\n';
+  }
 }
 
 // ─── Interpreter ─────────────────────────────────────────────────────────────

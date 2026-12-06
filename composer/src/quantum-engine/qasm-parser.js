@@ -352,10 +352,11 @@ function parseGateLine(qc, line) {
   const gateMap = {
     h: 'H', x: 'X', y: 'Y', z: 'Z', s: 'S', sdg: 'SDG',
     t: 'T', tdg: 'TDG', sx: 'SX', id: 'I',
-    cx: 'CX', cy: 'CY', cz: 'CZ', swap: 'SWAP',
+    cx: 'CX', cy: 'CY', cz: 'CZ', ch: 'CH', swap: 'SWAP',
     ccx: 'CCX', cswap: 'CSWAP',
     rx: 'RX', ry: 'RY', rz: 'RZ', p: 'P', u: 'U',
-    cp: 'CP', crz: 'CRZ',
+    cp: 'CP', crx: 'CRX', cry: 'CRY', crz: 'CRZ',
+    rxx: 'RXX', ryy: 'RYY', rzz: 'RZZ',
     measure: 'MEASURE', barrier: 'BARRIER', reset: 'RESET'
   };
 
@@ -367,7 +368,10 @@ function parseGateLine(qc, line) {
     case 'RX': case 'RY': case 'RZ': paramObj.theta = params[0]; break;
     case 'P': paramObj.lambda = params[0]; break;
     case 'U': paramObj.theta = params[0]; paramObj.phi = params[1]; paramObj.lambda = params[2]; break;
-    case 'CP': case 'CRZ': paramObj.theta = params[0]; break;
+    case 'CP': case 'CRX': case 'CRY': case 'CRZ':
+    case 'RXX': case 'RYY': case 'RZZ':
+      paramObj.theta = params[0];
+      break;
   }
 
   qc.addGate(internalName, qubits.length === 1 ? qubits[0] : qubits, paramObj, clbits.length > 0 ? clbits : []);
