@@ -82,9 +82,12 @@ function StreamOutput({ name, text, cellId }) {
     );
   }
 
+  const cleanText = stripAnsi(text);
+  const hasCircuitBox = typeof cleanText === 'string' && /[┌┐└┘├┤┼═║]/.test(cleanText);
+
   return (
-    <pre className={`output-stream output-stream--${name}`}>
-      {stripAnsi(text)}
+    <pre className={`output-stream output-stream--${name}${hasCircuitBox ? ' output-stream--circuit' : ''}`}>
+      {cleanText}
     </pre>
   );
 }

@@ -624,6 +624,15 @@
   margin: 0;
 }
 
+.output-stream--circuit {
+  white-space: pre;
+  word-break: normal;
+  overflow-x: auto;
+  line-height: 1.18;
+  letter-spacing: 0;
+  font-variant-ligatures: none;
+}
+
 .output-stream--stdout {
   color: #d1d5db;
 }
