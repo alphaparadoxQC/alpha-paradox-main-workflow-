@@ -112,10 +112,17 @@ export default function ChemistryLabPage({ session }) {
   // 3D Conformer Viewer View Mode & Camera Rotation
   const [viewMode, setViewMode] = useState('ball_stick'); // 'ball_stick'| 'space_filling'| 'wireframe'
   const canvasRef = useRef(null);
-  const [rotX, setRotX] = useState(0.3);
-  const [rotY, setRotY] = useState(0.5);
+  const canvasWrapperRef = useRef(null);
+  const [canvasSize, setCanvasSize] = useState({ width: 700, height: 340 });
+  const [rotX, setRotX] = useState(0.32);
+  const [rotY, setRotY] = useState(-0.42);
+  const [zoom, setZoom] = useState(1.0);
+  const [autoRotate, setAutoRotate] = useState(true);
+  const [hoveredAtomIdx, setHoveredAtomIdx] = useState(null);
   const isDraggingRef = useRef(false);
+  const dragMovedRef = useRef(false);
   const lastMousePosRef = useRef({ x: 0, y: 0 });
+  const projectedAtomsRef = useRef([]);
 
   // Update molecule parameters when selected molecule changes
   useEffect(() =>{
@@ -383,169 +390,418 @@ export default function ChemistryLabPage({ session }) {
     navigate('/composer');
   };
 
-  // 3D Molecular Conformer Canvas Mouse Rotation
-  const handleMouseDown = (e) =>{
+  // Measure 3D Conformer container responsively for crisp 1:1 HiDPI spheres
+  useEffect(() => {
+    const wrapper = canvasWrapperRef.current;
+    if (!wrapper) return;
+    const measure = () => {
+      const w = Math.max(280, Math.round(wrapper.clientWidth));
+      const h = Math.max(280, Math.round(wrapper.clientHeight || 340));
+      setCanvasSize(prev => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(wrapper);
+      return () => ro.disconnect();
+    }
+  }, []);
+
+  // Gentle auto-rotation when idle
+  useEffect(() => {
+    if (!autoRotate) return;
+    let rafId;
+    const tick = () => {
+      if (!isDraggingRef.current && hoveredAtomIdx === null) {
+        setRotY(prev => prev + 0.0045);
+      }
+      rafId = requestAnimationFrame(tick);
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [autoRotate, hoveredAtomIdx]);
+
+  // Smooth scroll-to-zoom inside conformer canvas without scrolling outer page
+  useEffect(() => {
+    const wrapper = canvasWrapperRef.current;
+    if (!wrapper) return;
+    const onWheel = (e) => {
+      e.preventDefault();
+      const factor = e.deltaY < 0 ? 1.08 : 0.92;
+      setZoom(prev => Math.max(0.55, Math.min(2.5, Number((prev * factor).toFixed(3)))));
+    };
+    wrapper.addEventListener('wheel', onWheel, { passive: false });
+    return () => wrapper.removeEventListener('wheel', onWheel);
+  }, []);
+
+  // Hit-test pointer against depth-sorted projected atoms (front-most first)
+  const hitTestAtom = (clientX, clientY) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+    const hits = projectedAtomsRef.current;
+    for (let i = hits.length - 1; i >= 0; i--) {
+      const a = hits[i];
+      const dx = px - a.px;
+      const dy = py - a.py;
+      if (dx * dx + dy * dy <= Math.pow(a.renderRadius + 4, 2)) {
+        return a.idx;
+      }
+    }
+    return null;
+  };
+
+  // 3D Molecular Conformer Canvas Mouse Rotation, Hover & Atom Click Inspection
+  const handleMouseDown = (e) => {
     isDraggingRef.current = true;
+    dragMovedRef.current = false;
     lastMousePosRef.current = { x: e.clientX, y: e.clientY };
   };
 
-  const handleMouseMove = (e) =>{
-    if (!isDraggingRef.current) return;
-    const dx = e.clientX - lastMousePosRef.current.x;
-    const dy = e.clientY - lastMousePosRef.current.y;
-    setRotY(prev =>prev + dx * 0.015);
-    setRotX(prev =>Math.max(-Math.PI / 2, Math.min(Math.PI / 2, prev + dy * 0.015)));
-    lastMousePosRef.current = { x: e.clientX, y: e.clientY };
+  const handleMouseMove = (e) => {
+    if (isDraggingRef.current) {
+      const dx = e.clientX - lastMousePosRef.current.x;
+      const dy = e.clientY - lastMousePosRef.current.y;
+      if (Math.abs(dx) > 1.5 || Math.abs(dy) > 1.5) dragMovedRef.current = true;
+      setRotY(prev => prev + dx * 0.014);
+      setRotX(prev => Math.max(-Math.PI / 2, Math.min(Math.PI / 2, prev + dy * 0.014)));
+      lastMousePosRef.current = { x: e.clientX, y: e.clientY };
+    } else {
+      const hit = hitTestAtom(e.clientX, e.clientY);
+      setHoveredAtomIdx(prev => (prev === hit ? prev : hit));
+    }
   };
 
-  const handleMouseUp = () =>{
+  const handleMouseUp = (e) => {
+    if (isDraggingRef.current && !dragMovedRef.current) {
+      const hit = hitTestAtom(e.clientX, e.clientY);
+      if (hit !== null) {
+        setActiveHighlightAtom(prev => (prev === hit ? null : hit));
+      } else {
+        setActiveHighlightAtom(null);
+      }
+    }
     isDraggingRef.current = false;
   };
 
-  // Draw 3D Molecular Conformer on HTML5 Canvas
-  useEffect(() =>{
+  const handleMouseLeaveCanvas = () => {
+    isDraggingRef.current = false;
+    setHoveredAtomIdx(null);
+  };
+
+  // Draw Studio-Grade 3D Molecular Conformer on HiDPI HTML5 Canvas
+  useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const width = canvas.width;
-    const height = canvas.height;
-    ctx.clearRect(0, 0, width, height);
+    const width = canvasSize.width;
+    const height = canvasSize.height;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Dark grid background
-    ctx.fillStyle = '#060a12';
+    // Rich radial studio backdrop
+    const bgGrad = ctx.createRadialGradient(width * 0.5, height * 0.46, 20, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
+    bgGrad.addColorStop(0, '#0b1629');
+    bgGrad.addColorStop(0.55, '#070c17');
+    bgGrad.addColorStop(1, '#04070e');
+    ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.03)';
+    // Subtle scientific reference micro-grid
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.04)';
     ctx.lineWidth = 1;
-    for (let x = 0; x < width; x += 24) {
+    for (let x = (width % 28) / 2; x < width; x += 28) {
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, height);
       ctx.stroke();
     }
-    for (let y = 0; y < height; y += 24) {
+    for (let y = (height % 28) / 2; y < height; y += 28) {
       ctx.beginPath();
       ctx.moveTo(0, y);
       ctx.lineTo(width, y);
       ctx.stroke();
     }
 
-    const atoms = mol.atoms || [
-      { element: 'H', x: 0, y: 0, z: -bondLength / 2, color: '#e2e8f0', radius: 14 },
-      { element: 'H', x: 0, y: 0, z: bondLength / 2, color: '#e2e8f0', radius: 14 }
-    ];
-    const bonds = mol.bonds || [];
-
-    // Scale and center atoms
-    const scale = Math.min(width, height) / 7.5;
     const cx = width / 2;
     const cy = height / 2;
 
-    // Rotation matrices
+    // Subtle orbital equator guide ring
+    ctx.save();
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+    ctx.setLineDash([4, 6]);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy + height * 0.02, Math.min(width, height) * 0.37, Math.min(width, height) * 0.14, 0, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    const rawAtoms = (mol.atoms && mol.atoms.length > 0)
+      ? mol.atoms
+      : [
+          { element: 'H', x: 0, y: 0, z: -bondLength / 2, color: '#f8fafc', radius: 9 },
+          { element: 'H', x: 0, y: 0, z: bondLength / 2, color: '#f8fafc', radius: 9 }
+        ];
+    const bonds = mol.bonds || (rawAtoms.length === 2 ? [[0, 1]] : []);
+
+    // Normalize coordinates around centroid (0,0,0) and apply interactive diatomic stretch if 2 atoms
+    const centX = rawAtoms.reduce((s, a) => s + (a.x || 0), 0) / rawAtoms.length;
+    const centY = rawAtoms.reduce((s, a) => s + (a.y || 0), 0) / rawAtoms.length;
+    const centZ = rawAtoms.reduce((s, a) => s + (a.z || 0), 0) / rawAtoms.length;
+
+    let centeredAtoms = rawAtoms.map((a, idx) => ({
+      ...a,
+      idx,
+      cx: (a.x || 0) - centX,
+      cy: (a.y || 0) - centY,
+      cz: (a.z || 0) - centZ,
+    }));
+
+    if (centeredAtoms.length === 2 && bondLength) {
+      const a0 = centeredAtoms[0];
+      const a1 = centeredAtoms[1];
+      const dist = Math.hypot(a1.cx - a0.cx, a1.cy - a0.cy, a1.cz - a0.cz) || 1;
+      const ratio = bondLength / dist;
+      centeredAtoms = centeredAtoms.map(a => ({
+        ...a,
+        cx: a.cx * ratio,
+        cy: a.cy * ratio,
+        cz: a.cz * ratio,
+      }));
+    }
+
+    const maxExtent = Math.max(
+      1.1,
+      ...centeredAtoms.map(a => Math.hypot(a.cx, a.cy, a.cz))
+    );
+    // Automatically fit ~78% of smaller canvas dimension, scaled smoothly by zoom
+    const fitScale = ((Math.min(width, height) * 0.78) / (maxExtent * 2.05)) * zoom;
+
+    const cpkPalette = {
+      H: { base: '#e2e8f0', hi: '#ffffff', rim: '#94a3b8', text: '#0f172a', r: 10 },
+      C: { base: '#64748b', hi: '#e2e8f0', rim: '#1e293b', text: '#f8fafc', r: 16 },
+      N: { base: '#3b82f6', hi: '#bfdbfe', rim: '#1e3a8a', text: '#ffffff', r: 15 },
+      O: { base: '#ef4444', hi: '#fecaca', rim: '#7f1d1d', text: '#ffffff', r: 15 },
+      S: { base: '#eab308', hi: '#fef08a', rim: '#713f12', text: '#0f172a', r: 18 },
+      Fe: { base: '#f97316', hi: '#fed7aa', rim: '#7c2d12', text: '#ffffff', r: 20 },
+      F: { base: '#22c55e', hi: '#bbf7d0', rim: '#14532d', text: '#ffffff', r: 14 },
+      Cl: { base: '#10b981', hi: '#a7f3d0', rim: '#064e3b', text: '#ffffff', r: 17 },
+      Li: { base: '#a855f7', hi: '#e9d5ff', rim: '#581c87', text: '#ffffff', r: 18 },
+      Be: { base: '#84cc16', hi: '#ecfccb', rim: '#3f6212', text: '#0f172a', r: 16 },
+    };
+
     const cosX = Math.cos(rotX);
     const sinX = Math.sin(rotX);
     const cosY = Math.cos(rotY);
     const sinY = Math.sin(rotY);
+    const fovDist = Math.max(4.5, maxExtent * 2.8);
 
-    const projectedAtoms = atoms.map((atom, idx) =>{
-      // Rotate around Y then X
-      const x1 = atom.x * cosY + atom.z * sinY;
-      const z1 = -atom.x * sinY + atom.z * cosY;
-      const y2 = atom.y * cosX - z1 * sinX;
-      const z2 = atom.y * sinX + z1 * cosX;
+    const projectedAtoms = centeredAtoms.map((atom) => {
+      const x1 = atom.cx * cosY + atom.cz * sinY;
+      const z1 = -atom.cx * sinY + atom.cz * cosY;
+      const y2 = atom.cy * cosX - z1 * sinX;
+      const z2 = atom.cy * sinX + z1 * cosX;
 
-      const px = cx + x1 * scale;
-      const py = cy + y2 * scale;
-      const depth = z2;
+      const persp = Math.max(0.68, Math.min(1.42, fovDist / (fovDist - z2)));
+      const px = cx + x1 * fitScale * persp;
+      const py = cy + y2 * fitScale * persp;
 
-      let baseRadius = atom.radius || (atom.element === 'H'? 12 : atom.element === 'C'? 18 : 20);
-      if (viewMode === 'space_filling') baseRadius *= 1.8;
-      if (viewMode === 'wireframe') baseRadius *= 0.5;
+      const pal = cpkPalette[atom.element] || {
+        base: atom.color || '#38bdf8',
+        hi: '#ffffff',
+        rim: '#0f172a',
+        text: '#ffffff',
+        r: atom.radius ? Math.max(12, atom.radius * 1.45) : 16,
+      };
+      let baseRadius = pal.r * Math.min(1.25, Math.max(0.85, zoom * 0.85 + 0.15));
+      if (viewMode === 'space_filling') baseRadius *= 1.85;
+      if (viewMode === 'wireframe') baseRadius *= 0.44;
+
+      const depthNorm = (z2 + maxExtent) / (2 * maxExtent || 1); // 0 = back, 1 = front
 
       return {
         ...atom,
-        idx,
         px,
         py,
-        depth,
-        renderRadius: Math.max(4, baseRadius * (1 + depth * 0.15))
+        depth: z2,
+        depthNorm: Math.max(0, Math.min(1, depthNorm)),
+        persp,
+        palette: pal,
+        renderRadius: Math.max(4, baseRadius * persp),
       };
     });
 
-    // Draw Covalent Bonds
+    // Save depth-sorted atoms for accurate pointer hit-testing
+    const sortedForHit = [...projectedAtoms].sort((a, b) => a.depth - b.depth);
+    projectedAtomsRef.current = sortedForHit;
+
+    // Build unified depth-sorted primitive list (bonds + atoms) so front atoms occlude back bonds cleanly
+    const renderItems = [];
     if (viewMode !== 'space_filling') {
-      ctx.lineWidth = viewMode === 'wireframe'? 1.5 : 4;
-      bonds.forEach(([i, j]) =>{
+      bonds.forEach(([i, j], bIdx) => {
         const a1 = projectedAtoms[i];
         const a2 = projectedAtoms[j];
         if (!a1 || !a2) return;
-
-        const grad = ctx.createLinearGradient(a1.px, a1.py, a2.px, a2.py);
-        grad.addColorStop(0, a1.color || '#94a3b8');
-        grad.addColorStop(1, a2.color || '#94a3b8');
-        ctx.strokeStyle = grad;
-
-        ctx.beginPath();
-        ctx.moveTo(a1.px, a1.py);
-        ctx.lineTo(a2.px, a2.py);
-        ctx.stroke();
+        const order = (mol.bondOrders && mol.bondOrders[bIdx]) || 1;
+        renderItems.push({
+          kind: 'bond',
+          depth: (a1.depth + a2.depth) * 0.5,
+          a1,
+          a2,
+          order,
+        });
       });
     }
+    sortedForHit.forEach((atom) => {
+      renderItems.push({ kind: 'atom', depth: atom.depth, atom });
+    });
+    renderItems.sort((a, b) => a.depth - b.depth);
 
-    // Sort atoms by depth (Painter's algorithm)
-    const sortedAtoms = [...projectedAtoms].sort((a, b) =>a.depth - b.depth);
+    const drawBondCylinder = (x1, y1, x2, y2, thickness, c1, c2, alpha, dashed = false) => {
+      ctx.save();
+      ctx.globalAlpha = alpha;
+      ctx.lineCap = 'round';
+      if (dashed) ctx.setLineDash([5, 4]);
 
-    // Draw Atoms
-    sortedAtoms.forEach(atom =>{
-      const isHighlighted = (activeHighlightAtom !== null && atom.idx === activeHighlightAtom) ||
-        (activeWorkflow === 'p450_oxidation'&& (atom.idx === mol.p450SoftSpotAtom || atom.element === 'C'));
+      // Dark outer casing for crisp 3D depth separation
+      ctx.strokeStyle = 'rgba(2, 6, 23, 0.85)';
+      ctx.lineWidth = thickness + 2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
 
-      // Halo Highlight for active atom or P450 soft spot
-      if (isHighlighted) {
+      // Main CPK shaded bond core
+      const grad = ctx.createLinearGradient(x1, y1, x2, y2);
+      grad.addColorStop(0, c1);
+      grad.addColorStop(0.5, '#cbd5e1');
+      grad.addColorStop(1, c2);
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = thickness;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+
+      // Subtle glossy highlight ridge
+      if (!dashed && thickness >= 4) {
+        ctx.strokeStyle = 'rgba(255, 255, 255, 0.28)';
+        ctx.lineWidth = Math.max(1, thickness * 0.25);
         ctx.beginPath();
-        ctx.arc(atom.px, atom.py, atom.renderRadius + 9, 0, Math.PI * 2);
-        ctx.fillStyle = activeHighlightAtom === atom.idx ? 'rgba(56, 189, 248, 0.35)': 'rgba(239, 68, 68, 0.28)';
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    renderItems.forEach((item) => {
+      if (item.kind === 'bond') {
+        const { a1, a2, order } = item;
+        const dx = a2.px - a1.px;
+        const dy = a2.py - a1.py;
+        const len = Math.hypot(dx, dy) || 1;
+        const ux = dx / len;
+        const uy = dy / len;
+        const nx = -uy;
+        const ny = ux;
+        // Trim bond ends to meet spherical shells cleanly without slicing across atom labels
+        const trim1 = Math.min(len * 0.36, a1.renderRadius * 0.72);
+        const trim2 = Math.min(len * 0.36, a2.renderRadius * 0.72);
+        const bx1 = a1.px + ux * trim1;
+        const by1 = a1.py + uy * trim1;
+        const bx2 = a2.px - ux * trim2;
+        const by2 = a2.py - uy * trim2;
+        const avgDepthAlpha = 0.65 + 0.35 * ((a1.depthNorm + a2.depthNorm) * 0.5);
+        const thickness = viewMode === 'wireframe' ? 2.0 : Math.max(4.5, 6.2 * ((a1.persp + a2.persp) * 0.5));
+
+        if (order === 2) {
+          const off = viewMode === 'wireframe' ? 2.6 : 4.0;
+          drawBondCylinder(bx1 + nx * off, by1 + ny * off, bx2 + nx * off, by2 + ny * off, thickness * 0.68, a1.palette.base, a2.palette.base, avgDepthAlpha);
+          drawBondCylinder(bx1 - nx * off, by1 - ny * off, bx2 - nx * off, by2 - ny * off, thickness * 0.68, a1.palette.base, a2.palette.base, avgDepthAlpha);
+        } else if (order === 1.5) {
+          const off = viewMode === 'wireframe' ? 2.4 : 3.5;
+          drawBondCylinder(bx1 + nx * off * 0.45, by1 + ny * off * 0.45, bx2 + nx * off * 0.45, by2 + ny * off * 0.45, thickness * 0.78, a1.palette.base, a2.palette.base, avgDepthAlpha);
+          drawBondCylinder(bx1 - nx * off, by1 - ny * off, bx2 - nx * off, by2 - ny * off, Math.max(1.8, thickness * 0.42), '#38bdf8', '#38bdf8', avgDepthAlpha * 0.75, true);
+        } else {
+          drawBondCylinder(bx1, by1, bx2, by2, thickness, a1.palette.base, a2.palette.base, avgDepthAlpha);
+        }
+        return;
+      }
+
+      const atom = item.atom;
+      const isSelected = activeHighlightAtom === atom.idx;
+      const isHovered = hoveredAtomIdx === atom.idx;
+      const isP450SoftSpot = activeWorkflow === 'p450_oxidation' && atom.idx === 2;
+      const alpha = 0.78 + 0.22 * atom.depthNorm;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      // Selection / Hover / Active-site Halo
+      if (isSelected || isHovered || isP450SoftSpot) {
+        const haloColor = isSelected ? '#38bdf8' : isHovered ? '#34d399' : '#f59e0b';
+        const haloFill = isSelected ? 'rgba(56, 189, 248, 0.24)' : isHovered ? 'rgba(52, 211, 153, 0.20)' : 'rgba(245, 158, 11, 0.20)';
+        ctx.beginPath();
+        ctx.arc(atom.px, atom.py, atom.renderRadius + 7, 0, Math.PI * 2);
+        ctx.fillStyle = haloFill;
         ctx.fill();
-        ctx.strokeStyle = activeHighlightAtom === atom.idx ? '#38bdf8': '#ef4444';
+        ctx.strokeStyle = haloColor;
         ctx.lineWidth = 2;
         ctx.stroke();
       }
 
+      // Soft depth drop-shadow behind sphere
+      ctx.beginPath();
+      ctx.arc(atom.px + 2, atom.py + 3, atom.renderRadius, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.48)';
+      ctx.fill();
+
+      // Main 3D shaded CPK sphere
       ctx.beginPath();
       ctx.arc(atom.px, atom.py, atom.renderRadius, 0, Math.PI * 2);
-
-      // Shaded 3D Sphere Radial Gradient
       const grad = ctx.createRadialGradient(
-        atom.px - atom.renderRadius * 0.35,
-        atom.py - atom.renderRadius * 0.35,
-        atom.renderRadius * 0.1,
+        atom.px - atom.renderRadius * 0.34,
+        atom.py - atom.renderRadius * 0.36,
+        atom.renderRadius * 0.08,
         atom.px,
         atom.py,
         atom.renderRadius
       );
-      grad.addColorStop(0, '#ffffff');
-      grad.addColorStop(0.3, atom.color || '#38bdf8');
-      grad.addColorStop(1, '#0f172a');
+      grad.addColorStop(0, atom.palette.hi);
+      grad.addColorStop(0.32, atom.palette.base);
+      grad.addColorStop(0.88, atom.palette.rim);
+      grad.addColorStop(1, '#050811');
 
       ctx.fillStyle = grad;
       ctx.fill();
-      ctx.strokeStyle = 'rgba(0,0,0,0.4)';
-      ctx.lineWidth = 1;
+
+      // Crisp specular rim border
+      ctx.strokeStyle = isSelected ? '#38bdf8' : 'rgba(255, 255, 255, 0.16)';
+      ctx.lineWidth = isSelected ? 1.5 : 0.9;
       ctx.stroke();
 
-      // Element Label
-      if (viewMode !== 'wireframe'&& atom.renderRadius >9) {
-        ctx.fillStyle = atom.element === 'H'? '#0f172a': '#ffffff';
-        ctx.font = `bold ${Math.round(atom.renderRadius * 0.8)}px sans-serif`;
+      // Element Symbol Label
+      if (viewMode !== 'wireframe' && atom.renderRadius >= 9) {
+        ctx.fillStyle = atom.palette.text;
+        ctx.font = `700 ${Math.max(9, Math.round(atom.renderRadius * 0.72))}px Inter, system-ui, sans-serif`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(atom.element, atom.px, atom.py);
+        if (atom.palette.text === '#ffffff') {
+          ctx.shadowColor = 'rgba(0, 0, 0, 0.75)';
+          ctx.shadowBlur = 3;
+        }
+        ctx.fillText(atom.element, atom.px, atom.py + 0.5);
       }
-    });
 
-  }, [mol, bondLength, rotX, rotY, viewMode, activeWorkflow, activeHighlightAtom]);
+      ctx.restore();
+    });
+  }, [mol, bondLength, rotX, rotY, zoom, viewMode, activeWorkflow, activeHighlightAtom, hoveredAtomIdx, canvasSize]);
 
   // Energy unit translation helper
   const displayEnergy = (hartreeVal) =>{
@@ -995,75 +1251,142 @@ export default function ChemistryLabPage({ session }) {
         {/* Center Panel: 3D Conformer Canvas & Real-Time Eigensolver View */}
  <div className="lab-center-area">
           {/* 3D Conformer Viewer */}
- <div className="lab-canvas-container"style={{ position: 'relative'}}>
- <div style={{
-              position: 'absolute',
-              top: '12px',
-              left: '12px',
-              zIndex: 10,
+          <div className="lab-canvas-container" style={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', flexShrink: 0 }}>
+            {/* Top Viewer Header Bar (No Overlay Collisions) */}
+            <div style={{
               display: 'flex',
-              gap: '6px'
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: '6px',
+              padding: '8px 12px',
+              borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
+              background: 'rgba(8, 13, 24, 0.96)',
+              flexShrink: 0
             }}>
- <span className="lab-badge-indicator cyan">
-                3D Conformer Viewer (Weak-Perspective Projection)
- </span>
- <span className="lab-badge-indicator amber">
-                Drag mouse to rotate
- </span>
-              {activeHighlightAtom !== null && (
- <span className="lab-badge-indicator emerald">
-                  Atom #{activeHighlightAtom} Active
- </span>
-              )}
- </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                <span className="lab-badge-indicator cyan" style={{ whiteSpace: 'nowrap' }}>
+                  3D Conformer Viewer
+                </span>
+                <span className="lab-badge-indicator" style={{ background: 'rgba(148, 163, 184, 0.1)', color: '#e2e8f0', border: '1px solid rgba(148, 163, 184, 0.25)', whiteSpace: 'nowrap' }}>
+                  {mol.formula || mol.name} · {(mol.atoms || []).length || 2} Atoms
+                </span>
+                {(activeHighlightAtom !== null || hoveredAtomIdx !== null) && (() => {
+                  const targetIdx = hoveredAtomIdx !== null ? hoveredAtomIdx : activeHighlightAtom;
+                  const targetAtom = (mol.atoms || [])[targetIdx];
+                  if (!targetAtom) return null;
+                  return (
+                    <span className="lab-badge-indicator emerald" style={{ whiteSpace: 'nowrap' }}>
+                      Atom #{targetIdx + 1}: {targetAtom.element} ({(targetAtom.x || 0).toFixed(2)}, {(targetAtom.y || 0).toFixed(2)}, {(targetAtom.z || 0).toFixed(2)}) Å
+                    </span>
+                  );
+                })()}
+              </div>
 
- <div style={{
-              position: 'absolute',
-              top: '12px',
-              right: '12px',
-              zIndex: 10,
-              display: 'flex',
-              gap: '4px'
-            }}>
- <button
-                onClick={() =>setViewMode('ball_stick')}
-                className={`lab-toggle-btn ${viewMode === 'ball_stick'? 'active': ''}`}
-                style={{ fontSize: '0.68rem', padding: '3px 8px'}}
-              >
-                Ball & Stick
- </button>
- <button
-                onClick={() =>setViewMode('space_filling')}
-                className={`lab-toggle-btn ${viewMode === 'space_filling'? 'active': ''}`}
-                style={{ fontSize: '0.68rem', padding: '3px 8px'}}
-              >
-                Space Filling
- </button>
- <button
-                onClick={() =>setViewMode('wireframe')}
-                className={`lab-toggle-btn ${viewMode === 'wireframe'? 'active': ''}`}
-                style={{ fontSize: '0.68rem', padding: '3px 8px'}}
-              >
-                Wireframe
- </button>
- </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
+                <button
+                  onClick={() => setViewMode('ball_stick')}
+                  className={`lab-toggle-btn ${viewMode === 'ball_stick' ? 'active' : ''}`}
+                  style={{ fontSize: '0.67rem', padding: '3px 7px', whiteSpace: 'nowrap' }}
+                >
+                  Ball & Stick
+                </button>
+                <button
+                  onClick={() => setViewMode('space_filling')}
+                  className={`lab-toggle-btn ${viewMode === 'space_filling' ? 'active' : ''}`}
+                  style={{ fontSize: '0.67rem', padding: '3px 7px', whiteSpace: 'nowrap' }}
+                >
+                  Space Filling
+                </button>
+                <button
+                  onClick={() => setViewMode('wireframe')}
+                  className={`lab-toggle-btn ${viewMode === 'wireframe' ? 'active' : ''}`}
+                  style={{ fontSize: '0.67rem', padding: '3px 7px', whiteSpace: 'nowrap' }}
+                >
+                  Wireframe
+                </button>
+                <span style={{ width: '1px', height: '14px', background: 'rgba(255,255,255,0.1)', margin: '0 2px' }} />
+                <button
+                  onClick={() => setZoom(z => Math.max(0.55, Number((z - 0.15).toFixed(2))))}
+                  className="lab-toggle-btn"
+                  style={{ fontSize: '0.7rem', padding: '3px 7px' }}
+                  title="Zoom out"
+                >
+                  −
+                </button>
+                <button
+                  onClick={() => setZoom(z => Math.min(2.5, Number((z + 0.15).toFixed(2))))}
+                  className="lab-toggle-btn"
+                  style={{ fontSize: '0.7rem', padding: '3px 7px' }}
+                  title="Zoom in"
+                >
+                  +
+                </button>
+                <button
+                  onClick={() => setAutoRotate(a => !a)}
+                  className={`lab-toggle-btn ${autoRotate ? 'active' : ''}`}
+                  style={{ fontSize: '0.67rem', padding: '3px 7px', whiteSpace: 'nowrap' }}
+                  title="Toggle continuous 3D rotation"
+                >
+                  {autoRotate ? 'Spin On' : 'Spin Off'}
+                </button>
+                <button
+                  onClick={() => { setRotX(0.32); setRotY(-0.42); setZoom(1.0); setActiveHighlightAtom(null); }}
+                  className="lab-toggle-btn"
+                  style={{ fontSize: '0.67rem', padding: '3px 7px', whiteSpace: 'nowrap' }}
+                  title="Reset camera angle and zoom"
+                >
+                  Reset
+                </button>
+              </div>
+            </div>
 
- <canvas
-              ref={canvasRef}
-              width={700}
-              height={360}
-              onMouseDown={handleMouseDown}
-              onMouseMove={handleMouseMove}
-              onMouseUp={handleMouseUp}
-              onMouseLeave={handleMouseUp}
-              style={{
-                width: '100%',
-                height: '360px',
-                borderRadius: '8px',
-                cursor: 'grab'
-              }}
-            />
- </div>
+            {/* Interactive HiDPI 3D Conformer Viewport */}
+            <div ref={canvasWrapperRef} style={{ position: 'relative', width: '100%', height: '320px', flexShrink: 0 }}>
+              <canvas
+                ref={canvasRef}
+                onMouseDown={handleMouseDown}
+                onMouseMove={handleMouseMove}
+                onMouseUp={handleMouseUp}
+                onMouseLeave={handleMouseLeaveCanvas}
+                style={{
+                  width: '100%',
+                  height: '100%',
+                  display: 'block',
+                  cursor: hoveredAtomIdx !== null ? 'pointer' : isDraggingRef.current ? 'grabbing' : 'grab'
+                }}
+              />
+
+              {/* Bottom Element CPK Key & Interaction Hint */}
+              <div style={{
+                position: 'absolute',
+                bottom: '8px',
+                left: '12px',
+                right: '12px',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                pointerEvents: 'none',
+                gap: '8px',
+                flexWrap: 'wrap'
+              }}>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', background: 'rgba(6, 10, 18, 0.72)', padding: '3px 8px', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                  {Array.from(new Set((mol.atoms || []).map(a => a.element))).slice(0, 5).map(el => {
+                    const colorMap = { H: '#e2e8f0', C: '#64748b', N: '#3b82f6', O: '#ef4444', S: '#eab308', Fe: '#f97316', F: '#22c55e', Cl: '#10b981' };
+                    return (
+                      <span key={el} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', fontSize: '0.64rem', color: '#cbd5e1', fontFamily: 'var(--lab-font-mono)' }}>
+                        <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: colorMap[el] || '#38bdf8', display: 'inline-block' }} />
+                        {el}
+                      </span>
+                    );
+                  })}
+                </div>
+                <span style={{ fontSize: '0.63rem', color: '#94a3b8', background: 'rgba(6, 10, 18, 0.72)', padding: '3px 8px', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.06)', fontFamily: 'var(--lab-font-mono)' }}>
+                  Drag to rotate · Scroll to zoom ({zoom.toFixed(1)}×) · Click atom to inspect
+                </span>
+              </div>
+            </div>
+          </div>
 
           {/* Workflow Specific Center Panels */}
           {activeWorkflow === 'pes_dissociation'? (

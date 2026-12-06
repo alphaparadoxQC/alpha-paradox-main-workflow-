@@ -1679,24 +1679,25 @@ export const BENCHMARK_MOLECULES = {
     bindingAffinity_kcal_mol: -8.45,
     bindingKd_nM: 620, // 620 nM binding to COX-1
     atoms: [
-      { element: 'C', x: 0.00, y: 0.00, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 1.39, y: 0.00, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 2.09, y: 1.21, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 1.39, y: 2.42, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 0.00, y: 2.42, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: -0.69, y: 1.21, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'O', x: -2.05, y: 1.21, z: 0.05, radius: 9, color: '#f87171' },
-      { element: 'C', x: -2.85, y: 2.25, z: -0.10, radius: 10, color: '#94a3b8' },
-      { element: 'O', x: -2.48, y: 3.39, z: -0.25, radius: 9, color: '#f87171' },
-      { element: 'C', x: -4.32, y: 1.95, z: -0.05, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 0.72, y: 3.75, z: 0.05, radius: 10, color: '#94a3b8' },
-      { element: 'O', x: 1.35, y: 4.80, z: 0.10, radius: 9, color: '#f87171' },
-      { element: 'O', x: -0.62, y: 3.85, z: 0.05, radius: 9, color: '#f87171' }
+      { element: 'C', x: 0.68, y: -1.89, z: -0.08, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: 2.07, y: -1.89, z: -0.06, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: 2.77, y: -0.68, z: 0.02, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: 2.07, y: 0.53, z: 0.08, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: 0.68, y: 0.53, z: 0.05, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: -0.01, y: -0.68, z: -0.03, radius: 10, color: '#94a3b8' },
+      { element: 'O', x: -1.36, y: -0.68, z: -0.14, radius: 9, color: '#f87171' },
+      { element: 'C', x: -2.06, y: 0.34, z: 0.42, radius: 10, color: '#94a3b8' },
+      { element: 'O', x: -1.58, y: 1.38, z: 0.92, radius: 9, color: '#f87171' },
+      { element: 'C', x: -3.52, y: 0.04, z: 0.28, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: 1.38, y: 1.84, z: 0.18, radius: 10, color: '#94a3b8' },
+      { element: 'O', x: 2.02, y: 2.78, z: -0.32, radius: 9, color: '#f87171' },
+      { element: 'O', x: 0.08, y: 1.98, z: -0.34, radius: 9, color: '#f87171' }
     ],
     bonds: [
       [0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0],
       [5, 6], [6, 7], [7, 8], [7, 9], [4, 10], [10, 11], [10, 12]
-    ]
+    ],
+    bondOrders: [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1, 1, 2, 1, 1, 2, 1]
   },
 
   Caffeine: {
@@ -1723,26 +1724,27 @@ export const BENCHMARK_MOLECULES = {
     bindingAffinity_kcal_mol: -7.82,
     bindingKd_nM: 1850,
     atoms: [
-      { element: 'N', x: -0.75, y: 1.25, z: 0.00, radius: 9, color: '#60a5fa' },
-      { element: 'C', x: 0.00, y: 2.38, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'N', x: 1.28, y: 2.05, z: 0.00, radius: 9, color: '#60a5fa' },
-      { element: 'C', x: 1.34, y: 0.68, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 0.08, y: 0.15, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 2.50, y: -0.15, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'O', x: 3.65, y: 0.28, z: 0.00, radius: 9, color: '#f87171' },
-      { element: 'N', x: 2.25, y: -1.50, z: 0.00, radius: 9, color: '#60a5fa' },
-      { element: 'C', x: 1.05, y: -2.15, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'O', x: 0.95, y: -3.35, z: 0.00, radius: 9, color: '#f87171' },
-      { element: 'N', x: -0.10, y: -1.35, z: 0.00, radius: 9, color: '#60a5fa' },
-      { element: 'C', x: -2.18, y: 1.20, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 3.42, y: -2.38, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: -1.45, y: -1.95, z: 0.00, radius: 10, color: '#94a3b8' }
+      { element: 'N', x: -1.43, y: 1.31, z: -0.05, radius: 9, color: '#60a5fa' },
+      { element: 'C', x: -0.68, y: 2.44, z: 0.04, radius: 10, color: '#94a3b8' },
+      { element: 'N', x: 0.60, y: 2.11, z: 0.12, radius: 9, color: '#60a5fa' },
+      { element: 'C', x: 0.66, y: 0.74, z: 0.08, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: -0.60, y: 0.21, z: -0.02, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: 1.82, y: -0.09, z: 0.14, radius: 10, color: '#94a3b8' },
+      { element: 'O', x: 2.97, y: 0.34, z: 0.26, radius: 9, color: '#f87171' },
+      { element: 'N', x: 1.57, y: -1.44, z: 0.04, radius: 9, color: '#60a5fa' },
+      { element: 'C', x: 0.37, y: -2.09, z: -0.08, radius: 10, color: '#94a3b8' },
+      { element: 'O', x: 0.27, y: -3.29, z: -0.22, radius: 9, color: '#f87171' },
+      { element: 'N', x: -0.78, y: -1.29, z: -0.10, radius: 9, color: '#60a5fa' },
+      { element: 'C', x: -2.85, y: 1.26, z: 0.38, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: 2.74, y: -2.30, z: -0.38, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: -2.12, y: -1.89, z: 0.36, radius: 10, color: '#94a3b8' }
     ],
     bonds: [
       [0, 1], [1, 2], [2, 3], [3, 4], [4, 0],
       [3, 5], [5, 6], [5, 7], [7, 8], [8, 9], [8, 10], [10, 4],
       [0, 11], [7, 12], [10, 13]
-    ]
+    ],
+    bondOrders: [1.5, 2, 1.5, 1.5, 1.5, 1, 2, 1, 1, 2, 1, 1.5, 1, 1, 1]
   },
 
   Paracetamol: {
@@ -1769,22 +1771,23 @@ export const BENCHMARK_MOLECULES = {
     bindingAffinity_kcal_mol: -6.95,
     bindingKd_nM: 7900,
     atoms: [
-      { element: 'C', x: -1.21, y: 0.00, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: -0.52, y: 1.21, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 0.86, y: 1.21, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 1.55, y: 0.00, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 0.86, y: -1.21, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: -0.52, y: -1.21, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'O', x: -2.58, y: 0.00, z: 0.00, radius: 9, color: '#f87171' },
-      { element: 'N', x: 2.95, y: 0.00, z: 0.00, radius: 9, color: '#60a5fa' },
-      { element: 'C', x: 3.82, y: 1.05, z: 0.00, radius: 10, color: '#94a3b8' },
-      { element: 'O', x: 3.48, y: 2.22, z: 0.00, radius: 9, color: '#f87171' },
-      { element: 'C', x: 5.28, y: 0.65, z: 0.00, radius: 10, color: '#94a3b8' }
+      { element: 'C', x: -2.18, y: -0.35, z: -0.05, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: -1.49, y: 0.86, z: 0.04, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: -0.11, y: 0.86, z: 0.09, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: 0.58, y: -0.35, z: 0.02, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: -0.11, y: -1.56, z: -0.07, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: -1.49, y: -1.56, z: -0.11, radius: 10, color: '#94a3b8' },
+      { element: 'O', x: -3.54, y: -0.35, z: -0.18, radius: 9, color: '#f87171' },
+      { element: 'N', x: 1.97, y: -0.35, z: 0.12, radius: 9, color: '#60a5fa' },
+      { element: 'C', x: 2.82, y: 0.65, z: -0.35, radius: 10, color: '#94a3b8' },
+      { element: 'O', x: 2.46, y: 1.72, z: -0.82, radius: 9, color: '#f87171' },
+      { element: 'C', x: 4.24, y: 0.25, z: -0.22, radius: 10, color: '#94a3b8' }
     ],
     bonds: [
       [0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0],
       [0, 6], [3, 7], [7, 8], [8, 9], [8, 10]
-    ]
+    ],
+    bondOrders: [1.5, 1.5, 1.5, 1.5, 1.5, 1.5, 1, 1, 1, 2, 1]
   },
 
   FeMoco: {
@@ -1811,14 +1814,15 @@ export const BENCHMARK_MOLECULES = {
     bindingAffinity_kcal_mol: -14.20,
     bindingKd_nM: 38,
     atoms: [
-      { element: 'Fe', x: -1.25, y: 0.00, z: 0.00, radius: 12, color: '#ea580c' },
-      { element: 'Fe', x: 1.25, y: 0.00, z: 0.00, radius: 12, color: '#ea580c' },
-      { element: 'S', x: 0.00, y: 1.55, z: 0.00, radius: 11, color: '#eab308' },
-      { element: 'S', x: 0.00, y: -1.55, z: 0.00, radius: 11, color: '#eab308' }
+      { element: 'Fe', x: -1.28, y: 0.00, z: -0.26, radius: 12, color: '#ea580c' },
+      { element: 'Fe', x: 1.28, y: 0.00, z: -0.26, radius: 12, color: '#ea580c' },
+      { element: 'S', x: 0.00, y: 1.52, z: 0.36, radius: 11, color: '#eab308' },
+      { element: 'S', x: 0.00, y: -1.52, z: 0.36, radius: 11, color: '#eab308' }
     ],
     bonds: [
       [0, 2], [0, 3], [1, 2], [1, 3]
-    ]
+    ],
+    bondOrders: [1, 1, 1, 1]
   }
 };
 
@@ -1878,6 +1882,18 @@ export function parseSmilesToMolecule(smiles, options = {}) {
       bonds.push([idx - 1, idx]);
     }
   });
+
+  // Center SMILES coordinates around centroid (0, 0, 0)
+  if (atoms.length > 0) {
+    const cx = atoms.reduce((s, a) => s + a.x, 0) / atoms.length;
+    const cy = atoms.reduce((s, a) => s + a.y, 0) / atoms.length;
+    const cz = atoms.reduce((s, a) => s + a.z, 0) / atoms.length;
+    atoms.forEach(a => {
+      a.x = Number((a.x - cx).toFixed(3));
+      a.y = Number((a.y - cy).toFixed(3));
+      a.z = Number((a.z - cz).toFixed(3));
+    });
+  }
 
   // Calculate formula and electron count
   const elementCounts = {};
@@ -1960,6 +1976,18 @@ export function parseXyzToMolecule(xyzText) {
         color: pData.color || '#94a3b8'
       });
     }
+  }
+
+  // Center XYZ coordinates around centroid (0, 0, 0)
+  if (atoms.length > 0) {
+    const cx = atoms.reduce((s, a) => s + a.x, 0) / atoms.length;
+    const cy = atoms.reduce((s, a) => s + a.y, 0) / atoms.length;
+    const cz = atoms.reduce((s, a) => s + a.z, 0) / atoms.length;
+    atoms.forEach(a => {
+      a.x = Number((a.x - cx).toFixed(3));
+      a.y = Number((a.y - cy).toFixed(3));
+      a.z = Number((a.z - cz).toFixed(3));
+    });
   }
 
   // Infer bonds based on covalent distance threshold

@@ -964,6 +964,7 @@
   border-radius: 8px;
   position: relative;
   overflow: hidden;
+  flex-shrink: 0;
 }
 
 .lab-subpanel {
@@ -971,6 +972,7 @@
   border: 1px solid var(--lab-border);
   border-radius: 8px;
   padding: 12px 14px;
+  flex-shrink: 0;
 }
 
 .lab-subpanel-header {
