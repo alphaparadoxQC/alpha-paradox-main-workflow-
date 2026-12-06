@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Routes, Route } from 'react-router-dom';
 import { supabase } from './supabaseClient';
+import { useJobStore } from './stores/jobStore';
 import ProtectedRoute from './components/shared/ProtectedRoute';
 import ErrorBoundary from './components/shared/ErrorBoundary';
 
@@ -35,11 +36,13 @@ function App() {
       if (isResolved) return;
       isResolved = true;
       setSession(session);
+      useJobStore.getState().hydrateJobsForUser(session);
       setLoading(false);
     }).catch(err => {
       if (isResolved) return;
       isResolved = true;
       console.error("Supabase auth error:", err);
+      useJobStore.getState().hydrateJobsForUser(null);
       setLoading(false);
     });
 
@@ -47,6 +50,7 @@ function App() {
     setTimeout(() => {
       if (!isResolved) {
         isResolved = true;
+        useJobStore.getState().hydrateJobsForUser(null);
         setLoading(false);
       }
     }, 1000);
@@ -55,6 +59,7 @@ function App() {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session);
+      useJobStore.getState().hydrateJobsForUser(session, true);
     });
 
     return () => subscription.unsubscribe();

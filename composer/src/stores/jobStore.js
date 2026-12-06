@@ -6,32 +6,369 @@ import {
   circuitToQiskitTranspiled,
   circuitToOpenPulseSchedule
 } from '../quantum-engine/transpiled-engine';
+import { supabase } from '../supabaseClient';
 import { useBackendStore } from './backendStore';
 import { useCircuitStore } from './circuitStore';
 import CrossProductBridge from '../quantum-engine/cross-product-bridge';
 
 // Backend API URL — will connect to the FastAPI server
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const STORAGE_PREFIX = 'alpha_qc_jobs_v1_';
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function resolveUserKey(session) {
+  const uid = session?.user?.id;
+  if (uid && uid !== 'guest-engineer') return uid;
+  const email = session?.user?.email;
+  if (email && email !== 'engineer@alphaparadox.qc') return email;
+  return 'guest';
+}
+
+function sanitizeResultsForStorage(results) {
+  if (!results || typeof results !== 'object') return results;
+  const out = {};
+  for (const [k, entry] of Object.entries(results)) {
+    if (!entry || typeof entry !== 'object') {
+      out[k] = entry;
+      continue;
+    }
+    const res = entry.result;
+    if (!res || typeof res !== 'object') {
+      out[k] = entry;
+      continue;
+    }
+    const sv = Array.isArray(res.statevector) && res.statevector.length > 256
+      ? null
+      : res.statevector;
+    out[k] = {
+      ...entry,
+      result: {
+        ...res,
+        statevector: sv,
+      },
+    };
+  }
+  return out;
+}
+
+function sanitizeJobForStorage(job) {
+  return {
+    id: job.id,
+    dbId: job.dbId || null,
+    userId: job.userId || null,
+    userEmail: job.userEmail || null,
+    circuitName: job.circuitName || 'Untitled',
+    timestamp: job.timestamp || Date.now(),
+    status: job.status || 'completed',
+    isMulti: Boolean(job.isMulti),
+    backends: Array.isArray(job.backends) ? job.backends : [],
+    processor: job.processor || 'CPU',
+    shots: job.shots || 1024,
+    noiseConfig: job.noiseConfig || null,
+    circuitSnapshot: job.circuitSnapshot || null,
+    results: sanitizeResultsForStorage(job.results || null),
+    error: job.error || null,
+    progress: job.progress ?? (job.status === 'completed' ? 100 : 0),
+    progressMessage: job.progressMessage || '',
+  };
+}
+
+function readLocalJobs(userKey) {
+  if (typeof window === 'undefined' || !window.localStorage) return [];
+  try {
+    const raw = window.localStorage.getItem(`${STORAGE_PREFIX}${userKey}`);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalJobs(userKey, jobs) {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    const serialized = JSON.stringify(jobs.map(sanitizeJobForStorage));
+    window.localStorage.setItem(`${STORAGE_PREFIX}${userKey}`, serialized);
+  } catch (err) {
+    console.warn('[jobStore] Could not write localStorage history:', err.message);
+  }
+}
+
+function normalizeRemoteJobRow(row) {
+  const clientJobId =
+    row?.result?.clientJobId ||
+    row?.circuit_json?.clientJobId ||
+    row?.id;
+  const rawStatus = String(row?.status || 'completed').toLowerCase();
+  const status =
+    rawStatus === 'success' || rawStatus === 'completed'
+      ? 'completed'
+      : rawStatus === 'failure' || rawStatus === 'failed'
+        ? 'failed'
+        : rawStatus === 'pending'
+          ? 'queued'
+          : rawStatus;
+
+  let normalizedResults = row?.result?.results || null;
+  if (!normalizedResults && row?.result && (row.result.counts || row.result.probabilities)) {
+    const bName = row.backend || 'aer_statevector';
+    normalizedResults = {
+      [bName]: {
+        result: {
+          counts: row.result.counts || {},
+          probabilities: row.result.probabilities || _countsToProbs(row.result.counts || {}, row.shots || 1024),
+          metadata: row.result.metadata || {
+            backend: bName,
+            processor: row.processor || 'CPU',
+            shots: row.shots || 1024,
+            encoding: row.result.encoding || {},
+            chip: row.result.chip || {},
+            noiseModel: row.result.noise_used || row.noise_config || null,
+          },
+        },
+        error: null,
+      },
+    };
+  }
+
+  return {
+    id: clientJobId,
+    dbId: row.id,
+    userId: row.user_id,
+    circuitName: row.circuit_name || row.circuit_json?.name || 'Untitled',
+    timestamp: row.created_at ? new Date(row.created_at).getTime() : Date.now(),
+    status,
+    isMulti: false,
+    backends: [row.backend || 'aer_statevector'],
+    processor: row.processor || 'CPU',
+    shots: row.shots || 1024,
+    noiseConfig: row.noise_config || null,
+    circuitSnapshot: row.circuit_json?.operations ? row.circuit_json : null,
+    results: normalizedResults,
+    error: row.error || null,
+    progress: row.progress ?? (status === 'completed' ? 100 : 0),
+    progressMessage: status === 'completed' ? 'Completed' : (row.error || ''),
+  };
+}
+
+function mergeJobs(localJobs, remoteJobs) {
+  const byId = new Map();
+  for (const j of remoteJobs) {
+    if (j?.id) byId.set(j.id, j);
+  }
+  for (const j of localJobs) {
+    if (!j?.id) continue;
+    const existing = byId.get(j.id);
+    if (!existing) {
+      byId.set(j.id, j);
+    } else {
+      // Preserve richer client snapshot / completed results if either side has more detail
+      byId.set(j.id, {
+        ...existing,
+        ...j,
+        dbId: existing.dbId || j.dbId || null,
+        circuitSnapshot: j.circuitSnapshot || existing.circuitSnapshot || null,
+        results: j.results || existing.results || null,
+        status: existing.status === 'completed' || j.status === 'completed'
+          ? 'completed'
+          : (j.status || existing.status),
+      });
+    }
+  }
+  return Array.from(byId.values()).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+}
+
+async function persistRemoteJob(job, isUpdate = false) {
+  const uid = job.userId;
+  if (!uid || !UUID_RE.test(uid)) return;
+  try {
+    const dbId = job.dbId && UUID_RE.test(job.dbId) ? job.dbId : null;
+    if (!dbId) return;
+
+    const payload = {
+      id: dbId,
+      user_id: uid,
+      circuit_name: job.circuitName || 'Untitled',
+      circuit_json: {
+        ...(job.circuitSnapshot || {}),
+        clientJobId: job.id,
+      },
+      processor: job.processor || 'CPU',
+      backend: job.backends?.[0] || 'aer_statevector',
+      shots: job.shots || 1024,
+      noise_config: job.noiseConfig || null,
+      status: String(job.status || 'PENDING').toUpperCase(),
+      progress: job.progress ?? 0,
+      result: job.results
+        ? { clientJobId: job.id, results: sanitizeResultsForStorage(job.results) }
+        : { clientJobId: job.id },
+      error: job.error || null,
+      completed_at:
+        job.status === 'completed' || job.status === 'failed'
+          ? new Date().toISOString()
+          : null,
+    };
+
+    if (isUpdate) {
+      const { error } = await supabase
+        .from('jobs')
+        .upsert(payload, { onConflict: 'id' });
+      if (error) console.warn('[jobStore] Supabase job upsert skipped:', error.message);
+    } else {
+      const { error } = await supabase.from('jobs').insert(payload);
+      if (error) console.warn('[jobStore] Supabase job insert skipped:', error.message);
+    }
+  } catch (err) {
+    console.warn('[jobStore] Supabase job sync error:', err.message);
+  }
+}
 
 export const useJobStore = create((set, get) => ({
-  jobs: [],
+  jobs: readLocalJobs('guest'),
   activeJobId: null,
+  currentUserId: null,
+  currentUserEmail: null,
+  hydratedUserKey: 'guest',
+  loadingHistory: false,
 
-  addJob: (job) => set((state) => {
-    const newJobs = [job, ...state.jobs].slice(0, 50); // Keep last 50 jobs
-    return { 
-      jobs: newJobs,
-      activeJobId: job.id
+  hydrateJobsForUser: async (session = null, force = false) => {
+    let activeSession = session;
+    if (!activeSession) {
+      try {
+        const { data } = await supabase.auth.getSession();
+        activeSession = data?.session || null;
+      } catch {
+        activeSession = null;
+      }
+    }
+
+    const userKey = resolveUserKey(activeSession);
+    const userId = UUID_RE.test(activeSession?.user?.id || '') ? activeSession.user.id : null;
+    const userEmail = activeSession?.user?.email || null;
+
+    if (!force && get().hydratedUserKey === userKey && userKey === 'guest') {
+      return;
+    }
+
+    const localJobs = readLocalJobs(userKey);
+    const prevActiveId = get().activeJobId;
+    set({
+      currentUserId: userId,
+      currentUserEmail: userEmail,
+      hydratedUserKey: userKey,
+      jobs: localJobs,
+      activeJobId: localJobs.some((j) => j.id === prevActiveId)
+        ? prevActiveId
+        : (localJobs[0]?.id || null),
+    });
+
+    if (!userId) return;
+
+    set({ loadingHistory: true });
+    try {
+      const remoteRows = [];
+      let from = 0;
+      const pageSize = 1000;
+      while (true) {
+        const { data, error } = await supabase
+          .from('jobs')
+          .select('*')
+          .eq('user_id', userId)
+          .order('created_at', { ascending: false })
+          .range(from, from + pageSize - 1);
+
+        if (error) {
+          console.warn('[jobStore] Supabase jobs fetch skipped:', error.message);
+          break;
+        }
+        if (!data || data.length === 0) break;
+        remoteRows.push(...data);
+        if (data.length < pageSize) break;
+        from += pageSize;
+      }
+
+      const remoteJobs = remoteRows.map(normalizeRemoteJobRow);
+      const merged = mergeJobs(localJobs, remoteJobs);
+
+      writeLocalJobs(userKey, merged);
+      const latestActiveId = get().activeJobId;
+      set({
+        jobs: merged,
+        activeJobId: merged.some((j) => j.id === latestActiveId)
+          ? latestActiveId
+          : (merged[0]?.id || null),
+        loadingHistory: false,
+      });
+
+      // Backfill any local-only finished jobs for this account to Supabase
+      const remoteIds = new Set(remoteJobs.map((j) => j.id));
+      for (const localJob of localJobs) {
+        if (!remoteIds.has(localJob.id) && (localJob.status === 'completed' || localJob.status === 'failed')) {
+          const syncedJob = {
+            ...localJob,
+            dbId: localJob.dbId && UUID_RE.test(localJob.dbId) ? localJob.dbId : crypto.randomUUID(),
+            userId,
+            userEmail,
+          };
+          persistRemoteJob(syncedJob, true);
+        }
+      }
+    } catch (err) {
+      console.warn('[jobStore] Failed to hydrate remote history:', err.message);
+      set({ loadingHistory: false });
+    }
+  },
+
+  addJob: (job) => {
+    const state = get();
+    const userKey = state.hydratedUserKey || 'guest';
+    const enrichedJob = {
+      ...job,
+      dbId: job.dbId || crypto.randomUUID(),
+      userId: job.userId ?? state.currentUserId,
+      userEmail: job.userEmail ?? state.currentUserEmail,
+      shots: job.shots ?? useBackendStore.getState().shots,
+      noiseConfig: job.noiseConfig ?? useBackendStore.getState().noiseConfig,
+      circuitSnapshot: job.circuitSnapshot || useCircuitStore.getState().circuit?.toJSON?.() || null,
     };
-  }),
 
-  updateJob: (id, updates) => set((state) => ({
-    jobs: state.jobs.map(job => job.id === id ? { ...job, ...updates } : job)
-  })),
+    const newJobs = [enrichedJob, ...state.jobs.filter((j) => j.id !== enrichedJob.id)];
+    writeLocalJobs(userKey, newJobs);
+    set({
+      jobs: newJobs,
+      activeJobId: enrichedJob.id,
+    });
+    persistRemoteJob(enrichedJob, false);
+  },
+
+  updateJob: (id, updates) => {
+    const state = get();
+    const userKey = state.hydratedUserKey || 'guest';
+    let updatedTarget = null;
+    const newJobs = state.jobs.map((job) => {
+      if (job.id !== id) return job;
+      updatedTarget = { ...job, ...updates };
+      return updatedTarget;
+    });
+    writeLocalJobs(userKey, newJobs);
+    set({ jobs: newJobs });
+
+    if (
+      updatedTarget &&
+      (updates.status === 'completed' || updates.status === 'failed' || updates.results !== undefined)
+    ) {
+      persistRemoteJob(updatedTarget, true);
+    }
+  },
 
   setActiveJob: (id) => set({ activeJobId: id }),
 
-  clearJobs: () => set({ jobs: [], activeJobId: null }),
+  clearJobs: () => {
+    const userKey = get().hydratedUserKey || 'guest';
+    writeLocalJobs(userKey, []);
+    set({ jobs: [], activeJobId: null });
+  },
 
   // Thunk to run a circuit
   runActiveCircuit: async () => {
@@ -123,6 +460,8 @@ export const useJobStore = create((set, get) => ({
       isMulti: false,
       backends: [backendName],
       processor: processor,
+      shots: backendStore.shots,
+      circuitSnapshot: circuit.toJSON ? circuit.toJSON() : null,
       results: null,
       error: null,
       progress: 0,

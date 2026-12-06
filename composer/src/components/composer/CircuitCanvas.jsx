@@ -8,8 +8,9 @@ import GateInfoModal from './GateInfoModal';
 import GateExpandModal from './GateExpandModal';
 import { useJobStore } from '../../stores/jobStore';
 
-export default function CircuitCanvas({ liveResult, readOnly = false }) {
-  const circuit = useCircuitStore(state => state.circuit);
+export default function CircuitCanvas({ liveResult, readOnly = false, circuitOverride = null }) {
+  const storeCircuit = useCircuitStore(state => state.circuit);
+  const circuit = circuitOverride || storeCircuit;
   const addGate = useCircuitStore(state => state.addGate);
   const isDragging = useCircuitStore(state => state.isDragging);
   const selectedGateId = useCircuitStore(state => state.selectedGateId);

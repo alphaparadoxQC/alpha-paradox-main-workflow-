@@ -1,9 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { supabase } from '../supabaseClient';
 import { useJobStore } from '../stores/jobStore';
 import { useBackendStore } from '../stores/backendStore';
 import { useCircuitStore } from '../stores/circuitStore';
+import { QuantumCircuit } from '../quantum-engine/circuit';
 import { 
   circuitToHardwareAssembly, 
   circuitToQiskitTranspiled, 
@@ -23,14 +24,26 @@ export default function ResultsPage({ session }) {
   const [searchParams] = useSearchParams();
   const jobIdParam = searchParams.get('job');
 
-  const { jobs, activeJobId } = useJobStore();
+  const { jobs, activeJobId, setActiveJob, hydrateJobsForUser } = useJobStore();
   const backendStore = useBackendStore();
-  const circuit = useCircuitStore(state => state.circuit);
+  const storeCircuit = useCircuitStore(state => state.circuit);
+
+  useEffect(() => {
+    hydrateJobsForUser(session);
+  }, [session?.user?.id, hydrateJobsForUser]);
 
   // Find the active job (from URL param or latest active job)
   const job = jobIdParam
     ? jobs.find(j => j.id === jobIdParam)
-    : jobs.find(j => j.id === activeJobId) || jobs[jobs.length - 1];
+    : jobs.find(j => j.id === activeJobId) || jobs[0];
+
+  // Reconstruct the exact historical circuit executed for this job when available
+  const circuit = useMemo(() => {
+    if (job?.circuitSnapshot && job.circuitSnapshot.operations) {
+      return QuantumCircuit.fromJSON(job.circuitSnapshot);
+    }
+    return storeCircuit;
+  }, [job, storeCircuit]);
 
   // If it's a VQPU job, the result is nested under qldpc_virtual_chip or eda_custom_topology.
   // Otherwise, it might be under the specific backend name, or we just grab the first available result.
@@ -84,9 +97,10 @@ export default function ResultsPage({ session }) {
   const statusSteps = getStatusSteps();
 
   // Build the output JSON
+  const jobShots = metadata.shots || job?.shots || backendStore.shots || 1024;
   const outputJson = job?.status === 'completed' ? JSON.stringify({
     probability: counts,
-    shots: metadata.shots || backendStore.shots,
+    shots: jobShots,
     encoding: encoding,
     chip: chipInfo,
   }, null, 2) : null;
@@ -163,6 +177,53 @@ export default function ResultsPage({ session }) {
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          {jobs.length > 0 && (
+            <select
+              aria-label="Circuit Execution History"
+              value={job?.id || ''}
+              onChange={(e) => {
+                const selectedId = e.target.value;
+                setActiveJob(selectedId);
+                navigate(`/results?job=${encodeURIComponent(selectedId)}`);
+              }}
+              style={{
+                background: '#161b22',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                color: '#e2e8f0',
+                padding: '4px 10px',
+                borderRadius: '4px',
+                fontSize: '0.75rem',
+                maxWidth: '250px',
+                cursor: 'pointer',
+              }}
+            >
+              {jobs.map((j, idx) => (
+                <option key={j.id} value={j.id}>
+                  {`#${jobs.length - idx} · ${j.circuitName || 'Circuit'} (${j.id.replace('job-', '')})`}
+                </option>
+              ))}
+            </select>
+          )}
+          {job?.circuitSnapshot && (
+            <button
+              onClick={() => {
+                useCircuitStore.getState().loadCircuit(QuantumCircuit.fromJSON(job.circuitSnapshot));
+                navigate('/composer');
+              }}
+              style={{
+                background: 'rgba(16, 185, 129, 0.12)',
+                border: '1px solid rgba(16, 185, 129, 0.3)',
+                color: '#34d399',
+                padding: '4px 10px',
+                borderRadius: '4px',
+                fontSize: '0.76rem',
+                fontWeight: '600',
+                cursor: 'pointer',
+              }}
+            >
+              Open in Composer
+            </button>
+          )}
           <button
             onClick={() => {
               if (outputJson) {
@@ -180,7 +241,7 @@ export default function ResultsPage({ session }) {
               cursor: 'pointer',
             }}
           >
-            📋 Copy JSON
+            Copy JSON
           </button>
           <button
             onClick={() => {
@@ -307,7 +368,7 @@ export default function ResultsPage({ session }) {
                   {(() => {
                     const hasCounts = Object.keys(counts).length > 0;
                     const hasProbs = Object.keys(probabilities).length > 0;
-                    const sampledProbs = hasCounts ? countsToProbs(counts, metadata.shots || backendStore.shots || 1024) : {};
+                    const sampledProbs = hasCounts ? countsToProbs(counts, jobShots) : {};
                     const chartProbs = chartType === 'histogram'
                       ? (hasCounts ? sampledProbs : probabilities)
                       : (hasProbs ? probabilities : sampledProbs);
@@ -317,7 +378,7 @@ export default function ResultsPage({ session }) {
                         <ProbabilityChart
                           probabilities={chartProbs}
                           counts={chartType === 'histogram' && hasCounts ? counts : null}
-                          shots={metadata.shots || backendStore.shots || 1024}
+                          shots={jobShots}
                         />
                       );
                     }
@@ -443,7 +504,7 @@ export default function ResultsPage({ session }) {
               <div style={{ padding: activeCodeTab === 'circuit' ? 0 : '1rem', maxHeight: activeCodeTab === 'circuit' ? 'none' : '280px', overflow: 'auto' }}>
                 {activeCodeTab === 'circuit' ? (
                   <div style={{ height: '300px' }}>
-                    <CircuitCanvas readOnly={true} />
+                    <CircuitCanvas readOnly={true} circuitOverride={circuit} />
                   </div>
                 ) : (
                   <pre style={{

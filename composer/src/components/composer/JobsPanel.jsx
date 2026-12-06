@@ -1,20 +1,23 @@
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useJobStore } from '../../stores/jobStore';
 
 export default function JobsPanel() {
-  const { jobs, activeJobId, setActiveJob } = useJobStore();
+  const navigate = useNavigate();
+  const { jobs, activeJobId, setActiveJob, loadingHistory, hydrateJobsForUser } = useJobStore();
+
+  useEffect(() => {
+    hydrateJobsForUser();
+  }, [hydrateJobsForUser]);
+
+  const handleOpenJob = (jobId) => {
+    setActiveJob(jobId);
+    navigate(`/results?job=${encodeURIComponent(jobId)}`);
+  };
 
   if (jobs.length === 0) {
-    // Show sample data when no jobs to match the screenshot
-    const sampleJobs = [
-      { id: '719', status: 'completed' },
-      { id: '30675', status: 'completed' },
-      { id: '30674', status: 'completed' },
-      { id: '30673', status: 'completed' },
-      { id: '30672', status: 'completed' },
-    ];
-
     return (
-      <div className="jobs-panel">
+      <div className="jobs-panel" style={{ overflowY: 'auto' }}>
         <table className="job-table">
           <thead>
             <tr>
@@ -23,14 +26,13 @@ export default function JobsPanel() {
             </tr>
           </thead>
           <tbody>
-            {sampleJobs.map(job => (
-              <tr key={job.id}>
-                <td>{job.id}</td>
-                <td>
-                  <span className="job-status-icon">✅</span>
-                </td>
-              </tr>
-            ))}
+            <tr>
+              <td colSpan={2} style={{ color: '#94a3b8', fontSize: '0.78rem', padding: '1rem 0.75rem', textAlign: 'center' }}>
+                {loadingHistory
+                  ? 'Loading saved circuit history...'
+                  : 'No executed circuits yet for this account.'}
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>
@@ -38,7 +40,7 @@ export default function JobsPanel() {
   }
 
   return (
-    <div className="jobs-panel">
+    <div className="jobs-panel" style={{ overflowY: 'auto' }}>
       <table className="job-table">
         <thead>
           <tr>
@@ -48,19 +50,27 @@ export default function JobsPanel() {
         </thead>
         <tbody>
           {jobs.map(job => (
-            <tr 
-              key={job.id} 
-              onClick={() => setActiveJob(job.id)}
-              style={{ 
+            <tr
+              key={job.id}
+              onClick={() => handleOpenJob(job.id)}
+              title={`${job.circuitName || 'Untitled'} • ${job.timestamp ? new Date(job.timestamp).toLocaleString() : ''}`}
+              style={{
                 cursor: 'pointer',
-                background: job.id === activeJobId ? 'rgba(59, 130, 246, 0.08)' : undefined
+                background: job.id === activeJobId ? 'rgba(59, 130, 246, 0.14)' : undefined
               }}
             >
-              <td style={{ fontFamily: 'monospace' }}>{job.id.replace('job-', '')}</td>
+              <td style={{ fontFamily: 'monospace' }}>
+                <div>{job.id.replace('job-', '')}</div>
+                {job.circuitName && (
+                  <div style={{ fontSize: '0.68rem', color: '#94a3b8', fontFamily: 'sans-serif', marginTop: '2px' }}>
+                    {job.circuitName}
+                  </div>
+                )}
+              </td>
               <td>
                 <span className="job-status-icon">
                   {job.status === 'completed' && '✅'}
-                  {job.status === 'running' && '⏳'}
+                  {(job.status === 'running' || job.status === 'queued' || job.status === 'submitting') && '⏳'}
                   {job.status === 'failed' && '❌'}
                 </span>
               </td>
