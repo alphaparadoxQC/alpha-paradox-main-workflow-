@@ -235,11 +235,12 @@ export default function AuthPage({ session }) {
 
             {message.text && (
               <div style={{
-                padding: '1rem', marginBottom: '1.5rem', borderRadius: '8px',
-                backgroundColor: message.type === 'error' ? 'rgba(255, 59, 48, 0.1)' : 'rgba(52, 199, 89, 0.1)',
-                color: message.type === 'error' ? '#ff453a' : '#32d74b',
-                border: `1px solid ${message.type === 'error' ? 'rgba(255, 59, 48, 0.3)' : 'rgba(52, 199, 89, 0.3)'}`,
-                fontSize: '0.9rem'
+                padding: '0.9rem 1rem', marginBottom: '1.5rem', borderRadius: '10px',
+                backgroundColor: message.type === 'error' ? 'rgba(127, 29, 29, 0.55)' : 'rgba(20, 83, 45, 0.55)',
+                color: message.type === 'error' ? '#fecaca' : '#bbf7d0',
+                border: `1px solid ${message.type === 'error' ? 'rgba(248, 113, 113, 0.5)' : 'rgba(74, 222, 128, 0.5)'}`,
+                fontSize: '0.92rem',
+                fontWeight: 500
               }}>
                 {message.text}
               </div>
