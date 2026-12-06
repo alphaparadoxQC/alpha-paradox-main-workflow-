@@ -1256,7 +1256,7 @@ export default function QmlLabPage({ session }) {
  </span>
  </div>
 
- <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#05070a', borderRadius: '4px', padding: '8px'}}>
+ <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#000000', borderRadius: '4px', padding: '8px'}}>
  <canvas
                       ref={canvasRef}
                       width={340}

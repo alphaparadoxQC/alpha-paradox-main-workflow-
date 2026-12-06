@@ -77,7 +77,7 @@ export default function CsvSchemaModal({
       boxSizing: 'border-box'
     }}>
  <div style={{
-        background: '#0d1117',
+        background: '#030304',
         border: '1px solid rgba(0, 229, 255, 0.3)',
         borderRadius: '8px',
         width: '780px',
@@ -153,7 +153,7 @@ export default function CsvSchemaModal({
               style={{
                 width: '100%',
                 padding: '6px 10px',
-                background: '#161b22',
+                background: '#08080a',
                 border: '1px solid rgba(0, 229, 255, 0.4)',
                 borderRadius: '4px',
                 color: '#e6edf3',
@@ -212,7 +212,7 @@ export default function CsvSchemaModal({
  <div style={{
               maxHeight: '140px',
               overflowY: 'auto',
-              background: '#161b22',
+              background: '#08080a',
               border: '1px solid rgba(255, 255, 255, 0.08)',
               borderRadius: '4px',
               padding: '6px'
@@ -271,7 +271,7 @@ export default function CsvSchemaModal({
                 style={{
                   width: '100%',
                   padding: '5px 8px',
-                  background: '#161b22',
+                  background: '#08080a',
                   border: '1px solid rgba(255, 255, 255, 0.12)',
                   borderRadius: '4px',
                   color: '#e6edf3',
@@ -295,7 +295,7 @@ export default function CsvSchemaModal({
                 style={{
                   width: '100%',
                   padding: '5px 8px',
-                  background: '#161b22',
+                  background: '#08080a',
                   border: '1px solid rgba(255, 255, 255, 0.12)',
                   borderRadius: '4px',
                   color: '#e6edf3',
@@ -317,7 +317,7 @@ export default function CsvSchemaModal({
                 style={{
                   width: '100%',
                   padding: '5px 8px',
-                  background: '#161b22',
+                  background: '#08080a',
                   border: '1px solid rgba(255, 255, 255, 0.12)',
                   borderRadius: '4px',
                   color: '#e6edf3',
@@ -342,7 +342,7 @@ export default function CsvSchemaModal({
                 style={{
                   width: '100%',
                   padding: '5px 8px',
-                  background: '#161b22',
+                  background: '#08080a',
                   border: '1px solid rgba(255, 255, 255, 0.12)',
                   borderRadius: '4px',
                   color: '#e6edf3',
@@ -360,7 +360,7 @@ export default function CsvSchemaModal({
           {/* Active Qubits Count Slider */}
  <div style={{
             padding: '10px 12px',
-            background: '#161b22',
+            background: '#08080a',
             border: '1px solid rgba(255, 255, 255, 0.08)',
             borderRadius: '4px'
           }}>

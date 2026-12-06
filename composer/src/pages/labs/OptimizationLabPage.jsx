@@ -490,7 +490,7 @@ export default function OptimizationLabPage({ session }) {
         alignItems: 'center',
         justifyContent: 'space-between',
         padding: '6px 20px',
-        background: 'rgba(5, 7, 10, 0.95)',
+        background: 'rgba(0, 0, 0, 0.96)',
         borderBottom: '1px solid var(--lab-border)',
         fontSize: '0.74rem'
       }}>
@@ -960,7 +960,7 @@ export default function OptimizationLabPage({ session }) {
  </span>
  </div>
 
- <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#05070a', borderRadius: '4px', padding: '6px'}}>
+ <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#000000', borderRadius: '4px', padding: '6px'}}>
  <canvas
                   ref={canvasRef}
                   width={400}

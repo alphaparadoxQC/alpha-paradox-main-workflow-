@@ -99,7 +99,7 @@ export default function CryptographyExportModal({
       padding: '1.5rem'
     }}>
  <div style={{
-        background: '#0a0e17',
+        background: '#030304',
         border: '1px solid rgba(0, 229, 255, 0.25)',
         borderRadius: '12px',
         width: '100%',
@@ -148,7 +148,7 @@ export default function CryptographyExportModal({
         {/* Tab Navigation */}
  <div style={{
           display: 'flex',
-          background: '#0f172a',
+          background: '#060608',
           borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
           padding: '0 1.25rem',
           gap: '4px',
@@ -188,7 +188,7 @@ export default function CryptographyExportModal({
  <pre style={{
             margin: 0,
             padding: '1.25rem',
-            background: '#05070a',
+            background: '#000000',
             border: '1px solid rgba(255, 255, 255, 0.08)',
             borderRadius: '8px',
             fontFamily: 'var(--lab-font-mono, monospace)',

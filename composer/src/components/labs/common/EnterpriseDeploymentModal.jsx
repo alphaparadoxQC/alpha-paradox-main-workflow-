@@ -161,7 +161,7 @@ services:
 
  <div style={{ position: 'relative'}}>
  <pre style={{
-                  background: '#05070a',
+                  background: '#000000',
                   border: '1px solid var(--lab-border)',
                   borderRadius: '6px',
                   padding: '14px',

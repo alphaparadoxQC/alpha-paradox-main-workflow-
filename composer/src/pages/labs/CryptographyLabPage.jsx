@@ -971,7 +971,7 @@ export default function CryptographyLabPage({ session }) {
                         style={{
                           width: '100%',
                           padding: '8px 12px',
-                          background: '#05070a',
+                          background: '#000000',
                           border: '1px solid var(--lab-border)',
                           borderRadius: '4px',
                           color: '#e2e8f0',
@@ -1100,7 +1100,7 @@ export default function CryptographyLabPage({ session }) {
  <pre style={{
                       margin: 0,
                       padding: '12px',
-                      background: '#05070a',
+                      background: '#000000',
                       border: '1px solid var(--lab-border)',
                       borderRadius: '6px',
                       fontFamily: 'var(--lab-font-mono)',
@@ -1188,7 +1188,7 @@ export default function CryptographyLabPage({ session }) {
                     style={{
                       width: '100%',
                       height: '180px',
-                      background: '#05070a',
+                      background: '#000000',
                       color: '#e2e8f0',
                       border: '1px solid var(--lab-border)',
                       borderRadius: '4px',
@@ -1248,7 +1248,7 @@ export default function CryptographyLabPage({ session }) {
                         style={{
                           flex: 1,
                           padding: '8px 12px',
-                          background: '#05070a',
+                          background: '#000000',
                           border: '1px solid var(--lab-border)',
                           borderRadius: '4px',
                           color: '#e2e8f0',
@@ -1309,7 +1309,7 @@ export default function CryptographyLabPage({ session }) {
  <pre style={{
                       margin: 0,
                       padding: '12px',
-                      background: '#05070a',
+                      background: '#000000',
                       border: '1px solid var(--lab-border)',
                       borderRadius: '4px',
                       fontFamily: 'var(--lab-font-mono)',

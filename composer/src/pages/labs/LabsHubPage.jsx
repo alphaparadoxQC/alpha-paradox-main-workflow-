@@ -101,7 +101,7 @@ export default function LabsHubPage({ session }) {
  <div className="lab-page-container">
       {/* Top Banner */}
  <div style={{
-        background: 'linear-gradient(180deg, #0d1117 0%, #000000 100%)',
+        background: '#000000',
         borderBottom: '1px solid var(--lab-border)',
         padding: '2.5rem 2rem 2rem 2rem',
         display: 'flex',
@@ -224,8 +224,8 @@ export default function LabsHubPage({ session }) {
               alignItems: 'center',
               gap: '6px',
               padding: '4px 10px',
-              background: '#12161f',
-              border: '1px solid #262c36',
+              background: '#08080a',
+              border: '1px solid #1e1e24',
               borderRadius: '4px',
               fontSize: '11px',
               fontFamily: 'var(--lab-font-mono)'

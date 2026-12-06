@@ -231,7 +231,7 @@ export default function InferencePanel({
                         width: '50px',
                         padding: '2px 4px',
                         fontSize: '0.72rem',
-                        background: '#0d1117',
+                        background: '#030304',
                         border: '1px solid var(--lab-border)',
                         borderRadius: '3px',
                         color: '#e6edf3',
@@ -465,19 +465,19 @@ export default function InferencePanel({
  <div style={{
                     display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '6px', marginBottom: '10px'
                   }}>
- <div style={{ background: '#0d1117', padding: '6px', borderRadius: '4px', textAlign: 'center'}}>
+ <div style={{ background: '#030304', padding: '6px', borderRadius: '4px', textAlign: 'center'}}>
  <div style={{ fontSize: '0.62rem', color: '#94a3b8'}}>Class 0</div>
  <div style={{ fontSize: '0.82rem', fontWeight: 'bold', color: '#00E5FF'}}>
                         {batchResult.class0Count} ({batchResult.class0Ratio}%)
  </div>
  </div>
- <div style={{ background: '#0d1117', padding: '6px', borderRadius: '4px', textAlign: 'center'}}>
+ <div style={{ background: '#030304', padding: '6px', borderRadius: '4px', textAlign: 'center'}}>
  <div style={{ fontSize: '0.62rem', color: '#94a3b8'}}>Class 1</div>
  <div style={{ fontSize: '0.82rem', fontWeight: 'bold', color: '#fbbf24'}}>
                         {batchResult.class1Count} ({batchResult.class1Ratio}%)
  </div>
  </div>
- <div style={{ background: '#0d1117', padding: '6px', borderRadius: '4px', textAlign: 'center'}}>
+ <div style={{ background: '#030304', padding: '6px', borderRadius: '4px', textAlign: 'center'}}>
  <div style={{ fontSize: '0.62rem', color: '#94a3b8'}}>Avg Conf</div>
  <div style={{ fontSize: '0.82rem', fontWeight: 'bold', color: '#34d399'}}>
                         {batchResult.avgConfidence}%
@@ -497,7 +497,7 @@ export default function InferencePanel({
                   {/* Sample rows preview */}
  <div style={{
                     maxHeight: '100px', overflowY: 'auto', fontSize: '0.64rem', fontFamily: 'monospace',
-                    background: '#090d13', padding: '6px', borderRadius: '4px', marginBottom: '12px'
+                    background: '#000000', padding: '6px', borderRadius: '4px', marginBottom: '12px'
                   }}>
  <div style={{ color: '#94a3b8', borderBottom: '1px solid #21262d', paddingBottom: '2px', marginBottom: '2px'}}>
                       PREVIEW (First 3 Records):

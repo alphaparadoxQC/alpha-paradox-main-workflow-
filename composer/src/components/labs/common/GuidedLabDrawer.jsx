@@ -224,7 +224,7 @@ export default function GuidedLabDrawer({
           padding: '20px'
         }}>
  <div style={{
-            background: '#0d1117',
+            background: '#030304',
             border: '2px solid var(--lab-cyan)',
             borderRadius: '8px',
             width: '100%',
@@ -252,7 +252,7 @@ export default function GuidedLabDrawer({
  </button>
  </div>
 
- <div style={{ background: '#161b22', padding: '14px', borderRadius: '6px', border: '1px solid var(--lab-border)', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '8px'}}>
+ <div style={{ background: '#070709', padding: '14px', borderRadius: '6px', border: '1px solid var(--lab-border)', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '8px'}}>
  <div style={{ display: 'flex', justifyContent: 'space-between'}}>
  <span style={{ color: 'var(--lab-text-secondary)'}}>Student Name:</span>
  <span style={{ color: '#ffffff', fontWeight: '600'}}>{profile.name}</span>

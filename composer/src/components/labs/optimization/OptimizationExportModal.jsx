@@ -144,7 +144,7 @@ feasibility,"${businessImpact.feasibilityStatus}"
       padding: '20px'
     }}>
  <div style={{
-        background: '#0a0e17',
+        background: '#030304',
         border: '1px solid rgba(0, 229, 255, 0.3)',
         boxShadow: '0 0 40px rgba(0, 229, 255, 0.15)',
         borderRadius: '8px',
@@ -208,11 +208,11 @@ feasibility,"${businessImpact.feasibilityStatus}"
               key={tab.id}
               onClick={() =>setActiveTab(tab.id)}
               style={{
-                background: activeTab === tab.id ? '#0a0e17': 'transparent',
+                background: activeTab === tab.id ? '#030304': 'transparent',
                 color: activeTab === tab.id ? 'var(--lab-cyan)': 'var(--lab-text-secondary)',
                 border: '1px solid',
                 borderColor: activeTab === tab.id ? 'var(--lab-border)': 'transparent',
-                borderBottomColor: activeTab === tab.id ? '#0a0e17': 'transparent',
+                borderBottomColor: activeTab === tab.id ? '#030304': 'transparent',
                 borderRadius: '6px 6px 0 0',
                 padding: '8px 12px',
                 fontSize: '0.72rem',
@@ -243,7 +243,7 @@ feasibility,"${businessImpact.feasibilityStatus}"
           flex: 1,
           padding: '14px 20px',
           overflowY: 'auto',
-          background: '#05070a',
+          background: '#000000',
           position: 'relative'
         }}>
  <pre style={{

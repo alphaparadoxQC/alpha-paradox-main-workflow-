@@ -8,27 +8,27 @@
 
 :root {
   --lab-bg-black: #000000;
-  --lab-bg-panel: #0d1117;
-  --lab-bg-subpanel: #161b22;
-  --lab-bg-input: #1c2128;
-  --lab-border: #2A2E35;
-  --lab-border-highlight: rgba(255, 255, 255, 0.16);
+  --lab-bg-panel: #030304;
+  --lab-bg-subpanel: #060608;
+  --lab-bg-input: #0a0a0c;
+  --lab-border: #1a1a1f;
+  --lab-border-highlight: rgba(255, 255, 255, 0.14);
   --lab-cyan: #00E5FF;
   --lab-cyan-glow: rgba(0, 229, 255, 0.35);
   --lab-emerald: #10b981;
   --lab-emerald-glow: rgba(16, 185, 129, 0.35);
   --lab-amber: #f59e0b;
   --lab-red: #ef4444;
-  --lab-text-primary: #f0f6fc;
-  --lab-text-secondary: #8b949e;
-  --lab-text-muted: #6e7681;
+  --lab-text-primary: #f4f4f5;
+  --lab-text-secondary: #8e8e98;
+  --lab-text-muted: #666670;
   --lab-font-mono: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
 }
 
 /* ── Container Layouts ── */
 .lab-page-container {
   min-height: 100vh;
-  background-color: var(--lab-bg-black);
+  background-color: #000000;
   color: var(--lab-text-primary);
   display: flex;
   flex-direction: column;
@@ -41,8 +41,8 @@
 .lab-header {
   height: 44px;
   min-height: 44px;
-  background: #0a0d12;
-  border-bottom: 1px solid #222730;
+  background: #000000;
+  border-bottom: 1px solid #18181c;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -65,9 +65,9 @@
 }
 
 .lab-back-btn {
-  background: #12161f;
-  border: 1px solid #262c36;
-  color: #9ba3b0;
+  background: #08080a;
+  border: 1px solid #1e1e24;
+  color: #a1a1aa;
   padding: 4px 10px;
   height: 28px;
   border-radius: 4px;
@@ -82,9 +82,9 @@
 }
 
 .lab-back-btn:hover {
-  color: #e6edf3;
-  border-color: #3d4756;
-  background: #181e29;
+  color: #f4f4f5;
+  border-color: #34343c;
+  background: #101014;
 }
 
 .lab-title-badge {
@@ -122,9 +122,9 @@
 }
 
 .lab-action-btn {
-  background: #12161f;
-  border: 1px solid #262c36;
-  color: #d0d7de;
+  background: #08080a;
+  border: 1px solid #1e1e24;
+  color: #e4e4e7;
   padding: 0 10px;
   height: 28px;
   border-radius: 4px;
@@ -139,8 +139,8 @@
 }
 
 .lab-action-btn:hover {
-  border-color: #3d4756;
-  background: #1a202c;
+  border-color: #34343c;
+  background: #101014;
   color: #ffffff;
 }
 
@@ -325,8 +325,8 @@
 
 /* ── Panel Cards & Grids ── */
 .lab-card {
-  background: #0b0e14;
-  border: 1px solid #222730;
+  background: #030304;
+  border: 1px solid #1a1a1f;
   border-radius: 5px;
   padding: 14px 16px;
   display: flex;
@@ -338,7 +338,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid #1c212b;
+  border-bottom: 1px solid #16161b;
   padding-bottom: 8px;
 }
 
@@ -359,8 +359,8 @@
 }
 
 .lab-kpi-box {
-  background: #0d1117;
-  border: 1px solid #222730;
+  background: #050507;
+  border: 1px solid #18181d;
   border-radius: 4px;
   padding: 10px 12px;
   display: flex;
@@ -506,8 +506,8 @@
 }
 
 .lab-hub-card {
-  background: #0b0e14;
-  border: 1px solid #222730;
+  background: #030304;
+  border: 1px solid #1a1a1f;
   border-radius: 5px;
   padding: 20px;
   display: flex;
@@ -522,7 +522,7 @@
 
 .lab-hub-card:hover {
   border-color: rgba(0, 229, 255, 0.5);
-  background: #0f141d;
+  background: #070709;
 }
 
 .lab-hub-badge {
@@ -798,8 +798,8 @@
 /* ── PennyLane Demonstrations Integration Styles ── */
 .qml-mode-tabs {
   display: flex;
-  background: #0a0d12;
-  border: 1px solid #222730;
+  background: #000000;
+  border: 1px solid #1a1a1f;
   border-radius: 4px;
   padding: 3px;
   gap: 3px;
@@ -827,11 +827,11 @@
 
 .qml-mode-tab:hover {
   color: var(--lab-text-primary);
-  background: #12161f;
+  background: #08080a;
 }
 
 .qml-mode-tab.active {
-  background: #161b24;
+  background: #0c0c0f;
   color: var(--lab-cyan);
   border-color: rgba(0, 229, 255, 0.35);
 }
@@ -959,7 +959,7 @@
 }
 
 .lab-canvas-container {
-  background: #060a12;
+  background: #000000;
   border: 1px solid var(--lab-border);
   border-radius: 8px;
   position: relative;
@@ -968,7 +968,7 @@
 }
 
 .lab-subpanel {
-  background: var(--lab-bg-panel);
+  background: #030304;
   border: 1px solid var(--lab-border);
   border-radius: 8px;
   padding: 12px 14px;

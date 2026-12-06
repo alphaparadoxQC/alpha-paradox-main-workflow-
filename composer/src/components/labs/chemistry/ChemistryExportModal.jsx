@@ -108,7 +108,7 @@ export default function ChemistryExportModal({
       padding: '20px'
     }}>
  <div style={{
-        background: '#0d1117',
+        background: '#030304',
         border: '1px solid var(--lab-border)',
         borderRadius: '8px',
         width: '100%',
@@ -192,7 +192,7 @@ export default function ChemistryExportModal({
  <div style={{ padding: '16px 20px', flex: 1, overflowY: 'auto'}}>
  <div style={{ position: 'relative'}}>
  <pre style={{
-              background: '#05070a',
+              background: '#000000',
               border: '1px solid var(--lab-border)',
               borderRadius: '6px',
               padding: '14px',

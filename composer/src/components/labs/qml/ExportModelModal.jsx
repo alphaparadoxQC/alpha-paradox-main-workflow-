@@ -90,7 +90,7 @@ export default function ExportModelModal({
       boxSizing: 'border-box'
     }}>
  <div style={{
-        background: '#0d1117',
+        background: '#030304',
         border: '1px solid rgba(16, 185, 129, 0.3)',
         borderRadius: '8px',
         width: '840px',
@@ -138,7 +138,7 @@ export default function ExportModelModal({
  <div style={{
           display: 'flex',
           gap: '2px',
-          background: '#161b22',
+          background: '#08080a',
           padding: '6px 16px',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)'
         }}>
@@ -209,7 +209,7 @@ export default function ExportModelModal({
  <pre style={{
             margin: 0,
             padding: '14px',
-            background: '#04070c',
+            background: '#000000',
             border: '1px solid rgba(255, 255, 255, 0.08)',
             borderRadius: '6px',
             fontSize: '0.74rem',

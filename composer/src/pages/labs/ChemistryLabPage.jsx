@@ -505,11 +505,11 @@ export default function ChemistryLabPage({ session }) {
     canvas.height = Math.round(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Rich radial studio backdrop
+    // Absolute dark radial studio backdrop
     const bgGrad = ctx.createRadialGradient(width * 0.5, height * 0.46, 20, width * 0.5, height * 0.5, Math.max(width, height) * 0.72);
-    bgGrad.addColorStop(0, '#0b1629');
-    bgGrad.addColorStop(0.55, '#070c17');
-    bgGrad.addColorStop(1, '#04070e');
+    bgGrad.addColorStop(0, '#050507');
+    bgGrad.addColorStop(0.6, '#020203');
+    bgGrad.addColorStop(1, '#000000');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, width, height);
 
@@ -1261,7 +1261,7 @@ export default function ChemistryLabPage({ session }) {
               gap: '6px',
               padding: '8px 12px',
               borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
-              background: 'rgba(8, 13, 24, 0.96)',
+              background: '#000000',
               flexShrink: 0
             }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
@@ -1370,7 +1370,7 @@ export default function ChemistryLabPage({ session }) {
                 gap: '8px',
                 flexWrap: 'wrap'
               }}>
-                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', background: 'rgba(6, 10, 18, 0.72)', padding: '3px 8px', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.06)' }}>
+                <div style={{ display: 'flex', gap: '8px', alignItems: 'center', background: 'rgba(0, 0, 0, 0.82)', padding: '3px 8px', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.08)' }}>
                   {Array.from(new Set((mol.atoms || []).map(a => a.element))).slice(0, 5).map(el => {
                     const colorMap = { H: '#e2e8f0', C: '#64748b', N: '#3b82f6', O: '#ef4444', S: '#eab308', Fe: '#f97316', F: '#22c55e', Cl: '#10b981' };
                     return (
@@ -1381,7 +1381,7 @@ export default function ChemistryLabPage({ session }) {
                     );
                   })}
                 </div>
-                <span style={{ fontSize: '0.63rem', color: '#94a3b8', background: 'rgba(6, 10, 18, 0.72)', padding: '3px 8px', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.06)', fontFamily: 'var(--lab-font-mono)' }}>
+                <span style={{ fontSize: '0.63rem', color: '#94a3b8', background: 'rgba(0, 0, 0, 0.82)', padding: '3px 8px', borderRadius: '4px', border: '1px solid rgba(255,255,255,0.08)', fontFamily: 'var(--lab-font-mono)' }}>
                   Drag to rotate · Scroll to zoom ({zoom.toFixed(1)}×) · Click atom to inspect
                 </span>
               </div>

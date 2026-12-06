@@ -698,7 +698,7 @@ export default function FinanceLabPage({ session }) {
                     <div
                       ref={frontierContainerRef}
                       style={{
-                        background: 'radial-gradient(circle at 50% 45%, #091220 0%, #05080f 100%)',
+                        background: '#000000',
                         border: '1px solid rgba(148, 163, 184, 0.12)',
                         borderRadius: '6px',
                         position: 'relative',
@@ -1026,7 +1026,7 @@ export default function FinanceLabPage({ session }) {
                                     width="122"
                                     height="19"
                                     rx="4"
-                                    fill="rgba(6, 12, 22, 0.90)"
+                                    fill="rgba(0, 0, 0, 0.92)"
                                     stroke="rgba(16, 185, 129, 0.55)"
                                     strokeWidth="1"
                                   />
@@ -1064,7 +1064,7 @@ export default function FinanceLabPage({ session }) {
                           top: '10px',
                           left: '58px',
                           pointerEvents: 'none',
-                          background: 'rgba(8, 13, 24, 0.94)',
+                          background: 'rgba(0, 0, 0, 0.94)',
                           border: `1px solid ${hoveredFrontierPt.color || 'rgba(0, 229, 255, 0.4)'}`,
                           borderRadius: '6px',
                           padding: '6px 10px',
@@ -1488,7 +1488,7 @@ export default function FinanceLabPage({ session }) {
  </span>
  </div>
 
- <div style={{ display: 'flex', alignItems: 'flex-end', gap: '4px', height: '170px', background: '#05070a', padding: '10px', borderRadius: '4px'}}>
+ <div style={{ display: 'flex', alignItems: 'flex-end', gap: '4px', height: '170px', background: '#000000', padding: '10px', borderRadius: '4px'}}>
                     {optionsData.histogram.map((bin, idx) =>(
  <div
                         key={idx}

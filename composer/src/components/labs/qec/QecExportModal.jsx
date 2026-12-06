@@ -136,7 +136,7 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
       padding: '20px'
     }}>
  <div style={{
-        background: '#0a0e17',
+        background: '#030304',
         border: '1px solid rgba(0, 229, 255, 0.25)',
         boxShadow: '0 0 35px rgba(0, 229, 255, 0.15)',
         borderRadius: '10px',
@@ -231,7 +231,7 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
           flex: 1,
           padding: '16px 20px',
           overflowY: 'auto',
-          background: '#05070a'
+          background: '#000000'
         }}>
  <pre style={{
             margin: 0,

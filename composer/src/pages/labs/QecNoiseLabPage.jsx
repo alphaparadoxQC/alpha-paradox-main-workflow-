@@ -838,7 +838,7 @@ export default function QecNoiseLabPage({ session }) {
  <button
                     className="lab-action-btn"
                     onClick={handleApplyCorrection}
-                    style={{ fontSize: '0.74rem', padding: '6px 14px', background: '#05070a', borderColor: decoderResult.logicalError ? '#ef4444': '#10b981', color: '#ffffff'}}
+                    style={{ fontSize: '0.74rem', padding: '6px 14px', background: '#000000', borderColor: decoderResult.logicalError ? '#ef4444': '#10b981', color: '#ffffff'}}
                   >
                     Apply Correction
  </button>
@@ -941,7 +941,7 @@ export default function QecNoiseLabPage({ session }) {
                   display: 'flex',
                   justifyContent: 'center',
                   alignItems: 'center',
-                  background: '#05070a',
+                  background: '#000000',
                   borderRadius: '6px',
                   padding: '1.5rem',
                   minHeight: '300px'
@@ -1115,7 +1115,7 @@ export default function QecNoiseLabPage({ session }) {
 
                     {/* Data Qubits (Clickable Circles) */}
                     {lattice.dataQubits.map(q =>{
-                      let nodeFill = '#1c2128';
+                      let nodeFill = '#0a0a0c';
                       let nodeStroke = 'var(--lab-border)';
                       if (q.error === 'X') {
                         nodeFill = '#ef4444';
@@ -1418,7 +1418,7 @@ export default function QecNoiseLabPage({ session }) {
  </span>
  </div>
 
- <div style={{ display: 'flex', alignItems: 'flex-end', gap: '14px', height: '160px', background: '#05070a', padding: '12px', borderRadius: '4px'}}>
+ <div style={{ display: 'flex', alignItems: 'flex-end', gap: '14px', height: '160px', background: '#000000', padding: '12px', borderRadius: '4px'}}>
                     {Object.entries(noiseComparison.probabilities).map(([state, prob]) =>(
  <div key={state} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', height: '100%', justifyContent: 'flex-end', gap: '4px'}}>
  <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-text-secondary)'}}>
@@ -1457,7 +1457,7 @@ export default function QecNoiseLabPage({ session }) {
  </span>
  </div>
 
- <div style={{ background: '#05070a', borderRadius: '4px', padding: '10px', height: '160px'}}>
+ <div style={{ background: '#000000', borderRadius: '4px', padding: '10px', height: '160px'}}>
  <svg width="100%"height="100%"viewBox="0 0 340 140"preserveAspectRatio="none">
  <line x1="30"y1="10"x2="30"y2="120"stroke="rgba(255,255,255,0.1)"/>
  <line x1="30"y1="120"x2="320"y2="120"stroke="rgba(255,255,255,0.1)"/>
@@ -1552,7 +1552,7 @@ export default function QecNoiseLabPage({ session }) {
  </span>
  </div>
 
- <div style={{ background: '#05070a', borderRadius: '4px', padding: '10px', height: '220px'}}>
+ <div style={{ background: '#000000', borderRadius: '4px', padding: '10px', height: '220px'}}>
  <svg width="100%"height="100%"viewBox="0 0 380 190"preserveAspectRatio="none">
  <line x1="40"y1="10"x2="40"y2="170"stroke="rgba(255,255,255,0.1)"/>
  <line x1="40"y1="170"x2="360"y2="170"stroke="rgba(255,255,255,0.1)"/>
@@ -1872,7 +1872,7 @@ export default function QecNoiseLabPage({ session }) {
 
                   {/* DEM Syntax Viewer */}
  <div style={{
-                    background: '#04070d',
+                    background: '#000000',
                     border: '1px solid rgba(0, 229, 255, 0.15)',
                     borderRadius: '4px',
                     padding: '10px',
@@ -2041,7 +2041,7 @@ export default function QecNoiseLabPage({ session }) {
  </div>
 
                   {/* Visual Stabilizer Tableau Table */}
- <div style={{ overflowX: 'auto', background: '#05070a', borderRadius: '4px', padding: '8px'}}>
+ <div style={{ overflowX: 'auto', background: '#000000', borderRadius: '4px', padding: '8px'}}>
  <table className="lab-table"style={{ fontSize: '0.72rem', textAlign: 'center'}}>
  <thead>
  <tr>
@@ -2173,7 +2173,7 @@ export default function QecNoiseLabPage({ session }) {
  </div>
 
                   {/* SVG Multi-Distance Scaling Curves */}
- <div style={{ background: '#05070a', borderRadius: '4px', padding: '10px', height: '200px'}}>
+ <div style={{ background: '#000000', borderRadius: '4px', padding: '10px', height: '200px'}}>
  <svg width="100%"height="100%"viewBox="0 0 380 180"preserveAspectRatio="none">
  <line x1="40"y1="10"x2="40"y2="155"stroke="rgba(255,255,255,0.1)"/>
  <line x1="40"y1="155"x2="360"y2="155"stroke="rgba(255,255,255,0.1)"/>
