@@ -36,11 +36,6 @@
   object-fit: cover;
   z-index: -1; /* Higher than the -2 static background so it covers it */
   pointer-events: none;
-  /* Prevent Chromium from bypassing Skia pipeline to direct hardware video overlay */
-  transform: translate3d(0, 0, 0);
-  opacity: 0.999;
-  filter: contrast(100.01%);
-  will-change: transform;
 }
 
 .dashboard-bg-video {
@@ -224,8 +219,8 @@
 .auth-card {
   width: 100%;
   max-width: 480px;
-  /* Frosted luxury glass background with dual-tone gradient and specular highlights */
-  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12) 0%, rgba(12, 16, 28, 0.65) 100%);
+  /* Fallback frosted smoked glass before video frame is ready + native backdrop-filter */
+  background: linear-gradient(135deg, rgba(24, 28, 42, 0.56) 0%, rgba(12, 16, 28, 0.78) 100%);
   backdrop-filter: blur(28px) saturate(180%);
   -webkit-backdrop-filter: blur(28px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.22);
@@ -235,11 +230,42 @@
               inset 0 1px 1px rgba(255, 255, 255, 0.25),
               0 0 30px rgba(0, 229, 255, 0.08);
   position: relative;
-  /* Force GPU compositing layer in Chrome */
-  transform: translateZ(0);
-  will-change: transform, backdrop-filter;
+  overflow: hidden;
+  isolation: isolate;
   margin-left: 6rem; /* Shifting the login section to the right as requested */
   margin-top: -3rem; /* Nudged 0.5cm down from the previous -4rem */
+}
+
+/* Cross-browser blurred video canvas synced inside the card so Chrome hardware video overlays never render unblurred */
+.auth-card-blur-canvas {
+  position: absolute;
+  top: -36px;
+  left: -36px;
+  width: calc(100% + 72px);
+  height: calc(100% + 72px);
+  pointer-events: none;
+  z-index: 0;
+  filter: blur(28px) saturate(165%) brightness(0.82);
+}
+
+.auth-card-scrim {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.12) 0%,
+    rgba(18, 22, 34, 0.42) 38%,
+    rgba(10, 14, 24, 0.68) 100%
+  );
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.22);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.auth-card > :not(.auth-card-blur-canvas):not(.auth-card-scrim) {
+  position: relative;
+  z-index: 2;
 }
 
 /* Removed subtle glow behind card as it is now transparent against a complex image */
@@ -252,13 +278,13 @@
   font-size: 2.5rem;
   font-weight: 600;
   margin-bottom: 0.5rem;
-  background: linear-gradient(to right, #fff, var(--text-muted));
+  background: linear-gradient(to right, #fff, #dbe4f0);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
 
 .auth-header p {
-  color: var(--text-muted);
+  color: rgba(210, 220, 234, 0.8);
   font-size: 1.1rem;
 }
 
@@ -281,7 +307,7 @@
   display: block;
   font-size: 0.85rem;
   font-weight: 500;
-  color: var(--text-muted);
+  color: rgba(215, 225, 238, 0.84);
   margin-bottom: 0.5rem;
   text-transform: uppercase;
   letter-spacing: 1px;
@@ -289,10 +315,8 @@
 
 .form-input {
   width: 100%;
-  background: rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
-  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(10, 14, 24, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 12px;
   padding: 1rem 1.25rem;
   color: var(--text-main);

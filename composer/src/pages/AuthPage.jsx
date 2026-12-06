@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../supabaseClient';
 import { Country, State } from 'country-state-city';
 import { useNavigate } from 'react-router-dom';
@@ -11,6 +11,93 @@ export default function AuthPage({ session }) {
   const [animate, setAnimate] = useState(false);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState({ type: '', text: '' });
+  const bgVideoRef = useRef(null);
+  const blurCanvasRef = useRef(null);
+
+  useEffect(() => {
+    const video = bgVideoRef.current;
+    const canvas = blurCanvasRef.current;
+    if (!video || !canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    let rafId = 0;
+    let lastDraw = 0;
+
+    const drawBlurFrame = () => {
+      if (video.readyState < 2 || !video.videoWidth || !video.videoHeight) return;
+      const rect = canvas.getBoundingClientRect();
+      if (rect.width <= 0 || rect.height <= 0) return;
+
+      const targetW = Math.max(64, Math.round(rect.width * 0.25));
+      const targetH = Math.max(64, Math.round(rect.height * 0.25));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+      const winW = window.innerWidth;
+      const winH = window.innerHeight;
+      const coverScale = Math.max(winW / vw, winH / vh);
+      const offsetX = (winW - vw * coverScale) / 2;
+      const offsetY = (winH - vh * coverScale) / 2;
+
+      const sx = (rect.left - offsetX) / coverScale;
+      const sy = (rect.top - offsetY) / coverScale;
+      const sw = rect.width / coverScale;
+      const sh = rect.height / coverScale;
+
+      const csx = Math.max(0, sx);
+      const csy = Math.max(0, sy);
+      const cex = Math.min(vw, sx + sw);
+      const cey = Math.min(vh, sy + sh);
+      const csw = Math.max(0, cex - csx);
+      const csh = Math.max(0, cey - csy);
+
+      ctx.fillStyle = '#0a0e17';
+      ctx.fillRect(0, 0, targetW, targetH);
+
+      if (csw > 0 && csh > 0) {
+        const dx = ((csx - sx) / sw) * targetW;
+        const dy = ((csy - sy) / sh) * targetH;
+        const dw = (csw / sw) * targetW;
+        const dh = (csh / sh) * targetH;
+        ctx.drawImage(video, csx, csy, csw, csh, dx, dy, dw, dh);
+      }
+    };
+
+    const tick = (now) => {
+      if (now - lastDraw >= 33) {
+        lastDraw = now;
+        drawBlurFrame();
+      }
+      if (!video.paused && !video.ended) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    const startLoop = () => {
+      drawBlurFrame();
+      cancelAnimationFrame(rafId);
+      rafId = requestAnimationFrame(tick);
+    };
+
+    video.addEventListener('loadeddata', drawBlurFrame);
+    video.addEventListener('canplay', startLoop);
+    video.addEventListener('play', startLoop);
+    window.addEventListener('resize', drawBlurFrame);
+    startLoop();
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      video.removeEventListener('loadeddata', drawBlurFrame);
+      video.removeEventListener('canplay', startLoop);
+      video.removeEventListener('play', startLoop);
+      window.removeEventListener('resize', drawBlurFrame);
+    };
+  }, [isLogin]);
 
   const redirectTarget = new URLSearchParams(window.location.search).get('redirect');
   const targetLabel = {
@@ -113,6 +200,7 @@ export default function AuthPage({ session }) {
     <div className="app-container">
       {/* Background Video */}
       <video
+        ref={bgVideoRef}
         autoPlay
         loop
         muted
@@ -134,6 +222,8 @@ export default function AuthPage({ session }) {
 
         <div className="split-right">
           <div className="auth-card">
+            <canvas ref={blurCanvasRef} className="auth-card-blur-canvas" aria-hidden="true" />
+            <div className="auth-card-scrim" aria-hidden="true" />
             <div className="auth-header">
               <h2>{isLogin ? 'Witness this new computing era at the Alpha stage' : 'Create Account'}</h2>
               <p>
