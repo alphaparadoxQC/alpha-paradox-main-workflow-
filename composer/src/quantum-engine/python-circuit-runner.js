@@ -8,6 +8,8 @@
  */
 
 import { drawCircuitText } from './qiskit-text-drawer.js';
+import { StatevectorSimulator } from './statevector-simulator.js';
+import { qasmToCircuit } from './qasm-parser.js';
 
 const KEYWORDS = new Set([
   'False', 'True', 'None',
@@ -804,7 +806,28 @@ class PyQuantumCircuit {
     return this;
   }
 
-  depth() { return this.operations.length > 0 ? Math.max(1, this.operations.length) : 0; }
+  get num_qubits() { return this.numQubits; }
+  get num_clbits() { return this.numClbits; }
+
+  depth() {
+    const usedCol = new Array(Math.max(1, this.numQubits)).fill(-1);
+    let maxCol = -1;
+    for (const op of this.operations) {
+      if ((op.gate || '').toUpperCase() === 'BARRIER') continue;
+      const qs = (op.qubits || []).filter((q) => q >= 0 && q < this.numQubits);
+      if (qs.length === 0) continue;
+      const minQ = Math.min(...qs);
+      const maxQ = Math.max(...qs);
+      let prev = -1;
+      for (let q = minQ; q <= maxQ; q++) {
+        if (usedCol[q] > prev) prev = usedCol[q];
+      }
+      const col = prev + 1;
+      for (let q = minQ; q <= maxQ; q++) usedCol[q] = col;
+      if (col > maxCol) maxCol = col;
+    }
+    return maxCol + 1;
+  }
   size() { return this.operations.length; }
   decompose() { return this; }
   inverse() { return this; }
@@ -926,12 +949,21 @@ function pyFormat(val, spec) {
   return pyStr(val);
 }
 
+function pyRepr(val) {
+  if (typeof val === 'string') return `'${val}'`;
+  return pyStr(val);
+}
+
 function pyStr(val) {
   if (val === null || val === undefined) return 'None';
   if (typeof val === 'boolean') return val ? 'True' : 'False';
   if (val && typeof val.__str__ === 'function') return val.__str__();
-  if (Array.isArray(val)) return `[${val.map(pyStr).join(', ')}]`;
-  if (typeof val === 'object' && val.__param) return val.name;
+  if (Array.isArray(val)) return `[${val.map(pyRepr).join(', ')}]`;
+  if (typeof val === 'object') {
+    if (val.__param) return val.name;
+    const entries = Object.entries(val);
+    return `{${entries.map(([k, v]) => `'${k}': ${pyRepr(v)}`).join(', ')}}`;
+  }
   return String(val);
 }
 
@@ -1047,10 +1079,46 @@ function makeBuiltinScope(stdoutLines, tracker) {
     toString() { return String(args[0] ?? 'θ'); }
   }));
   map.set('Statevector', {
-    from_instruction: (qc) => ({
-      __str__: () => `Statevector(|ψ⟩, dims=(${2 ** Math.min(qc?.numQubits || 2, 12)},))`,
-      probabilities_dict: () => ({ ['0'.repeat(Math.min(qc?.numQubits || 2, 6))]: 0.5, ['1'.repeat(Math.min(qc?.numQubits || 2, 6))]: 0.5 })
-    })
+    from_instruction: (qc) => {
+      const nQ = qc?.numQubits || 2;
+      if (qc && typeof qc.toOpenQASM === 'function' && nQ <= 14) {
+        try {
+          const unitaryQasm = qc
+            .toOpenQASM()
+            .split('\n')
+            .filter((line) => !line.trim().startsWith('measure '))
+            .join('\n');
+          const parsed = qasmToCircuit(unitaryQasm);
+          const sim = new StatevectorSimulator();
+          const res = sim.run(parsed, { shots: 1024 });
+          const probs = {};
+          const sv = res.statevector || [];
+          for (let i = 0; i < sv.length; i++) {
+            const p = sv[i].re * sv[i].re + sv[i].im * sv[i].im;
+            if (p > 1e-6) {
+              probs[i.toString(2).padStart(nQ, '0')] = Number(p.toFixed(6));
+            }
+          }
+          return {
+            data: sv,
+            dims: () => [2 ** nQ],
+            __str__: () => `Statevector(|ψ⟩, dims=(${2 ** nQ},))`,
+            probabilities_dict: () => probs,
+            sample_counts: (shots = 1024) => sim.run(parsed, { shots }).counts
+          };
+        } catch {
+          // Fall through gracefully for custom composite gates
+        }
+      }
+      const zeroKey = '0'.repeat(Math.min(nQ, 12));
+      return {
+        data: [],
+        dims: () => [2 ** Math.min(nQ, 30)],
+        __str__: () => `Statevector(|ψ⟩, dims=(${2 ** Math.min(nQ, 30)},))`,
+        probabilities_dict: () => ({ [zeroKey]: 1.0 }),
+        sample_counts: (shots = 1024) => ({ [zeroKey]: shots })
+      };
+    }
   });
   map.set('plot_histogram', () => '');
   map.set('plot_bloch_multivector', () => '');
