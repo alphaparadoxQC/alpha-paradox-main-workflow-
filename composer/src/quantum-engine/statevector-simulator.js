@@ -3,7 +3,7 @@
  * Ideal simulation using full state vector (2^n complex amplitudes).
  * Max qubits: ~16 in browser.
  */
-import { Complex, createZeroState, statevectorToProbs, sampleFromProbs, intToBitstring } from './complex.js';
+import { Complex, createZeroState, statevectorToProbs, sampleFromProbs, intToBitstring, formatMeasuredProbabilities } from './complex.js';
 import { getGate, GATES } from './gates.js';
 import { SimulationResult } from './result.js';
 
@@ -88,7 +88,7 @@ export class StatevectorSimulator {
     return new SimulationResult({
       counts,
       statevector: state.map(c => ({ re: c.re, im: c.im })),
-      probabilities: this._formatProbabilities(probs, numQubits),
+      probabilities: formatMeasuredProbabilities(probs, numQubits, measurements, circuit.numClbits),
       blochCoordinates: blochCoords,
       metadata: {
         backend: this.name,

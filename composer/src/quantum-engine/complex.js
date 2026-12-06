@@ -225,3 +225,32 @@ export function intToBitstring(num, width) {
 export function bitstringToInt(bitstring) {
   return parseInt(bitstring, 2);
 }
+
+/**
+ * Project ideal statevector/diagonal probabilities onto measured classical bits
+ * so analytical probabilities share the exact same basis keys as sampled counts.
+ */
+export function formatMeasuredProbabilities(probs, numQubits, measurements = [], numClbits = 0) {
+  const formatted = {};
+  if (!measurements || measurements.length === 0) {
+    for (let i = 0; i < probs.length; i++) {
+      if (probs[i] > 1e-10) {
+        formatted[intToBitstring(i, numQubits)] = probs[i];
+      }
+    }
+    return formatted;
+  }
+
+  const width = numClbits > 0 ? numClbits : numQubits;
+  for (let i = 0; i < probs.length; i++) {
+    const p = probs[i];
+    if (p <= 1e-10) continue;
+    const bits = new Array(width).fill(0);
+    for (const { qubit, clbit } of measurements) {
+      bits[clbit] = (i >> (numQubits - 1 - qubit)) & 1;
+    }
+    const key = bits.join('');
+    formatted[key] = (formatted[key] || 0) + p;
+  }
+  return formatted;
+}

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 
-export default function ProbabilityChart({ probabilities, isLSB }) {
+export default function ProbabilityChart({ probabilities, isLSB, counts = null, shots = null }) {
   const [hoveredState, setHoveredState] = useState(null);
   const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
   
@@ -10,6 +10,9 @@ export default function ProbabilityChart({ probabilities, isLSB }) {
     '000': 0.49, '001': 0.49, '010': 0.0, '011': 0.0,
     '100': 0.0, '101': 0.0, '110': 0.0, '111': 0.0
   } : probabilities;
+  const totalShots = counts
+    ? (Object.values(counts).reduce((sum, c) => sum + c, 0) || shots || 1024)
+    : (shots || 1024);
 
   const top100Entries = Object.entries(data).sort((a, b) => b[1] - a[1]).slice(0, 100);
   const sortedStates = top100Entries.map(e => e[0]).sort((a, b) => parseInt(a, 2) - parseInt(b, 2));
@@ -52,6 +55,9 @@ export default function ProbabilityChart({ probabilities, isLSB }) {
           pointerEvents: 'none'
         }}>
           <div style={{ fontWeight: 'bold', marginBottom: '4px', borderBottom: '1px solid #475569', paddingBottom: '2px' }}>State |{formatBitstring(hoveredState)}⟩</div>
+          {counts && counts[hoveredState] !== undefined && (
+            <div>Shots: {counts[hoveredState]} / {totalShots}</div>
+          )}
           <div>Amplitude: {Math.sqrt(data[hoveredState]).toFixed(4)}</div>
           <div>Probability: {(data[hoveredState] * 100).toFixed(2)}%</div>
         </div>

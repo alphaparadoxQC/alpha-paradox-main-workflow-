@@ -233,7 +233,7 @@ export default function ResultsPage({ session }) {
                 <MetaRow label="Resource" value={job.processor === 'VQPU' ? "Alpha-Paradox vQPU (Cloud GPU)" : `Local ${job.processor}`} />
                 <MetaRow label="Backend" value={metadata.backend || job.backends?.[0] || (encoding.decoder ? `qldpc_bp_osd (${encoding.decoder})` : 'qldpc_virtual_chip')} />
                 <MetaRow label="Status" value={job.status?.toUpperCase()} highlight={job.status === 'completed' ? '#10b981' : job.status === 'failed' ? '#ef4444' : '#eab308'} />
-                <MetaRow label="Noise Used" value={metadata.noiseModel ? (metadata.noiseModel.decoder ? 'Yes (Hardware-Extracted)' : 'Yes') : 'No'} />
+                <MetaRow label="Noise Used" value={hasActiveNoise(metadata.noiseModel) ? (metadata.noiseModel?.decoder ? 'Yes (Hardware-Extracted)' : 'Yes') : 'No'} />
               </div>
 
               {/* Right: Status Timeline */}
@@ -304,17 +304,31 @@ export default function ResultsPage({ session }) {
                   <button style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.4)', cursor: 'pointer', fontSize: '1rem' }}>⋮</button>
                 </div>
                 <div style={{ padding: '1rem', flex: 1, minHeight: '300px' }}>
-                  {job.status === 'completed' && Object.keys(probabilities).length > 0 ? (
-                    <ProbabilityChart probabilities={probabilities} />
-                  ) : job.status === 'completed' && Object.keys(counts).length > 0 ? (
-                    <ProbabilityChart probabilities={countsToProbs(counts, metadata.shots || 1024)} />
-                  ) : (
-                    <div style={{ textAlign: 'center', padding: '3rem', color: 'rgba(255,255,255,0.3)' }}>
-                      {job.status === 'failed' ? '❌ Simulation failed' :
-                       job.status === 'completed' ? 'No measurement data' :
-                       `⏳ ${job.progressMessage || 'Waiting for results...'}`}
-                    </div>
-                  )}
+                  {(() => {
+                    const hasCounts = Object.keys(counts).length > 0;
+                    const hasProbs = Object.keys(probabilities).length > 0;
+                    const sampledProbs = hasCounts ? countsToProbs(counts, metadata.shots || backendStore.shots || 1024) : {};
+                    const chartProbs = chartType === 'histogram'
+                      ? (hasCounts ? sampledProbs : probabilities)
+                      : (hasProbs ? probabilities : sampledProbs);
+
+                    if (job.status === 'completed' && Object.keys(chartProbs).length > 0) {
+                      return (
+                        <ProbabilityChart
+                          probabilities={chartProbs}
+                          counts={chartType === 'histogram' && hasCounts ? counts : null}
+                          shots={metadata.shots || backendStore.shots || 1024}
+                        />
+                      );
+                    }
+                    return (
+                      <div style={{ textAlign: 'center', padding: '3rem', color: 'rgba(255,255,255,0.3)' }}>
+                        {job.status === 'failed' ? '❌ Simulation failed' :
+                         job.status === 'completed' ? 'No measurement data' :
+                         `⏳ ${job.progressMessage || 'Waiting for results...'}`}
+                      </div>
+                    );
+                  })()}
                 </div>
               </div>
 
@@ -595,6 +609,18 @@ function TabButton({ active, onClick, children, isError }) {
 }
 
 /* ─── Helpers ────────────────────────────────────────────────────────────── */
+
+function hasActiveNoise(noiseModel) {
+  if (!noiseModel || typeof noiseModel !== 'object') return false;
+  const keys = Object.keys(noiseModel);
+  if (keys.length === 0) return false;
+  if (noiseModel.noiseType === 'none') return false;
+  return keys.some((k) => {
+    const val = noiseModel[k];
+    if (val && typeof val === 'object' && 'enabled' in val) return Boolean(val.enabled);
+    return val !== null && val !== undefined && val !== false && k !== 'noiseType';
+  });
+}
 
 function countsToProbs(counts, totalShots) {
   const probs = {};

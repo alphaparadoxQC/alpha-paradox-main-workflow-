@@ -2,7 +2,7 @@
  * Density Matrix Simulator — Backend #4
  * Maintains full 2ⁿ×2ⁿ density matrix for exact noise simulation.
  */
-import { Complex, createZeroState, intToBitstring, sampleFromProbs } from './complex.js';
+import { Complex, createZeroState, intToBitstring, sampleFromProbs, formatMeasuredProbabilities } from './complex.js';
 import { getGate } from './gates.js';
 import { NoiseModel } from './noise-model.js';
 import { SimulationResult } from './result.js';
@@ -102,12 +102,7 @@ export class DensityMatrixSimulator {
     }
 
     const executionTime = performance.now() - startTime;
-    const probFormatted = {};
-    for (let i = 0; i < dim; i++) {
-      if (probs[i] > 1e-10) {
-        probFormatted[intToBitstring(i, numQubits)] = probs[i];
-      }
-    }
+    const probFormatted = formatMeasuredProbabilities(probs, numQubits, measurements, circuit.numClbits);
 
     return new SimulationResult({
       counts,
