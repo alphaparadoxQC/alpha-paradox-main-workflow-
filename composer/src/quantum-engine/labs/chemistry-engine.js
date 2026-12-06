@@ -2319,7 +2319,7 @@ export function generatePyScfPythonScript(moleculeOrId, options = {}) {
 # Active Space: ${activeSpace.activeSpaceName} (${activeSpace.taperedQubits} Qubits)
 # Basis Set: ${basis} | Hardware: GPU Accelerated Statevector / vQPU
 # ==============================================================================
-import numpy as np
+from pennylane import numpy as np
 import pennylane as qml
 from pyscf import gto, scf, mcscf
 
@@ -2342,46 +2342,51 @@ n_cas = ${activeSpace.activeOrbitals}
 n_elec = ${activeSpace.activeElectrons}
 cas = mcscf.CASCI(mf, n_cas, n_elec)
 e_cas = cas.kernel()[0]
-print(f"Classical CASCI(${activeSpace.activeElectrons}, {activeSpace.activeOrbitals}) Energy: {e_cas:.6f} Ha")
+print(f"Classical CASCI(${activeSpace.activeElectrons}, ${activeSpace.activeOrbitals}) Energy: {e_cas:.6f} Ha")
 
 # 3. Fermion-to-Qubit Pauli Operator Transformation
-# Generate PennyLane molecular Hamiltonian
+# Generate PennyLane molecular Hamiltonian (coordinates in Angstroms)
 symbols = [${(mol.atoms || []).map(a => `'${a.element}'`).join(', ')}]
-coordinates = np.array([${(mol.atoms || []).map(a => `[${a.x}, ${a.y}, ${a.z}]`).join(', ')}])
+coordinates = np.array([${(mol.atoms || []).map(a => `[${a.x}, ${a.y}, ${a.z}]`).join(', ')}], requires_grad=False)
 
 H, qubits = qml.qchem.molecular_hamiltonian(
     symbols,
     coordinates,
     charge=${options.charge || 0},
+    basis='${basis}',
+    unit='angstrom',
     active_electrons=${activeSpace.activeElectrons},
     active_orbitals=${activeSpace.activeOrbitals},
     method='pyscf'
 )
-print(f"Active Qubits: {qubits} | Pauli Terms: {len(H.ops)}")
+n_terms = len(H.terms()[0]) if hasattr(H, 'terms') else len(getattr(H, 'ops', []))
+print(f"Active Qubits: {qubits} | Pauli Terms: {n_terms}")
 
 # 4. Parameterized UCCSD Wavefunction Ansatz on GPU
 dev = qml.device('default.qubit', wires=qubits)
 
-singles, doubles = qml.qchem.excitations(active_electrons=${activeSpace.activeElectrons}, orbitals=qubits)
+singles, doubles = qml.qchem.excitations(electrons=${activeSpace.activeElectrons}, orbitals=qubits)
+s_wires, d_wires = qml.qchem.excitations_to_wires(singles, doubles)
 hf_state = qml.qchem.hf_state(electrons=${activeSpace.activeElectrons}, orbitals=qubits)
 
 @qml.qnode(dev, diff_method='adjoint')
 def circuit(params):
-    qml.BasisState(hf_state, wires=range(qubits))
-    qml.UCCSD(params, wires=range(qubits), s_wires=singles, d_wires=doubles)
+    qml.UCCSD(params, wires=range(qubits), s_wires=s_wires, d_wires=d_wires, init_state=hf_state)
     return qml.expval(H)
 
 # 5. Variational Optimization (VQE)
 opt = qml.AdamOptimizer(stepsize=0.15)
-theta = np.zeros(len(singles) + len(doubles), requires_grad=True)
+theta = np.zeros(len(s_wires) + len(d_wires), requires_grad=True)
 
 print("Starting VQE Optimization on Alpha-Paradox Quantum Hardware...")
 for step in range(25):
     theta, energy = opt.step_and_cost(circuit, theta)
     if (step + 1) % 5 == 0:
-        print(f"Step {step+1:02d}: Energy = {energy:.6f} Ha | Error to FCI = {abs(energy - e_cas)*1000:.2f} mHa")
+        print(f"Step {step+1:02d}: Energy = {float(energy):.6f} Ha | Error to FCI = {abs(float(energy) - e_cas)*1000:.2f} mHa")
 
-print(f"✅ VQE Converged Energy: {energy:.6f} Ha (Chemical Accuracy Achieved)")
+err_mha = abs(float(energy) - e_cas) * 1000
+acc_note = "Chemical Accuracy (< 1.6 mHa)" if err_mha <= 1.6 else f"Delta vs CASCI = {err_mha:.2f} mHa"
+print(f"VQE Converged Energy: {float(energy):.6f} Ha ({acc_note})")
 `;
 }
 
