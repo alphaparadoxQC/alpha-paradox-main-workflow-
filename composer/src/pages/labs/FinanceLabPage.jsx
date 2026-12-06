@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import LabHeader from '../../components/labs/common/LabHeader';
 import GuidedLabDrawer from '../../components/labs/common/GuidedLabDrawer';
@@ -43,6 +43,27 @@ export default function FinanceLabPage({ session }) {
   const [penaltyAlpha, setPenaltyAlpha] = useState(2.5);
   const [depthP, setDepthP] = useState(2);
   const [optimizer, setOptimizer] = useState('COBYLA');
+  const frontierContainerRef = useRef(null);
+  const [frontierBoxSize, setFrontierBoxSize] = useState({ width: 520, height: 270 });
+  const [hoveredFrontierPt, setHoveredFrontierPt] = useState(null);
+  const [showCalLine, setShowCalLine] = useState(true);
+  const [showAssetNodes, setShowAssetNodes] = useState(true);
+
+  useEffect(() => {
+    const el = frontierContainerRef.current;
+    if (!el || activeMode !== 'portfolio' || portfolioSubTab !== 'overview') return;
+    const measure = () => {
+      const w = Math.max(320, Math.round(el.clientWidth));
+      const h = Math.max(230, Math.round(el.clientHeight || 270));
+      setFrontierBoxSize(prev => (prev.width === w && prev.height === h ? prev : { width: w, height: h }));
+    };
+    measure();
+    if (typeof ResizeObserver !== 'undefined') {
+      const ro = new ResizeObserver(measure);
+      ro.observe(el);
+      return () => ro.disconnect();
+    }
+  }, [activeMode, portfolioSubTab]);
   const [warmStart, setWarmStart] = useState(true);
   const [noiseMode, setNoiseMode] = useState('ideal');
 
@@ -638,71 +659,454 @@ export default function FinanceLabPage({ session }) {
               {portfolioSubTab === 'overview'&& (
  <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: '1.25rem'}}>
                   {/* Markowitz Efficient Frontier Plot */}
- <div className="lab-card">
- <div className="lab-card-header">
- <span className="lab-card-title">
- <span>Markowitz Efficient Frontier Curve</span>
- </span>
- <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>
-                        {currentDataset.name.split('')[0]}
- </span>
- </div>
+                  <div className="lab-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '8px' }}>
+                      <span className="lab-card-title" style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                        <span>Markowitz Efficient Frontier Curve</span>
+                        <span style={{
+                          fontSize: '0.66rem',
+                          fontFamily: 'var(--lab-font-mono)',
+                          color: 'var(--lab-cyan)',
+                          background: 'rgba(0, 229, 255, 0.08)',
+                          border: '1px solid rgba(0, 229, 255, 0.25)',
+                          borderRadius: '4px',
+                          padding: '1px 6px'
+                        }}>
+                          {currentDataset.name}
+                        </span>
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginLeft: 'auto', flexShrink: 0 }}>
+                        <button
+                          onClick={() => setShowCalLine(v => !v)}
+                          className={`lab-toggle-btn ${showCalLine ? 'active' : ''}`}
+                          style={{ fontSize: '0.65rem', padding: '2px 7px', whiteSpace: 'nowrap' }}
+                          title="Toggle Capital Allocation Line (r_f = 4.0%)"
+                        >
+                          CAL (r_f=4%)
+                        </button>
+                        <button
+                          onClick={() => setShowAssetNodes(v => !v)}
+                          className={`lab-toggle-btn ${showAssetNodes ? 'active' : ''}`}
+                          style={{ fontSize: '0.65rem', padding: '2px 7px', whiteSpace: 'nowrap' }}
+                          title="Toggle individual single-asset positions"
+                        >
+                          Assets
+                        </button>
+                      </div>
+                    </div>
 
- <div style={{ background: '#05070a', borderRadius: '4px', padding: '10px', height: '230px'}}>
- <svg width="100%"height="100%"viewBox="0 0 400 210"preserveAspectRatio="none">
-                        {/* Grid lines */}
- <line x1="40"y1="20"x2="40"y2="190"stroke="rgba(255,255,255,0.1)"/>
- <line x1="40"y1="190"x2="380"y2="190"stroke="rgba(255,255,255,0.1)"/>
+                    <div
+                      ref={frontierContainerRef}
+                      style={{
+                        background: 'radial-gradient(circle at 50% 45%, #091220 0%, #05080f 100%)',
+                        border: '1px solid rgba(148, 163, 184, 0.12)',
+                        borderRadius: '6px',
+                        position: 'relative',
+                        height: '280px',
+                        width: '100%',
+                        overflow: 'hidden'
+                      }}
+                    >
+                      {(() => {
+                        const W = frontierBoxSize.width;
+                        const H = frontierBoxSize.height;
+                        const pad = { left: 48, right: 18, top: 18, bottom: 36 };
+                        const plotW = Math.max(120, W - pad.left - pad.right);
+                        const plotH = Math.max(100, H - pad.top - pad.bottom);
 
-                        {/* Random Scatter Points */}
-                        {frontierData.scatterPoints.map((pt, i) =>{
-                          const px = 40 + ((pt.volatility - 10) / 45) * 340;
-                          const py = 190 - ((pt.expectedReturn - 5) / 30) * 160;
-                          return (
- <circle
-                              key={i}
-                              cx={px}
-                              cy={py}
-                              r="2"
-                              fill="rgba(255, 255, 255, 0.25)"
-                            />
-                          );
-                        })}
+                        const exactVol = parseFloat(classicalBaselines?.exact?.volatility);
+                        const exactRet = parseFloat(classicalBaselines?.exact?.expectedReturn);
+                        const exactSharpe = parseFloat(classicalBaselines?.exact?.sharpeRatio);
 
-                        {/* Frontier Upper Envelope Line */}
- <polyline
-                          fill="none"
-                          stroke="#00E5FF"
-                          strokeWidth="2.5"
-                          points={frontierData.frontierCurve.map(pt =>{
-                            const px = 40 + ((pt.volatility - 10) / 45) * 340;
-                            const py = 190 - ((pt.expectedReturn - 5) / 30) * 160;
-                            return `${px},${py}`;
-                          }).join('')}
-                        />
+                        const allPts = [
+                          ...(frontierData.scatterPoints || []),
+                          ...(frontierData.frontierCurve || []),
+                          ...(showAssetNodes ? (frontierData.assetPoints || []) : []),
+                          { volatility: portfolioResult.volatility, expectedReturn: portfolioResult.expectedReturn },
+                          ...(Number.isFinite(exactVol) && Number.isFinite(exactRet) ? [{ volatility: exactVol, expectedReturn: exactRet }] : [])
+                        ].filter(p => Number.isFinite(p.volatility) && Number.isFinite(p.expectedReturn));
 
-                        {/* Quantum Optimal Solution Point */}
-                        {(() =>{
-                          const qx = 40 + ((portfolioResult.volatility - 10) / 45) * 340;
-                          const qy = 190 - ((portfolioResult.expectedReturn - 5) / 30) * 160;
-                          return (
- <g>
- <circle cx={qx} cy={qy} r="6"fill="#10b981"stroke="#ffffff"strokeWidth="2"/>
- <text x={qx + 10} y={qy - 5} fill="#10b981"fontSize="10"fontFamily="JetBrains Mono, monospace">
-                                QAOA (Sharpe {portfolioResult.sharpeRatio})
- </text>
- </g>
-                          );
-                        })()}
- </svg>
- </div>
+                        const rawMinV = allPts.length ? Math.min(...allPts.map(p => p.volatility)) : 10;
+                        const rawMaxV = allPts.length ? Math.max(...allPts.map(p => p.volatility)) : 35;
+                        const rawMinR = allPts.length ? Math.min(...allPts.map(p => p.expectedReturn), showCalLine ? 4 : Infinity) : 5;
+                        const rawMaxR = allPts.length ? Math.max(...allPts.map(p => p.expectedReturn)) : 30;
 
- <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--lab-text-muted)'}}>
- <span>· Random Portfolios</span>
- <span style={{ color: 'var(--lab-cyan)'}}>― Continuous Markowitz Frontier</span>
- <span style={{ color: 'var(--lab-emerald)'}}>● QAOA Discrete Solution</span>
- </div>
- </div>
+                        const vSpan = Math.max(4, rawMaxV - rawMinV);
+                        const rSpan = Math.max(4, rawMaxR - rawMinR);
+                        const vStep = vSpan > 35 ? 10 : vSpan > 15 ? 5 : 2;
+                        const rStep = rSpan > 35 ? 10 : rSpan > 15 ? 5 : 2;
+
+                        const minV = Math.floor((rawMinV - vSpan * 0.1) / vStep) * vStep;
+                        const maxV = Math.ceil((rawMaxV + vSpan * 0.12) / vStep) * vStep;
+                        const minR = Math.floor((rawMinR - rSpan * 0.1) / rStep) * rStep;
+                        const maxR = Math.ceil((rawMaxR + rSpan * 0.14) / rStep) * rStep;
+
+                        const toX = (vol) => pad.left + ((vol - minV) / Math.max(1e-6, maxV - minV)) * plotW;
+                        const toY = (ret) => pad.top + plotH - ((ret - minR) / Math.max(1e-6, maxR - minR)) * plotH;
+
+                        const xTicks = [];
+                        for (let v = minV; v <= maxV + 0.01; v += vStep) xTicks.push(Number(v.toFixed(1)));
+                        const yTicks = [];
+                        for (let r = minR; r <= maxR + 0.01; r += rStep) yTicks.push(Number(r.toFixed(1)));
+
+                        // Build smooth SVG path for Continuous Markowitz Frontier via Catmull-Rom -> Cubic Bezier
+                        const curvePts = (frontierData.frontierCurve || []).map(pt => ({
+                          ...pt,
+                          px: toX(pt.volatility),
+                          py: toY(pt.expectedReturn)
+                        }));
+
+                        let frontierPathD = '';
+                        let areaPathD = '';
+                        if (curvePts.length >= 2) {
+                          frontierPathD = `M ${curvePts[0].px.toFixed(2)} ${curvePts[0].py.toFixed(2)}`;
+                          for (let i = 0; i < curvePts.length - 1; i++) {
+                            const p0 = curvePts[Math.max(0, i - 1)];
+                            const p1 = curvePts[i];
+                            const p2 = curvePts[i + 1];
+                            const p3 = curvePts[Math.min(curvePts.length - 1, i + 2)];
+                            const cp1x = p1.px + (p2.px - p0.px) / 6;
+                            const cp1y = p1.py + (p2.py - p0.py) / 6;
+                            const cp2x = p2.px - (p3.px - p1.px) / 6;
+                            const cp2y = p2.py - (p3.py - p1.py) / 6;
+                            frontierPathD += ` C ${cp1x.toFixed(2)} ${cp1y.toFixed(2)}, ${cp2x.toFixed(2)} ${cp2y.toFixed(2)}, ${p2.px.toFixed(2)} ${p2.py.toFixed(2)}`;
+                          }
+                          const lastPt = curvePts[curvePts.length - 1];
+                          areaPathD = `${frontierPathD} L ${lastPt.px.toFixed(2)} ${(pad.top + plotH).toFixed(2)} L ${curvePts[0].px.toFixed(2)} ${(pad.top + plotH).toFixed(2)} Z`;
+                        }
+
+                        // Sharpe color scale for Monte Carlo feasible cloud
+                        const sharpes = (frontierData.scatterPoints || []).map(p => p.sharpeRatio || 0);
+                        const minSh = sharpes.length ? Math.min(...sharpes) : 0;
+                        const maxSh = sharpes.length ? Math.max(...sharpes) : 1;
+                        const getCloudColor = (sh) => {
+                          const t = Math.max(0, Math.min(1, (sh - minSh) / Math.max(0.05, maxSh - minSh)));
+                          if (t < 0.45) return 'rgba(100, 116, 139, 0.45)';
+                          if (t < 0.78) return 'rgba(14, 165, 233, 0.55)';
+                          return 'rgba(34, 211, 238, 0.75)';
+                        };
+
+                        // Build inspectable targets list for crosshair hover tooltip
+                        const inspectablePts = [
+                          ...(frontierData.scatterPoints || []).map(p => ({ ...p, kind: 'Feasible Portfolio', color: '#38bdf8' })),
+                          ...curvePts.map(p => ({ ...p, kind: 'Efficient Frontier', color: '#00E5FF' })),
+                          ...(showAssetNodes ? (frontierData.assetPoints || []).map(p => ({ ...p, kind: `Asset (${p.id})`, color: '#94a3b8' })) : []),
+                          ...(frontierData.tangencyPoint ? [{ ...frontierData.tangencyPoint, kind: 'Max-Sharpe Tangency', color: '#f59e0b' }] : []),
+                          ...(frontierData.gmvPoint ? [{ ...frontierData.gmvPoint, kind: 'Min-Variance (GMV)', color: '#60a5fa' }] : []),
+                          ...(Number.isFinite(exactVol) ? [{ volatility: exactVol, expectedReturn: exactRet, sharpeRatio: exactSharpe, kind: 'Classical Exact Optimum', color: '#c084fc' }] : []),
+                          { volatility: portfolioResult.volatility, expectedReturn: portfolioResult.expectedReturn, sharpeRatio: portfolioResult.sharpeRatio, kind: 'QAOA Discrete Solution', color: '#10b981' }
+                        ];
+
+                        const handleSvgMouseMove = (e) => {
+                          const rect = e.currentTarget.getBoundingClientRect();
+                          const mx = e.clientX - rect.left;
+                          const my = e.clientY - rect.top;
+                          let best = null;
+                          let bestD = 26 * 26;
+                          for (const pt of inspectablePts) {
+                            const sx = toX(pt.volatility);
+                            const sy = toY(pt.expectedReturn);
+                            const d2 = (mx - sx) * (mx - sx) + (my - sy) * (my - sy);
+                            if (d2 < bestD) {
+                              bestD = d2;
+                              best = { ...pt, sx, sy };
+                            }
+                          }
+                          setHoveredFrontierPt(best);
+                        };
+
+                        const qx = toX(portfolioResult.volatility);
+                        const qy = toY(portfolioResult.expectedReturn);
+                        const qaoaLabelLeft = qx > W - 155;
+
+                        // Capital Allocation Line (r_f -> tangency -> right plot boundary)
+                        const tan = frontierData.tangencyPoint;
+                        const rf = frontierData.riskFreeRate || 4.0;
+                        let calLine = null;
+                        if (showCalLine && tan && tan.volatility > 0.1) {
+                          const slope = (tan.expectedReturn - rf) / tan.volatility;
+                          const xStart = Math.max(0, minV);
+                          const yStart = rf + slope * xStart;
+                          const xEnd = maxV;
+                          const yEnd = rf + slope * xEnd;
+                          calLine = { x1: toX(xStart), y1: toY(yStart), x2: toX(xEnd), y2: toY(yEnd) };
+                        }
+
+                        return (
+                          <svg
+                            width={W}
+                            height={H}
+                            viewBox={`0 0 ${W} ${H}`}
+                            style={{ display: 'block', cursor: 'crosshair' }}
+                            onMouseMove={handleSvgMouseMove}
+                            onMouseLeave={() => setHoveredFrontierPt(null)}
+                          >
+                            <defs>
+                              <linearGradient id="frontierAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stopColor="#00E5FF" stopOpacity="0.16" />
+                                <stop offset="100%" stopColor="#00E5FF" stopOpacity="0.0" />
+                              </linearGradient>
+                              <clipPath id="frontierPlotClip">
+                                <rect x={pad.left} y={pad.top} width={plotW} height={plotH} />
+                              </clipPath>
+                            </defs>
+
+                            {/* Gridlines & Ticks */}
+                            {yTicks.map((rVal, idx) => {
+                              const py = toY(rVal);
+                              return (
+                                <g key={`yt-${idx}`}>
+                                  <line x1={pad.left} y1={py} x2={pad.left + plotW} y2={py} stroke="rgba(148, 163, 184, 0.09)" strokeDasharray="3 3" />
+                                  <text x={pad.left - 7} y={py + 3} textAnchor="end" fill="#64748b" fontSize="9.5" fontFamily="JetBrains Mono, monospace">
+                                    {rVal}%
+                                  </text>
+                                </g>
+                              );
+                            })}
+                            {xTicks.map((vVal, idx) => {
+                              const px = toX(vVal);
+                              return (
+                                <g key={`xt-${idx}`}>
+                                  <line x1={px} y1={pad.top} x2={px} y2={pad.top + plotH} stroke="rgba(148, 163, 184, 0.09)" strokeDasharray="3 3" />
+                                  <text x={px} y={pad.top + plotH + 14} textAnchor="middle" fill="#64748b" fontSize="9.5" fontFamily="JetBrains Mono, monospace">
+                                    {vVal}%
+                                  </text>
+                                </g>
+                              );
+                            })}
+
+                            {/* Primary Axes & Labels */}
+                            <line x1={pad.left} y1={pad.top} x2={pad.left} y2={pad.top + plotH} stroke="rgba(148, 163, 184, 0.25)" strokeWidth="1" />
+                            <line x1={pad.left} y1={pad.top + plotH} x2={pad.left + plotW} y2={pad.top + plotH} stroke="rgba(148, 163, 184, 0.25)" strokeWidth="1" />
+
+                            <text
+                              x={13}
+                              y={pad.top + plotH / 2}
+                              textAnchor="middle"
+                              fill="#94a3b8"
+                              fontSize="9.5"
+                              fontFamily="JetBrains Mono, monospace"
+                              transform={`rotate(-90, 13, ${pad.top + plotH / 2})`}
+                            >
+                              Expected Return μ (%)
+                            </text>
+                            <text
+                              x={pad.left + plotW / 2}
+                              y={H - 6}
+                              textAnchor="middle"
+                              fill="#94a3b8"
+                              fontSize="9.5"
+                              fontFamily="JetBrains Mono, monospace"
+                            >
+                              Annualized Volatility σ (%)
+                            </text>
+
+                            <g clipPath="url(#frontierPlotClip)">
+                              {/* Soft Gradient Under Frontier */}
+                              {areaPathD && <path d={areaPathD} fill="url(#frontierAreaGrad)" />}
+
+                              {/* Monte Carlo Feasible Portfolio Cloud */}
+                              {(frontierData.scatterPoints || []).map((pt, i) => (
+                                <circle
+                                  key={i}
+                                  cx={toX(pt.volatility)}
+                                  cy={toY(pt.expectedReturn)}
+                                  r="2.2"
+                                  fill={getCloudColor(pt.sharpeRatio)}
+                                />
+                              ))}
+
+                              {/* Capital Allocation Line (CAL) */}
+                              {calLine && (
+                                <line
+                                  x1={calLine.x1}
+                                  y1={calLine.y1}
+                                  x2={calLine.x2}
+                                  y2={calLine.y2}
+                                  stroke="#f59e0b"
+                                  strokeWidth="1.4"
+                                  strokeDasharray="5 4"
+                                  opacity="0.85"
+                                />
+                              )}
+
+                              {/* Smooth Continuous Markowitz Efficient Frontier */}
+                              {frontierPathD && (
+                                <>
+                                  <path d={frontierPathD} fill="none" stroke="rgba(0, 229, 255, 0.25)" strokeWidth="5.5" strokeLinecap="round" />
+                                  <path d={frontierPathD} fill="none" stroke="#00E5FF" strokeWidth="2.4" strokeLinecap="round" />
+                                </>
+                              )}
+
+                              {/* Individual Asset Markers */}
+                              {showAssetNodes && (frontierData.assetPoints || []).map((asset, i) => {
+                                const ax = toX(asset.volatility);
+                                const ay = toY(asset.expectedReturn);
+                                const flipLeft = ax > pad.left + plotW - 48;
+                                return (
+                                  <g key={`asset-${i}`}>
+                                    <rect
+                                      x={ax - 3}
+                                      y={ay - 3}
+                                      width="6"
+                                      height="6"
+                                      transform={`rotate(45 ${ax} ${ay})`}
+                                      fill="#0f172a"
+                                      stroke="#94a3b8"
+                                      strokeWidth="1.4"
+                                    />
+                                    <text
+                                      x={flipLeft ? ax - 7 : ax + 7}
+                                      y={ay + 3}
+                                      textAnchor={flipLeft ? 'end' : 'start'}
+                                      fill="#94a3b8"
+                                      fontSize="8.5"
+                                      fontFamily="JetBrains Mono, monospace"
+                                    >
+                                      {asset.id}
+                                    </text>
+                                  </g>
+                                );
+                              })}
+
+                              {/* Global Minimum Variance (GMV) Marker */}
+                              {frontierData.gmvPoint && (
+                                <circle
+                                  cx={toX(frontierData.gmvPoint.volatility)}
+                                  cy={toY(frontierData.gmvPoint.expectedReturn)}
+                                  r="4.2"
+                                  fill="#60a5fa"
+                                  stroke="#0f172a"
+                                  strokeWidth="1.5"
+                                />
+                              )}
+
+                              {/* Max-Sharpe Tangency Portfolio Marker */}
+                              {frontierData.tangencyPoint && (
+                                <g>
+                                  <circle
+                                    cx={toX(frontierData.tangencyPoint.volatility)}
+                                    cy={toY(frontierData.tangencyPoint.expectedReturn)}
+                                    r="7.5"
+                                    fill="rgba(245, 158, 11, 0.16)"
+                                    stroke="#f59e0b"
+                                    strokeWidth="1"
+                                  />
+                                  <circle
+                                    cx={toX(frontierData.tangencyPoint.volatility)}
+                                    cy={toY(frontierData.tangencyPoint.expectedReturn)}
+                                    r="4"
+                                    fill="#f59e0b"
+                                    stroke="#ffffff"
+                                    strokeWidth="1.2"
+                                  />
+                                </g>
+                              )}
+
+                              {/* Classical Exact Optimum Marker */}
+                              {Number.isFinite(exactVol) && Number.isFinite(exactRet) && (
+                                <rect
+                                  x={toX(exactVol) - 4}
+                                  y={toY(exactRet) - 4}
+                                  width="8"
+                                  height="8"
+                                  rx="1.5"
+                                  fill="#c084fc"
+                                  stroke="#ffffff"
+                                  strokeWidth="1.4"
+                                />
+                              )}
+
+                              {/* QAOA Discrete Solution Highlight Pin */}
+                              <g>
+                                <circle cx={qx} cy={qy} r="10.5" fill="rgba(16, 185, 129, 0.22)" stroke="#10b981" strokeWidth="1" />
+                                <circle cx={qx} cy={qy} r="5.5" fill="#10b981" stroke="#ffffff" strokeWidth="1.8" />
+                                <g transform={`translate(${qaoaLabelLeft ? qx - 134 : qx + 12}, ${Math.max(pad.top + 2, Math.min(pad.top + plotH - 22, qy - 11))})`}>
+                                  <rect
+                                    width="122"
+                                    height="19"
+                                    rx="4"
+                                    fill="rgba(6, 12, 22, 0.90)"
+                                    stroke="rgba(16, 185, 129, 0.55)"
+                                    strokeWidth="1"
+                                  />
+                                  <text
+                                    x="61"
+                                    y="12.5"
+                                    textAnchor="middle"
+                                    fill="#34d399"
+                                    fontSize="9.5"
+                                    fontWeight="600"
+                                    fontFamily="JetBrains Mono, monospace"
+                                  >
+                                    QAOA (Sharpe {portfolioResult.sharpeRatio})
+                                  </text>
+                                </g>
+                              </g>
+
+                              {/* Interactive Hover Crosshair */}
+                              {hoveredFrontierPt && (
+                                <g pointerEvents="none">
+                                  <line x1={hoveredFrontierPt.sx} y1={pad.top} x2={hoveredFrontierPt.sx} y2={pad.top + plotH} stroke="rgba(226, 232, 240, 0.3)" strokeDasharray="2 3" />
+                                  <line x1={pad.left} y1={hoveredFrontierPt.sy} x2={pad.left + plotW} y2={hoveredFrontierPt.sy} stroke="rgba(226, 232, 240, 0.3)" strokeDasharray="2 3" />
+                                  <circle cx={hoveredFrontierPt.sx} cy={hoveredFrontierPt.sy} r="5" fill={hoveredFrontierPt.color} stroke="#ffffff" strokeWidth="1.8" />
+                                </g>
+                              )}
+                            </g>
+                          </svg>
+                        );
+                      })()}
+
+                      {/* Floating Hover Telemetry Tooltip */}
+                      {hoveredFrontierPt && (
+                        <div style={{
+                          position: 'absolute',
+                          top: '10px',
+                          left: '58px',
+                          pointerEvents: 'none',
+                          background: 'rgba(8, 13, 24, 0.94)',
+                          border: `1px solid ${hoveredFrontierPt.color || 'rgba(0, 229, 255, 0.4)'}`,
+                          borderRadius: '6px',
+                          padding: '6px 10px',
+                          fontSize: '0.68rem',
+                          fontFamily: 'var(--lab-font-mono)',
+                          color: '#e2e8f0',
+                          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.55)'
+                        }}>
+                          <div style={{ color: hoveredFrontierPt.color, fontWeight: 700, marginBottom: '2px' }}>
+                            {hoveredFrontierPt.kind}
+                          </div>
+                          <div style={{ display: 'flex', gap: '10px' }}>
+                            <span>σ: <strong>{hoveredFrontierPt.volatility.toFixed(2)}%</strong></span>
+                            <span>μ: <strong>{hoveredFrontierPt.expectedReturn.toFixed(2)}%</strong></span>
+                            <span>Sharpe: <strong>{Number(hoveredFrontierPt.sharpeRatio).toFixed(2)}</strong></span>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Comprehensive Legend Strip */}
+                    <div style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: '8px',
+                      fontSize: '0.68rem',
+                      color: 'var(--lab-text-muted)',
+                      fontFamily: 'var(--lab-font-mono)'
+                    }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
+                        <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#22d3ee', display: 'inline-block' }} />
+                        Feasible Cloud
+                      </span>
+                      <span style={{ color: 'var(--lab-cyan)' }}>― Efficient Frontier</span>
+                      {showCalLine && <span style={{ color: '#f59e0b' }}>┄ CAL / Max-Sharpe</span>}
+                      <span style={{ color: '#60a5fa' }}>● GMV</span>
+                      <span style={{ color: '#c084fc' }}>■ Classical Exact</span>
+                      <span style={{ color: 'var(--lab-emerald)' }}>● QAOA Discrete</span>
+                    </div>
+                  </div>
 
                   {/* Selected Asset Allocation & Constraint Repair Card */}
  <div className="lab-card">

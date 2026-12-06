@@ -725,33 +725,139 @@ export function computeClassicalBaselines(datasetKey = 'sp500', selectedIndices 
   };
 }
 
-export function generateEfficientFrontier(selectedIndices, datasetKey = 'sp500') {
-  const points = [];
-  const n = selectedIndices.length;
+function projectSimplex(v) {
+  const n = v.length;
+  const u = [...v].sort((a, b) => b - a);
+  let cssv = 0;
+  let rho = -1;
+  for (let i = 0; i < n; i++) {
+    cssv += u[i];
+    const t = (cssv - 1) / (i + 1);
+    if (u[i] - t > 0) rho = i;
+  }
+  const theta = (u.slice(0, rho + 1).reduce((s, x) => s + x, 0) - 1) / (rho + 1);
+  return v.map(x => Math.max(0, x - theta));
+}
 
-  for (let k = 0; k < 200; k++) {
-    const rawWeights = Array.from({ length: n }, () => Math.random());
-    const sum = rawWeights.reduce((a, b) => a + b, 0);
-    const weights = rawWeights.map(w => w / sum);
-    const stats = getPortfolioStats(weights, selectedIndices, datasetKey);
-    points.push({
-      volatility: Number((stats.volatility * 100).toFixed(2)),
-      expectedReturn: Number((stats.expectedReturn * 100).toFixed(2)),
-      sharpeRatio: Number(stats.sharpeRatio.toFixed(2)),
-    });
+export function generateEfficientFrontier(selectedIndices, datasetKey = 'sp500') {
+  const dataset = MARKET_DATASETS[datasetKey] || MARKET_DATASETS.sp500;
+  const n = selectedIndices.length;
+  if (n === 0) {
+    return { scatterPoints: [], frontierCurve: [], assetPoints: [], gmvPoint: null, tangencyPoint: null, riskFreeRate: 4.0 };
   }
 
-  points.sort((a, b) => a.volatility - b.volatility);
-  const frontier = [];
-  let maxRet = -Infinity;
-  for (const pt of points) {
-    if (pt.expectedReturn > maxRet) {
-      maxRet = pt.expectedReturn;
-      frontier.push(pt);
+  // Extract return vector mu and covariance matrix cov
+  const assets = selectedIndices.map(idx => dataset.assets[idx] || ASSET_UNIVERSE[idx]).filter(Boolean);
+  const m = assets.length;
+  const mu = assets.map(a => a.expectedReturn);
+  const cov = Array.from({ length: m }, (_, i) =>
+    Array.from({ length: m }, (_, j) => {
+      const idxI = selectedIndices[i];
+      const idxJ = selectedIndices[j];
+      const corr = (dataset.correlation && dataset.correlation[idxI] && dataset.correlation[idxI][idxJ] !== undefined)
+        ? dataset.correlation[idxI][idxJ]
+        : (CORRELATION_MATRIX[idxI] ? CORRELATION_MATRIX[idxI][idxJ] ?? 0.3 : 0.3);
+      return (i === j ? 1.0 : corr) * assets[i].volatility * assets[j].volatility;
+    })
+  );
+
+  // Deterministic PRNG so Monte Carlo scatter remains stable unless universe changes
+  let seed = 1337 + selectedIndices.reduce((acc, idx, k) => acc + (idx + 1) * (k + 7) * 31, 0) + datasetKey.length * 97;
+  const rand = () => {
+    seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+
+  const evalStats = (weights) => {
+    let ret = 0;
+    let variance = 0;
+    for (let i = 0; i < m; i++) {
+      ret += weights[i] * mu[i];
+      for (let j = 0; j < m; j++) {
+        variance += weights[i] * weights[j] * cov[i][j];
+      }
+    }
+    const vol = Math.sqrt(Math.max(1e-7, variance));
+    const sharpe = (ret - 0.04) / vol;
+    return {
+      volatility: Number((vol * 100).toFixed(2)),
+      expectedReturn: Number((ret * 100).toFixed(2)),
+      sharpeRatio: Number(sharpe.toFixed(3)),
+    };
+  };
+
+  // Sample diverse feasible portfolios across the full Markowitz bullet
+  const points = [];
+  for (let k = 0; k < 480; k++) {
+    const power = k < 180 ? 1.0 : k < 340 ? 2.2 : 3.6;
+    const raw = Array.from({ length: m }, () => Math.pow(Math.max(1e-5, rand()), power));
+    const sum = raw.reduce((a, b) => a + b, 0);
+    points.push(evalStats(raw.map(w => w / sum)));
+  }
+
+  // Individual asset points
+  const assetPoints = assets.map((asset, i) => {
+    const w = Array.from({ length: m }, (_, k) => (k === i ? 1 : 0));
+    return {
+      id: asset.id || asset.ticker || `A${i}`,
+      name: asset.name || asset.id,
+      ...evalStats(w),
+    };
+  });
+
+  // Trace exact continuous long-only Markowitz Efficient Frontier via Projected Gradient Descent
+  const maxDiagCov = Math.max(1e-4, ...cov.map((row, i) => row[i]));
+  const solveFrontierWeight = (riskAversionLambda) => {
+    let w = Array(m).fill(1 / m);
+    const step = 0.65 / Math.max(1e-4, riskAversionLambda * maxDiagCov + 0.08);
+    for (let iter = 0; iter < 65; iter++) {
+      const grad = new Array(m).fill(0);
+      for (let i = 0; i < m; i++) {
+        let covGrad = 0;
+        for (let j = 0; j < m; j++) covGrad += cov[i][j] * w[j];
+        grad[i] = riskAversionLambda * covGrad - mu[i];
+      }
+      w = projectSimplex(w.map((wi, i) => wi - step * grad[i]));
+    }
+    return w;
+  };
+
+  const rawFrontier = [];
+  const lambdas = [1e6, 200, 80, 40, 24, 16, 11, 8, 6, 4.5, 3.5, 2.7, 2.1, 1.65, 1.3, 1.0, 0.78, 0.6, 0.45, 0.34, 0.25, 0.18, 0.12, 0.07, 0.03, 0.005];
+  for (const lam of lambdas) {
+    rawFrontier.push(evalStats(solveFrontierWeight(lam)));
+  }
+
+  // Deduplicate and enforce monotonically non-decreasing return with volatility (clean upper frontier arc)
+  rawFrontier.sort((a, b) => a.volatility - b.volatility || a.expectedReturn - b.expectedReturn);
+  const frontierCurve = [];
+  let bestRetSoFar = -Infinity;
+  for (const pt of rawFrontier) {
+    const prev = frontierCurve[frontierCurve.length - 1];
+    if (pt.expectedReturn > bestRetSoFar + 0.02 && (!prev || Math.hypot(pt.volatility - prev.volatility, pt.expectedReturn - prev.expectedReturn) > 0.12)) {
+      bestRetSoFar = pt.expectedReturn;
+      frontierCurve.push(pt);
     }
   }
 
-  return { scatterPoints: points, frontierCurve: frontier };
+  const gmvPoint = frontierCurve[0] || rawFrontier[0] || null;
+  let tangencyPoint = frontierCurve[0] || null;
+  for (const pt of frontierCurve) {
+    if (!tangencyPoint || pt.sharpeRatio > tangencyPoint.sharpeRatio) {
+      tangencyPoint = pt;
+    }
+  }
+
+  return {
+    scatterPoints: points,
+    frontierCurve,
+    assetPoints,
+    gmvPoint,
+    tangencyPoint,
+    riskFreeRate: 4.0,
+  };
 }
 
 export function normalCdf(x) {
