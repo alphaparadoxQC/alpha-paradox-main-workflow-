@@ -405,7 +405,7 @@ export default function QecNoiseLabPage({ session }) {
               onClick={handleOpenInNotebook}
               className="lab-action-btn"
               title="Open executable Stim & PyMatching QEC script in Jupyter Notebook (/lab)"
-              style={{ fontSize: '0.74rem', padding: '4px 10px', background: 'rgba(56, 189, 248, 0.1)', borderColor: 'rgba(56, 189, 248, 0.3)', color: '#38bdf8'}}
+              style={{ fontSize: '0.74rem', padding: '4px 10px', background: '#08080a', borderColor: 'rgba(255, 255, 255, 0.22)', color: '#f4f4f5'}}
             >
                Notebook
  </button>
@@ -413,7 +413,7 @@ export default function QecNoiseLabPage({ session }) {
               onClick={handleOpenInComposer}
               className="lab-action-btn"
               title="Push syndrome extraction circuit into Composer Studio"
-              style={{ fontSize: '0.74rem', padding: '4px 10px', background: 'rgba(0, 229, 255, 0.1)', borderColor: 'rgba(0, 229, 255, 0.3)', color: '#00E5FF'}}
+              style={{ fontSize: '0.74rem', padding: '4px 10px', background: '#08080a', borderColor: 'rgba(255, 255, 255, 0.22)', color: '#f4f4f5'}}
             >
                Composer
  </button>
@@ -1503,7 +1503,7 @@ export default function QecNoiseLabPage({ session }) {
 
  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: 'var(--lab-text-muted)'}}>
  <span style={{ color: 'var(--lab-amber)'}}>-- Raw Physical (No Mitigation)</span>
- <span style={{ color: 'var(--lab-cyan)'}}>― Mitigated NISQ (DD+ZNE+REM)</span>
+ <span style={{ color: '#00E5FF'}}>― Mitigated NISQ (DD+ZNE+REM)</span>
  <span style={{ color: 'var(--lab-emerald)'}}>― Fault-Tolerant QEC</span>
  </div>
  </div>
@@ -1603,7 +1603,7 @@ export default function QecNoiseLabPage({ session }) {
 
  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--lab-text-muted)'}}>
  <span style={{ color: 'var(--lab-amber)'}}>― Surface d=3</span>
- <span style={{ color: 'var(--lab-cyan)'}}>― Surface d=5</span>
+ <span style={{ color: '#00E5FF'}}>― Surface d=5</span>
  <span style={{ color: 'var(--lab-emerald)'}}>― QLDPC d=16 (Rapid Suppression)</span>
  </div>
  </div>
@@ -1692,7 +1692,7 @@ export default function QecNoiseLabPage({ session }) {
  <button
                       className="lab-action-btn"
                       onClick={() =>setIsExportModalOpen(true)}
-                      style={{ fontSize: '0.74rem', padding: '5px 12px', background: 'rgba(56, 189, 248, 0.1)', borderColor: 'rgba(56, 189, 248, 0.3)', color: '#38bdf8'}}
+                      style={{ fontSize: '0.74rem', padding: '5px 12px', background: '#08080a', borderColor: 'rgba(255, 255, 255, 0.24)', color: '#f4f4f5'}}
                     >
                        Export Stim Circuit (.stim / .ipynb)
  </button>

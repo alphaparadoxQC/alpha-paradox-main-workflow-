@@ -461,7 +461,7 @@ export default function OptimizationLabPage({ session }) {
               onClick={handleOpenInNotebook}
               className="lab-action-btn"
               title="Export QUBO, OR-Tools benchmark and QAOA circuit to Jupyter Notebook"
-              style={{ color: '#60a5fa', borderColor: 'rgba(96, 165, 250, 0.4)'}}
+              style={{ color: '#f4f4f5', borderColor: 'rgba(255, 255, 255, 0.22)'}}
             >
  <span>Notebook</span>
  </button>
@@ -469,7 +469,7 @@ export default function OptimizationLabPage({ session }) {
               onClick={handleOpenInComposer}
               className="lab-action-btn"
               title="Convert QAOA circuit to Composer Studio"
-              style={{ color: '#00E5FF', borderColor: 'rgba(0, 229, 255, 0.4)'}}
+              style={{ color: '#f4f4f5', borderColor: 'rgba(255, 255, 255, 0.22)'}}
             >
  <span>Composer</span>
  </button>
@@ -881,8 +881,8 @@ export default function OptimizationLabPage({ session }) {
           {/* No-Code Executive ROI & Decoded Business Decision Banner */}
           {businessImpact && (
  <div className="lab-card"style={{
-              background: 'linear-gradient(135deg, rgba(10, 14, 23, 0.95), rgba(0, 229, 255, 0.06))',
-              border: '1px solid rgba(0, 229, 255, 0.35)',
+              background: 'rgba(255, 255, 255, 0.03)',
+              border: '1px solid rgba(255, 255, 255, 0.22)',
               marginBottom: '1.25rem'
             }}>
  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px'}}>
@@ -972,7 +972,7 @@ export default function OptimizationLabPage({ session }) {
  </div>
 
  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem', color: 'var(--lab-text-muted)', marginTop: '4px'}}>
- <span style={{ color: 'var(--lab-cyan)'}}>● Partition A</span>
+ <span style={{ color: '#00E5FF'}}>● Partition A</span>
  <span style={{ color: 'var(--lab-amber)'}}>● Partition B</span>
  <span style={{ color: 'var(--lab-red)'}}>― Cut Edge</span>
  </div>
@@ -1179,7 +1179,7 @@ export default function OptimizationLabPage({ session }) {
                     setSimulatedInfeasibleState(simulatedInfeasibleState !== null ? null : (1 << numNodes) - 2);
                   }}
                   className="lab-action-btn"
-                  style={{ fontSize: '0.68rem', padding: '3px 8px', color: 'var(--lab-cyan)', borderColor: 'rgba(0, 229, 255, 0.4)'}}
+                  style={{ fontSize: '0.68rem', padding: '3px 8px', color: '#f4f4f5', borderColor: 'rgba(255, 255, 255, 0.28)'}}
                 >
  <span>{simulatedInfeasibleState !== null ? 'Reset State': 'Simulate Infeasible (|111101⟩)'}</span>
  </button>

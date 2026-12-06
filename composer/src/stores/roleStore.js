@@ -6,7 +6,7 @@ export const ROLES = {
     title: 'Student Mode',
     badge: 'STUDENT',
     tagline: 'Guided curricula, scoped tooling & auto-graded lab notebooks',
-    color: 'var(--lab-cyan)',
+    color: '#f4f4f5',
     quotas: {
       maxShots: 2048,
       maxQubits: 12,

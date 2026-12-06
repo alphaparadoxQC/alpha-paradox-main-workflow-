@@ -71,7 +71,7 @@ export default function LabHeader({
             }}
             title="Remaining vQPU compute execution credits"
           >
- <span style={{ color: credits >20 ? 'var(--lab-cyan)': 'var(--lab-amber)', fontWeight: '600'}}>
+ <span style={{ color: credits >20 ? '#f4f4f5': 'var(--lab-amber)', fontWeight: '500'}}>
               {credits}
  </span>
  <span style={{ color: 'var(--lab-text-muted)', fontSize: '10px', textTransform: 'uppercase'}}>CR</span>
@@ -126,8 +126,8 @@ export default function LabHeader({
                       padding: '8px',
                       borderRadius: '4px',
                       cursor: 'pointer',
-                      background: currentRole === r.id ? 'rgba(0, 229, 255, 0.08)': 'transparent',
-                      border: currentRole === r.id ? '1px solid rgba(0, 229, 255, 0.35)': '1px solid transparent',
+                      background: currentRole === r.id ? 'rgba(255, 255, 255, 0.06)': 'transparent',
+                      border: currentRole === r.id ? '1px solid rgba(255, 255, 255, 0.28)': '1px solid transparent',
                       marginBottom: '4px'
                     }}
                   >
@@ -136,7 +136,7 @@ export default function LabHeader({
                         {r.title}
  </span>
                       {currentRole === r.id && (
- <span style={{ fontSize: '10px', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>ACTIVE</span>
+ <span style={{ fontSize: '10px', fontFamily: 'var(--lab-font-mono)', color: '#f4f4f5'}}>ACTIVE</span>
                       )}
  </div>
  <div style={{ fontSize: '10.5px', color: 'var(--lab-text-secondary)', marginTop: '2px'}}>
@@ -174,7 +174,7 @@ export default function LabHeader({
               className="lab-action-btn"
               onClick={onOpenComposer}
               title="Export circuit into Alpha Composer Studio"
-              style={{ color: 'var(--lab-cyan)', borderColor: 'rgba(0, 229, 255, 0.35)'}}
+              style={{ color: '#f4f4f5', borderColor: 'rgba(255, 255, 255, 0.24)'}}
             >
  <span>Composer</span>
  </button>

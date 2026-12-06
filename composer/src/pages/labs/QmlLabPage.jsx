@@ -710,9 +710,9 @@ export default function QmlLabPage({ session }) {
               style={{
                 fontSize: '0.74rem',
                 padding: '4px 10px',
-                background: 'rgba(59, 130, 246, 0.15)',
-                borderColor: 'rgba(59, 130, 246, 0.4)',
-                color: '#60a5fa',
+                background: '#08080a',
+                borderColor: 'rgba(255, 255, 255, 0.22)',
+                color: '#f4f4f5',
                 cursor: 'pointer'
               }}
               title="Export trained model to an interactive Jupyter Notebook"
@@ -805,7 +805,7 @@ export default function QmlLabPage({ session }) {
  <div className="lab-form-group"style={{ marginBottom: '8px'}}>
  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
  <label className="lab-label"style={{ margin: 0 }}>Active Qubits ({numQubits} Q)</label>
- <span style={{ fontSize: '0.64rem', padding: '1px 6px', borderRadius: '8px', background: 'rgba(0,229,255,0.15)', color: 'var(--lab-cyan)', fontFamily: 'var(--lab-font-mono)'}}>
+ <span style={{ fontSize: '0.64rem', padding: '1px 6px', borderRadius: '8px', background: 'rgba(255, 255, 255, 0.08)', color: '#f4f4f5', fontFamily: 'var(--lab-font-mono)'}}>
                       2^{numQubits} = {Math.pow(2, numQubits)} states
  </span>
  </div>
@@ -873,7 +873,7 @@ export default function QmlLabPage({ session }) {
  <button
                   className="lab-action-btn"
                   onClick={() =>fileInputRef.current?.click()}
-                  style={{ width: '100%', fontSize: '0.72rem', justifyContent: 'center', borderColor: 'rgba(0, 229, 255, 0.4)'}}
+                  style={{ width: '100%', fontSize: '0.72rem', justifyContent: 'center', borderColor: 'rgba(255, 255, 255, 0.28)'}}
                 >
  <span>{csvUploadSuccess ? 'CSV Projected with Schema!': 'Upload Custom CSV (Schema Inspector)'}</span>
  </button>
@@ -1748,7 +1748,7 @@ export default function QmlLabPage({ session }) {
 
  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px'}}>
  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem'}}>
- <span style={{ color: 'var(--lab-cyan)'}}>● QNG (Fubini-Study Inversion)</span>
+ <span style={{ color: '#00E5FF'}}>● QNG (Fubini-Study Inversion)</span>
  <span style={{ color: 'var(--lab-amber)'}}>● Vanilla Gradient Descent (GD)</span>
  </div>
 
@@ -1925,7 +1925,7 @@ export default function QmlLabPage({ session }) {
                     {/* True Function Curve */}
  <polyline
                       fill="none"
-                      stroke="var(--lab-cyan)"
+                      stroke="#00E5FF"
                       strokeWidth="2"
                       strokeDasharray="4,4"
                       points={qclResult.dataset.map(pt =>{

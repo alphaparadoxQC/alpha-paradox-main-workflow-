@@ -100,7 +100,7 @@ export default function LabsHubPage({ session }) {
   return (
  <div className="lab-page-container">
       {/* Top Banner */}
- <div style={{
+      <div style={{
         background: '#000000',
         borderBottom: '1px solid var(--lab-border)',
         padding: '2.5rem 2rem 2rem 2rem',
@@ -110,24 +110,7 @@ export default function LabsHubPage({ session }) {
         textAlign: 'center',
         gap: '0.75rem'
       }}>
- <div style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '8px',
-          padding: '3px 10px',
-          borderRadius: '16px',
-          border: '1px solid rgba(0, 229, 255, 0.3)',
-          background: 'rgba(0, 229, 255, 0.06)',
-          fontSize: '0.72rem',
-          fontFamily: 'var(--lab-font-mono)',
-          color: 'var(--lab-cyan)'
-        }}>
- <span>ALPHA PARADOX</span>
- <span>•</span>
- <span>INTERACTIVE QUANTUM WORKBENCHES</span>
- </div>
-
- <h1 style={{
+        <h1 style={{
           fontSize: '2.4rem',
           fontWeight: '900',
           letterSpacing: '-0.5px',
@@ -230,7 +213,7 @@ export default function LabsHubPage({ session }) {
               fontSize: '11px',
               fontFamily: 'var(--lab-font-mono)'
             }}>
- <span style={{ color: 'var(--lab-cyan)', fontWeight: '700'}}>{credits}</span>
+ <span style={{ color: '#f4f4f5', fontWeight: '500'}}>{credits}</span>
  <span style={{ color: 'var(--lab-text-muted)', fontSize: '10px', textTransform: 'uppercase'}}>CR</span>
  </div>
 
@@ -315,10 +298,10 @@ export default function LabsHubPage({ session }) {
               paddingTop: '0.5rem',
               borderTop: '1px solid rgba(255, 255, 255, 0.04)'
             }}>
- <span style={{ fontSize: '0.76rem', color: 'var(--lab-cyan)', fontWeight: '600'}}>
+ <span style={{ fontSize: '0.76rem', color: '#f4f4f5', fontWeight: '500'}}>
                 Launch Interactive Workbench
  </span>
- <span style={{ color: 'var(--lab-cyan)', fontSize: '13px', fontFamily: 'var(--lab-font-mono)'}}>
+ <span style={{ color: '#f4f4f5', fontSize: '13px', fontFamily: 'var(--lab-font-mono)'}}>
                 &rarr;
  </span>
  </div>

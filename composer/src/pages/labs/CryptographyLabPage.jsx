@@ -307,7 +307,7 @@ export default function CryptographyLabPage({ session }) {
               onClick={handleOpenInNotebook}
               className="lab-action-btn"
               title="Open executable Python QKD / PQC script in Jupyter Notebook (/lab)"
-              style={{ fontSize: '0.74rem', padding: '4px 10px', background: 'rgba(56, 189, 248, 0.1)', borderColor: 'rgba(56, 189, 248, 0.3)', color: '#38bdf8'}}
+              style={{ fontSize: '0.74rem', padding: '4px 10px', background: '#08080a', borderColor: 'rgba(255, 255, 255, 0.22)', color: '#f4f4f5'}}
             >
                Notebook
  </button>
@@ -315,7 +315,7 @@ export default function CryptographyLabPage({ session }) {
               onClick={handleOpenInComposer}
               className="lab-action-btn"
               title="Push QKD polarization / Bell-state circuit into Composer Studio"
-              style={{ fontSize: '0.74rem', padding: '4px 10px', background: 'rgba(0, 229, 255, 0.1)', borderColor: 'rgba(0, 229, 255, 0.3)', color: '#00E5FF'}}
+              style={{ fontSize: '0.74rem', padding: '4px 10px', background: '#08080a', borderColor: 'rgba(255, 255, 255, 0.22)', color: '#f4f4f5'}}
             >
                Composer
  </button>

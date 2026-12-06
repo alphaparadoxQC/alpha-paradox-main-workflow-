@@ -842,7 +842,7 @@ export default function ChemistryLabPage({ session }) {
               onClick={handleOpenInNotebook}
               className="lab-action-btn"
               title="Export PySCF Active Space & PennyLane VQE script directly to Jupyter Notebook"
-              style={{ color: '#60a5fa', borderColor: 'rgba(96, 165, 250, 0.4)'}}
+              style={{ color: '#f4f4f5', borderColor: 'rgba(255, 255, 255, 0.22)'}}
             >
  <span>Notebook</span>
  </button>
@@ -850,7 +850,7 @@ export default function ChemistryLabPage({ session }) {
               onClick={handleOpenInComposer}
               className="lab-action-btn"
               title="Convert UCCSD ansatz to quantum circuit and open in Composer Studio"
-              style={{ color: '#00E5FF', borderColor: 'rgba(0, 229, 255, 0.4)'}}
+              style={{ color: '#f4f4f5', borderColor: 'rgba(255, 255, 255, 0.22)'}}
             >
  <span>Composer</span>
  </button>
@@ -858,7 +858,7 @@ export default function ChemistryLabPage({ session }) {
               onClick={() =>setExportModalOpen(true)}
               className="lab-action-btn"
               title="Export Model Weights, PySCF, Qiskit Nature 0.7+, and FastAPI Microservice"
-              style={{ color: 'var(--lab-cyan)', borderColor: 'rgba(0, 229, 255, 0.4)'}}
+              style={{ color: '#f4f4f5', borderColor: 'rgba(255, 255, 255, 0.22)'}}
             >
  <span>Export Model</span>
  </button>
@@ -931,11 +931,11 @@ export default function ChemistryLabPage({ session }) {
             gap: '8px',
             fontSize: '0.72rem',
             fontFamily: 'var(--lab-font-mono)',
-            color: 'var(--lab-cyan)',
-            background: 'rgba(0, 229, 255, 0.1)',
+            color: '#f4f4f5',
+            background: 'rgba(255, 255, 255, 0.06)',
             padding: '4px 12px',
             borderRadius: '16px',
-            border: '1px solid rgba(0, 229, 255, 0.3)'
+            border: '1px solid rgba(255, 255, 255, 0.24)'
           }}>
  <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: 'var(--lab-cyan)', animation: 'pulse 1s infinite'}} />
             {simPhase === 'integrals'&& 'Phase 1/3: PySCF STO-3G Integral Evaluation (h_pq, g_pqrs)...'}
@@ -1137,8 +1137,8 @@ export default function ChemistryLabPage({ session }) {
                   marginTop: '10px',
                   padding: '8px',
                   borderRadius: '4px',
-                  background: 'rgba(0, 229, 255, 0.05)',
-                  border: '1px solid rgba(0, 229, 255, 0.2)',
+                  background: 'rgba(255, 255, 255, 0.05)',
+                  border: '1px solid rgba(255, 255, 255, 0.18)',
                   fontSize: '0.7rem'
                 }}>
  <div style={{ display: 'flex', justifyContent: 'space-between'}}>
@@ -1432,7 +1432,7 @@ export default function ChemistryLabPage({ session }) {
 
                     return (
  <>
- <path d={pathD} fill="none"stroke="var(--lab-cyan)"strokeWidth="2.5"/>
+ <path d={pathD} fill="none"stroke="#00E5FF"strokeWidth="2.5"/>
                         {/* Equilibrium Line */}
  <line x1={getX(mol.eqBondLength || 1.36)} y1="20"x2={getX(mol.eqBondLength || 1.36)} y2="140"stroke="var(--lab-emerald)"strokeWidth="1"strokeDasharray="4 4"/>
                         {/* Active Bond Position Marker */}
@@ -1535,7 +1535,7 @@ export default function ChemistryLabPage({ session }) {
                             ? 'linear-gradient(180deg, var(--lab-emerald), rgba(16, 185, 129, 0.25))'
                             : (isCurrent
                               ? 'linear-gradient(180deg, #38bdf8, rgba(56, 189, 248, 0.4))'
-                              : 'linear-gradient(180deg, var(--lab-cyan), rgba(0, 229, 255, 0.2))'),
+                              : 'linear-gradient(180deg, #00E5FF, rgba(0, 229, 255, 0.2))'),
                           borderRadius: '3px 3px 0 0',
                           boxShadow: isCurrent ? '0 0 10px rgba(56, 189, 248, 0.6)': 'none',
                           transition: 'height 0.15s ease'

@@ -38,7 +38,7 @@ export default function WorkflowStepper() {
       path: '/labs',
       active: isLabs,
       hasData: true,
-      color: '#00E5FF',
+      color: '#f4f4f5',
     },
     {
       id: 'notebook',

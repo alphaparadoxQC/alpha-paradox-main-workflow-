@@ -324,7 +324,7 @@ export default function FinanceLabPage({ session }) {
                           alignItems: 'center',
                           justifyContent: 'space-between',
                           padding: '5px 8px',
-                          background: isSelected ? 'rgba(0, 229, 255, 0.08)': 'var(--lab-bg-input)',
+                          background: isSelected ? 'rgba(255, 255, 255, 0.06)': 'var(--lab-bg-input)',
                           border: `1px solid ${isSelected ? 'var(--lab-cyan)': 'var(--lab-border)'}`,
                           borderRadius: '4px',
                           cursor: 'pointer',
@@ -666,9 +666,9 @@ export default function FinanceLabPage({ session }) {
                         <span style={{
                           fontSize: '0.66rem',
                           fontFamily: 'var(--lab-font-mono)',
-                          color: 'var(--lab-cyan)',
-                          background: 'rgba(0, 229, 255, 0.08)',
-                          border: '1px solid rgba(0, 229, 255, 0.25)',
+                          color: '#f4f4f5',
+                          background: 'rgba(255, 255, 255, 0.06)',
+                          border: '1px solid rgba(255, 255, 255, 0.22)',
                           borderRadius: '4px',
                           padding: '1px 6px'
                         }}>
@@ -1100,7 +1100,7 @@ export default function FinanceLabPage({ session }) {
                         <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#22d3ee', display: 'inline-block' }} />
                         Feasible Cloud
                       </span>
-                      <span style={{ color: 'var(--lab-cyan)' }}>― Efficient Frontier</span>
+                      <span style={{ color: '#00E5FF' }}>― Efficient Frontier</span>
                       {showCalLine && <span style={{ color: '#f59e0b' }}>┄ CAL / Max-Sharpe</span>}
                       <span style={{ color: '#60a5fa' }}>● GMV</span>
                       <span style={{ color: '#c084fc' }}>■ Classical Exact</span>
