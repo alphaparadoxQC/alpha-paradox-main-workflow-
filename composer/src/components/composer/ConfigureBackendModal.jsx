@@ -22,12 +22,12 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
   const hasMeasurements = circuit?.operations?.some(op => op.gate === 'MEASURE') || false;
 
   const processors = [
-    { id: 'CPU', label: 'CPU', icon: '💻' },
-    { id: 'GPU', label: 'GPU', icon: '⚡' },
-    { id: 'FPGA', label: 'FPGA', icon: '🔧' },
-    { id: 'VECTOR', label: 'VECTOR', icon: '📐' },
-    { id: 'QPU', label: 'QPU', icon: '🔬' },
-    { id: 'VQPU', label: 'VQPU', icon: '🧬' }
+    { id: 'CPU', label: 'CPU', icon: 'x86' },
+    { id: 'GPU', label: 'GPU', icon: 'CUDA' },
+    { id: 'FPGA', label: 'FPGA', icon: 'RTL' },
+    { id: 'VECTOR', label: 'VECTOR', icon: 'SIMD' },
+    { id: 'QPU', label: 'QPU', icon: 'CRY' },
+    { id: 'VQPU', label: 'VQPU', icon: 'QEC' }
   ];
 
   // Inspect EDA store for layout components
@@ -177,10 +177,10 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
   }, [selectedProvider, providerApiKeys]);
 
   const CLOUD_PROVIDERS = [
-    { id: 'ibm_quantum', label: 'Alpha Quantum', icon: '🔵', url: 'https://quantum.alpha.com', keyHint: 'Paste your Alpha Quantum API token' },
-    { id: 'aws_braket', label: 'Amazon Braket', icon: '🟠', url: 'https://aws.amazon.com/braket', keyHint: 'Paste your AWS Access Key ID' },
-    { id: 'ionq', label: 'IonQ (via Braket)', icon: '🟣', url: 'https://ionq.com', keyHint: 'Paste your IonQ API key' },
-    { id: 'rigetti', label: 'Rigetti (via QCS)', icon: '🟢', url: 'https://qcs.rigetti.com', keyHint: 'Paste your Rigetti QCS token' },
+    { id: 'ibm_quantum', label: 'Alpha Quantum', icon: 'AQ', url: 'https://quantum.alpha.com', keyHint: 'Paste your Alpha Quantum API token' },
+    { id: 'aws_braket', label: 'Amazon Braket', icon: 'AWS', url: 'https://aws.amazon.com/braket', keyHint: 'Paste your AWS Access Key ID' },
+    { id: 'ionq', label: 'IonQ (via Braket)', icon: 'IonQ', url: 'https://ionq.com', keyHint: 'Paste your IonQ API key' },
+    { id: 'rigetti', label: 'Rigetti (via QCS)', icon: 'QCS', url: 'https://qcs.rigetti.com', keyHint: 'Paste your Rigetti QCS token' },
   ];
 
   const activeProvider = CLOUD_PROVIDERS.find(p => p.id === selectedProvider) || CLOUD_PROVIDERS[0];
@@ -289,7 +289,7 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
     <div className="modal-overlay">
       <div className="configure-modal">
         <div className="modal-header">
-          <h2>⚙ Configure Backend</h2>
+          <h2>Configure Backend</h2>
           <button className="close-btn" onClick={onClose}>×</button>
         </div>
 
@@ -311,7 +311,7 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                     onClick={() => setProcessor(proc.id)}
                     style={{ cursor: 'pointer' }}
                   >
-                    <div style={{ fontSize: '1.2rem', marginBottom: '0.2rem' }}>{proc.icon}</div>
+                    <div style={{ fontSize: '0.68rem', fontFamily: 'monospace', letterSpacing: '0.06em', color: '#38bdf8', marginBottom: '0.25rem' }}>{proc.icon}</div>
                     <div>{proc.label}</div>
                   </div>
                 </div>
@@ -332,7 +332,7 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                   onChange={e => setSelectedProvider(e.target.value)}
                 >
                   {CLOUD_PROVIDERS.map(p => (
-                    <option key={p.id} value={p.id}>{p.icon} {p.label}</option>
+                    <option key={p.id} value={p.id}>{p.label}</option>
                   ))}
                 </select>
 
@@ -363,10 +363,10 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                     onClick={() => setShowKey(!showKey)}
                     style={{
                       position: 'absolute', right: '6px', top: '50%', transform: 'translateY(-50%)',
-                      background: 'none', border: 'none', color: 'rgba(255,255,255,0.5)',
-                      cursor: 'pointer', fontSize: '0.85rem', padding: '0.2rem',
+                      background: 'none', border: 'none', color: 'rgba(255,255,255,0.6)',
+                      cursor: 'pointer', fontSize: '0.7rem', padding: '0.2rem 0.35rem',
                     }}
-                  >{showKey ? '🙈' : '👁'}</button>
+                  >{showKey ? 'Hide' : 'Show'}</button>
                 </div>
 
                 <div style={{ display: 'flex', gap: '0.5rem' }}>
@@ -528,7 +528,6 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                       gap: '0.55rem',
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem' }}>
-                        <span style={{ fontSize: '1.05rem' }}>⚠️</span>
                         <span style={{ color: '#ef4444', fontSize: '0.8rem', fontWeight: '600' }}>
                           No Active Chip in Silicon EDA
                         </span>
@@ -557,7 +556,7 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                             cursor: 'pointer'
                           }}
                         >
-                          📐 Open Silicon EDA to Design Chip
+                          Open Silicon EDA to Design Chip
                         </button>
                       </div>
                     </div>
@@ -574,7 +573,6 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                     }}>
                       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-                          <span style={{ color: '#06b6d4', fontSize: '0.9rem' }}>📐</span>
                           <span style={{ color: '#06b6d4', fontSize: '0.78rem', fontWeight: '600' }}>
                             Silicon EDA Chip ({edaQubitComps.length} Physical Qubits)
                           </span>
@@ -595,7 +593,7 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                             cursor: 'pointer',
                           }}
                         >
-                          🔄 Re-sync
+                          Re-sync
                         </button>
                       </div>
 
@@ -625,7 +623,7 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                         }}>
                           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                             <span style={{ fontSize: '0.7rem', fontWeight: '700', color: '#f0f6fc' }}>
-                              🧭 Coupling Graph & Routing Analysis:
+                              Coupling Graph & Routing Analysis:
                             </span>
                             <span style={{
                               fontSize: '0.62rem',
@@ -660,7 +658,7 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                               padding: '4px 6px',
                               borderRadius: '4px'
                             }}>
-                              ⚠️ <b>Isolated Transmon Alert:</b> {topologyAnalysis.isolatedQubits.map(q => q.name || `Q${q.index}`).join(', ')} has 0 connected CPW bus couplers in layout.
+                              <b>Isolated Transmon Alert:</b> {topologyAnalysis.isolatedQubits.map(q => q.name || `Q${q.index}`).join(', ')} has 0 connected CPW bus couplers in layout.
                             </div>
                           )}
 
@@ -673,7 +671,7 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                               padding: '4px 6px',
                               borderRadius: '4px'
                             }}>
-                              🚫 <b>Unroutable Interaction:</b> {topologyAnalysis.unreachableGates} two-qubit gate(s) operate across disconnected chip components. Circuit cannot execute without adding CPW couplers in Silicon EDA.
+                              <b>Unroutable Interaction:</b> {topologyAnalysis.unreachableGates} two-qubit gate(s) operate across disconnected chip components. Circuit cannot execute without adding CPW couplers in Silicon EDA.
                             </div>
                           ) : topologyAnalysis.total2QGates > 0 ? (
                             <div style={{
@@ -729,7 +727,7 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                     alignItems: 'center',
                     gap: '0.5rem',
                   }}>
-                    <span style={{ color: '#10b981', fontSize: '0.9rem' }}>⚡</span>
+                    <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#10b981', flexShrink: 0 }} />
                     <div>
                       <div style={{ color: '#10b981', fontSize: '0.75rem', fontWeight: '600' }}>
                         Alpha-Paradox vQPU Connected
@@ -762,7 +760,7 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                 gap: '0.65rem',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                  <span style={{ fontSize: '1.2rem' }}>🔬</span>
+                  <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#60a5fa', flexShrink: 0 }} />
                   <div>
                     <div style={{ color: '#60a5fa', fontSize: '0.82rem', fontWeight: '600' }}>
                       Cryogenic Dilution Environment
@@ -819,7 +817,6 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                   gap: '0.5rem',
                 }}>
                   <div style={{ color: '#f87171', fontSize: '0.78rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    <span>⚠️</span>
                     <span>Cleanroom TCAD Physics Unavailable</span>
                   </div>
                   <div style={{ color: 'rgba(255,255,255,0.6)', fontSize: '0.7rem', lineHeight: '1.4' }}>
@@ -839,7 +836,6 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                     <div style={{ color: '#10b981', fontSize: '0.8rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <span>🔬</span>
                       <span>Cleanroom Fabrication & TCAD Profile</span>
                     </div>
                     <span style={{ fontSize: '0.62rem', color: '#6ee7b7', background: 'rgba(16, 185, 129, 0.15)', padding: '2px 6px', borderRadius: '3px' }}>
@@ -940,7 +936,7 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
                       }
                     })}
                   />
-                  🧬 Hardware-Extracted
+                  Hardware-Extracted
                 </label>
               )}
             </div>
@@ -1122,42 +1118,34 @@ export default function ConfigureBackendModal({ onClose, onSubmit }) {
         <div className="modal-footer split" style={{ alignItems: 'center' }}>
           {!hasMeasurements ? (
             <div style={{ color: '#ef4444', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span>⚠️</span>
               <span>Measurement required to run</span>
             </div>
           ) : isEdaBackend && !hasEdaChip ? (
             <div style={{ color: '#ef4444', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span>⚠️</span>
               <span>No EDA Chip Found: Design or load a chip in Silicon EDA before submitting</span>
             </div>
           ) : isEdaBackend && !edaCapacityOk ? (
             <div style={{ color: '#ef4444', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span>⚠️</span>
               <span>Hardware Capacity Exceeded: Circuit needs {circuitQubitCount} qubits, but active EDA chip only has {edaQubitComps.length} physical transmons.</span>
             </div>
           ) : isEdaBackend && !edaConnectivityOk ? (
             <div style={{ color: '#ef4444', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span>🚫</span>
               <span>Unroutable Topology: Circuit contains 2-qubit gates across disconnected chip islands. Add CPW couplers in EDA.</span>
             </div>
           ) : isEdaBackend && isEdaChipPresent && edaCapacityOk && edaConnectivityOk ? (
             <div style={{ color: '#10b981', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span>✓</span>
               <span>Silicon EDA Hardware Linked ({edaQubitComps.length} Transmons, {topology.numCouplings} Couplers) · HW-Constrained</span>
             </div>
           ) : isQPU && !isQpuConnected ? (
             <div style={{ color: '#ef4444', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span>⚠️</span>
               <span>API Key Required: Click 'Connect' to authenticate with {activeProvider.label} before running on hardware QPU</span>
             </div>
           ) : isQPU && isQpuConnected ? (
             <div style={{ color: '#10b981', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span>✓</span>
               <span>Authenticated & Connected to {activeProvider.label} · Target: {selectedBackend || 'least_busy'}</span>
             </div>
           ) : isVQPU ? (
             <div style={{ color: '#10b981', fontSize: '0.75rem', display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <span>✓</span>
               <span>Alpha-Paradox QLDPC vQPU Ready (Fault-Tolerant d=16)</span>
             </div>
           ) : <div />}

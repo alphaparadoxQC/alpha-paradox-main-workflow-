@@ -635,7 +635,7 @@ export default function AlgorithmsModal({ onClose }) {
               
               <div className="algo-card-title">
                 {algo.title} 
-                {algo.isPremium && <span className="premium-icon" title="Premium">👑</span>}
+                {algo.isPremium && <span className="premium-icon" title="Premium" style={{ fontSize: '0.62rem', padding: '1px 5px', border: '1px solid rgba(245, 158, 11, 0.45)', borderRadius: '3px', color: '#fbbf24', marginLeft: '6px' }}>PRO</span>}
               </div>
               
               <div className="algo-card-desc">

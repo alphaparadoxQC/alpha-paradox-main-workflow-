@@ -185,7 +185,7 @@ export default function ComposerPage({ session }) {
           }
           else if (action === 'import-eda-topology') {
             const topo = CrossProductBridge.bridgeEdaTopologyToComposer();
-            setActiveModal(`🔗 Imported EDA Topology: ${topo.numQubits} physical qubits and ${topo.numCouplings} couplers imported from Silicon layout into the execution engine.`);
+            setActiveModal(`Imported EDA Topology: ${topo.numQubits} physical qubits and ${topo.numCouplings} couplers imported from Silicon layout into the execution engine.`);
           }
           else if (action === 'run-lvs') {
             const result = CrossProductBridge.runLVS();
@@ -354,8 +354,8 @@ export default function ComposerPage({ session }) {
         <div className="modal-overlay" onClick={() => setActiveModal(null)} style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, background: 'rgba(0,0,0,0.65)', zIndex: 1000, display: 'flex', alignItems: 'center', justifyContent: 'center', backdropFilter: 'blur(4px)' }}>
           <div className="modal-content" onClick={e => e.stopPropagation()} style={{ background: '#161b22', padding: '1.75rem', borderRadius: '10px', maxWidth: '440px', width: '90%', border: '1px solid rgba(239, 68, 68, 0.4)', boxShadow: '0 20px 40px rgba(0,0,0,0.6)' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '1rem' }}>
-              <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '6px 10px', color: '#f87171', fontSize: '1.2rem' }}>
-                ⚠️
+              <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.3)', borderRadius: '8px', padding: '6px 10px', color: '#f87171', fontSize: '0.9rem', fontWeight: 700 }}>
+                !
               </div>
               <div>
                 <h3 style={{ color: '#fff', margin: 0, fontSize: '1.05rem', fontWeight: 600 }}>Measurement Required</h3>

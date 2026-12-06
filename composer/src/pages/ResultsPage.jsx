@@ -262,7 +262,6 @@ export default function ResultsPage({ session }) {
               boxShadow: '0 2px 6px rgba(2, 132, 199, 0.3)',
             }}
           >
-            <span>⚡</span>
             <span>Run New Job</span>
           </button>
         </div>
@@ -384,9 +383,9 @@ export default function ResultsPage({ session }) {
                     }
                     return (
                       <div style={{ textAlign: 'center', padding: '3rem', color: 'rgba(255,255,255,0.3)' }}>
-                        {job.status === 'failed' ? '❌ Simulation failed' :
+                        {job.status === 'failed' ? 'Simulation failed' :
                          job.status === 'completed' ? 'No measurement data' :
-                         `⏳ ${job.progressMessage || 'Waiting for results...'}`}
+                         `${job.progressMessage || 'Waiting for results...'}`}
                       </div>
                     );
                   })()}
@@ -418,7 +417,7 @@ export default function ResultsPage({ session }) {
                       </pre>
                     ) : job.status === 'failed' ? (
                       <div style={{ color: '#ef4444', fontSize: '0.8rem', lineHeight: '1.6' }}>
-                        <div style={{ fontWeight: '700', marginBottom: '6px' }}>❌ Execution Failed</div>
+                        <div style={{ fontWeight: '700', marginBottom: '6px' }}>Execution Failed</div>
                         <div style={{
                           background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.25)',
                           borderRadius: '6px', padding: '0.8rem', fontFamily: 'monospace', fontSize: '0.75rem',
@@ -546,7 +545,6 @@ export default function ResultsPage({ session }) {
 function NoJobView({ navigate }) {
   return (
     <div style={{ textAlign: 'center', paddingTop: '6rem' }}>
-      <div style={{ fontSize: '4rem', marginBottom: '1rem' }}>🧬</div>
       <h2 style={{ fontSize: '1.8rem', fontWeight: '700', marginBottom: '0.5rem', color: '#e6edf3' }}>
         Alpha-Paradox Virtual QPU
       </h2>

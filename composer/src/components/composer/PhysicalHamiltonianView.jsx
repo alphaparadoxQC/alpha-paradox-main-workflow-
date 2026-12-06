@@ -355,12 +355,46 @@ export default function PhysicalHamiltonianView() {
         borderBottom: '1px solid #21262d',
         flexShrink: 0
       }}>
-        <div style={{ display: 'flex', gap: '4px' }}>
+        <div style={{ display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' }}>
           {[
-            { id: 'terms', label: '∿ Hamiltonian Terms' },
-            { id: 'matrix', label: '▦ Matrix (GHz)' },
-            { id: 'pulses', label: '〰 Microwave Pulses' },
-            { id: 'tcad', label: '⚡ Silicon TCAD' }
+            {
+              id: 'terms',
+              label: 'Hamiltonian Terms',
+              icon: (
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M2 12c2.5-6 5-6 7.5 0s5 6 7.5 0 3.5-3 5 0" />
+                </svg>
+              )
+            },
+            {
+              id: 'matrix',
+              label: 'Matrix (GHz)',
+              icon: (
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <path d="M9 3v18M15 3v18M3 9h18M3 15h18" />
+                </svg>
+              )
+            },
+            {
+              id: 'pulses',
+              label: 'Microwave Pulses',
+              icon: (
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                  <polyline points="2 12 6 12 9 4 13 20 16 12 22 12" />
+                </svg>
+              )
+            },
+            {
+              id: 'tcad',
+              label: 'Silicon TCAD',
+              icon: (
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="7" y="7" width="10" height="10" rx="1.5" />
+                  <path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3" />
+                </svg>
+              )
+            }
           ].map(tab => (
             <button
               key={tab.id}
@@ -370,13 +404,18 @@ export default function PhysicalHamiltonianView() {
                 border: activeTab === tab.id ? '1px solid #38bdf8' : '1px solid transparent',
                 color: activeTab === tab.id ? '#38bdf8' : '#94a3b8',
                 borderRadius: '4px',
-                padding: '2px 8px',
+                padding: '4px 8px',
                 fontSize: '10px',
                 fontWeight: 600,
-                cursor: 'pointer'
+                cursor: 'pointer',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '5px',
+                whiteSpace: 'nowrap'
               }}
             >
-              {tab.label}
+              {tab.icon}
+              <span>{tab.label}</span>
             </button>
           ))}
         </div>
@@ -389,16 +428,21 @@ export default function PhysicalHamiltonianView() {
             border: '1px solid #8b5cf6',
             color: '#c084fc',
             borderRadius: '4px',
-            padding: '2px 8px',
+            padding: '4px 9px',
             fontSize: '10px',
             fontWeight: 700,
             cursor: 'pointer',
-            display: 'flex',
+            display: 'inline-flex',
             alignItems: 'center',
-            gap: '4px'
+            gap: '5px',
+            whiteSpace: 'nowrap',
+            flexShrink: 0
           }}
         >
-          ⚡ Sim in Analog
+          <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <polygon points="5 3 19 12 5 21 5 3" />
+          </svg>
+          <span>Sim in Analog</span>
         </button>
       </div>
 
@@ -644,10 +688,11 @@ export default function PhysicalHamiltonianView() {
                     cursor: 'pointer',
                     display: 'flex',
                     alignItems: 'center',
-                    gap: '4px'
+                    gap: '4px',
+                    whiteSpace: 'nowrap'
                   }}
                 >
-                  ⚡ Calibrate Pulse Engine
+                  Calibrate Pulse Engine
                 </button>
                 <button
                   onClick={resetQubitGeometry}
@@ -657,12 +702,13 @@ export default function PhysicalHamiltonianView() {
                     border: '1px solid #30363d',
                     color: '#94a3b8',
                     borderRadius: '4px',
-                    padding: '3px 6px',
+                    padding: '3px 8px',
                     fontSize: '10px',
-                    cursor: 'pointer'
+                    cursor: 'pointer',
+                    whiteSpace: 'nowrap'
                   }}
                 >
-                  🔄 Reset
+                  Reset
                 </button>
               </div>
             </div>
@@ -685,7 +731,10 @@ export default function PhysicalHamiltonianView() {
                 onClick={() => setShowGeometryControls(s => !s)}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <span style={{ color: '#38bdf8', fontSize: '11px' }}>📐</span>
+                  <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="4" y="4" width="16" height="16" rx="2" />
+                    <path d="M9 9h6v6H9z" />
+                  </svg>
                   <span style={{ fontSize: '10px', color: '#f1f5f9', fontWeight: 700, textTransform: 'uppercase' }}>
                     Lithography Mask & Substrate Parameters (Q{selectedQubit})
                   </span>

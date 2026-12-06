@@ -56,17 +56,17 @@ export default function ComposerNavbar({
                 <div className="custom-dropdown-item" onClick={() => { onFileAction?.('make-copy'); setOpenMenu(null); }}>Make a Copy</div>
                 <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', margin: '4px 0' }} />
                 <div className="custom-dropdown-item" onClick={() => { onFileAction?.('save-project'); setOpenMenu(null); }}>
-                  💾 Save Project (.alpha)
+                  Save Project (.alpha)
                 </div>
                 <div className="custom-dropdown-item" onClick={() => { onFileAction?.('open-project'); setOpenMenu(null); }}>
-                  📂 Open Project (.alpha)
+                  Open Project (.alpha)
                 </div>
                 <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', margin: '4px 0' }} />
                 <div className="custom-dropdown-item" onClick={() => { onFileAction?.('open-in-notebook'); setOpenMenu(null); }}>
-                  📓 Push to Notebook
+                  Push to Notebook
                 </div>
                 <div className="custom-dropdown-item" onClick={() => { onFileAction?.('run-lvs'); setOpenMenu(null); }}>
-                  🔍 Run LVS Check (Layout vs Schematic)
+                  Run LVS Check (Layout vs Schematic)
                 </div>
               </div>
             )}
@@ -150,7 +150,7 @@ export default function ComposerNavbar({
         </button>
         <button className="theme-toggle" title="Toggle Theme" />
         <button className="badge-premium">
-          <span className="icon">👑</span>
+          <span className="icon" style={{ fontSize: '0.68rem', letterSpacing: '0.04em' }}>PRO</span>
           Try Premium
         </button>
         <div className="badge-credits">

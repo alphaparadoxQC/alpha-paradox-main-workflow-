@@ -68,10 +68,36 @@ export default function JobsPanel() {
                 )}
               </td>
               <td>
-                <span className="job-status-icon">
-                  {job.status === 'completed' && '✅'}
-                  {(job.status === 'running' || job.status === 'queued' || job.status === 'submitting') && '⏳'}
-                  {job.status === 'failed' && '❌'}
+                <span
+                  className="job-status-icon"
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '5px',
+                    fontSize: '0.7rem',
+                    fontWeight: 600,
+                    color:
+                      job.status === 'completed'
+                        ? '#34d399'
+                        : job.status === 'failed'
+                          ? '#f87171'
+                          : '#fbbf24',
+                  }}
+                >
+                  <span
+                    style={{
+                      width: '7px',
+                      height: '7px',
+                      borderRadius: '50%',
+                      backgroundColor:
+                        job.status === 'completed'
+                          ? '#10b981'
+                          : job.status === 'failed'
+                            ? '#ef4444'
+                            : '#f59e0b',
+                    }}
+                  />
+                  {job.status === 'completed' ? 'Done' : job.status === 'failed' ? 'Failed' : 'Running'}
                 </span>
               </td>
             </tr>

@@ -59,7 +59,6 @@ export default function InteractiveCircuitWidget({ cellId, qasm }) {
           marginTop: '1rem'
         }}
       >
-        <span style={{ fontSize: '1.2rem' }}>⚡</span> 
         <div style={{ fontWeight: 'bold' }}>Interactive Circuit Available</div>
         <div style={{ fontSize: '0.85rem', opacity: 0.8 }}>Click to enable drag-and-drop editing (this will sync with your Python cell)</div>
       </div>

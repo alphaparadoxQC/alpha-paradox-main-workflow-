@@ -139,7 +139,7 @@ export default function CircuitCanvas({ liveResult, readOnly = false, circuitOve
         {customEditMode && (
           <div className="custom-edit-overlay">
             <div className="custom-edit-warning">
-              ⚠️ Circuit generates only with QASM code. It is not available for editable scripts.
+              Circuit generates only with QASM code. It is not available for editable scripts.
             </div>
           </div>
         )}
