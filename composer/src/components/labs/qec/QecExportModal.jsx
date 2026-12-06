@@ -89,25 +89,25 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
   const chipPreset = HARDWARE_CHIP_PRESETS.willow;
   const calibJsonStr = generateHardwareCalibrationJson(chipPreset);
 
-  const getCurrentContent = () => {
+  const getCurrentContent = () =>{
     switch (activeTab) {
-      case 'stim': return { text: stimCircuitStr, ext: 'stim', mime: 'text/plain', name: `surface_code_d${distance}_r${rounds}.stim` };
-      case 'dem': return { text: demStr, ext: 'dem', mime: 'text/plain', name: `surface_code_d${distance}.dem` };
-      case 'notebook': return { text: notebookJsonStr, ext: 'ipynb', mime: 'application/json', name: `qec_benchmark_d${distance}.ipynb` };
-      case 'pymatching': return { text: pyMatchingScript, ext: 'py', mime: 'text/x-python', name: `pymatching_benchmark_d${distance}.py` };
-      case 'calib': return { text: calibJsonStr, ext: 'json', mime: 'application/json', name: `hardware_calibration_spec.json` };
-      default: return { text: stimCircuitStr, ext: 'stim', mime: 'text/plain', name: `qec_spec.stim` };
+      case 'stim': return { text: stimCircuitStr, ext: 'stim', mime: 'text/plain', name: `surface_code_d${distance}_r${rounds}.stim`};
+      case 'dem': return { text: demStr, ext: 'dem', mime: 'text/plain', name: `surface_code_d${distance}.dem`};
+      case 'notebook': return { text: notebookJsonStr, ext: 'ipynb', mime: 'application/json', name: `qec_benchmark_d${distance}.ipynb`};
+      case 'pymatching': return { text: pyMatchingScript, ext: 'py', mime: 'text/x-python', name: `pymatching_benchmark_d${distance}.py`};
+      case 'calib': return { text: calibJsonStr, ext: 'json', mime: 'application/json', name: `hardware_calibration_spec.json`};
+      default: return { text: stimCircuitStr, ext: 'stim', mime: 'text/plain', name: `qec_spec.stim`};
     }
   };
 
-  const handleCopy = () => {
+  const handleCopy = () =>{
     const { text } = getCurrentContent();
     navigator.clipboard.writeText(text);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() =>setCopied(false), 2000);
   };
 
-  const handleDownload = () => {
+  const handleDownload = () =>{
     const { text, mime, name } = getCurrentContent();
     const blob = new Blob([text], { type: mime });
     const url = URL.createObjectURL(blob);
@@ -121,7 +121,7 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
   };
 
   return (
-    <div style={{
+ <div style={{
       position: 'fixed',
       top: 0,
       left: 0,
@@ -135,7 +135,7 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
       zIndex: 1000,
       padding: '20px'
     }}>
-      <div style={{
+ <div style={{
         background: '#0a0e17',
         border: '1px solid rgba(0, 229, 255, 0.25)',
         boxShadow: '0 0 35px rgba(0, 229, 255, 0.15)',
@@ -148,7 +148,7 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
         overflow: 'hidden'
       }}>
         {/* Header */}
-        <div style={{
+ <div style={{
           padding: '16px 20px',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           display: 'flex',
@@ -156,13 +156,12 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
           alignItems: 'center',
           background: 'rgba(13, 17, 23, 0.95)'
         }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '1.2rem' }}>🚀</span>
-              <span style={{ fontSize: '1.05rem', fontWeight: '700', color: '#e6edf3' }}>
+ <div>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '8px'}}>
+<span style={{ fontSize: '1.05rem', fontWeight: '700', color: '#e6edf3'}}>
                 Export QEC Spec & Stim Verification Artifacts
-              </span>
-              <span style={{
+ </span>
+ <span style={{
                 fontSize: '0.7rem',
                 padding: '2px 8px',
                 borderRadius: '4px',
@@ -171,13 +170,13 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
                 fontWeight: '600'
               }}>
                 {codeFamily} (d={distance})
-              </span>
-            </div>
-            <div style={{ fontSize: '0.75rem', color: 'rgba(255, 255, 255, 0.5)', marginTop: '4px' }}>
+ </span>
+ </div>
+ <div style={{ fontSize: '0.75rem', color: 'rgba(255, 255, 255, 0.5)', marginTop: '4px'}}>
               Standardized Craig Gidney Stim circuit, Detector Error Model, PyMatching Python SDK, and Jupyter Notebook.
-            </div>
-          </div>
-          <button
+ </div>
+ </div>
+ <button
             onClick={onClose}
             style={{
               background: 'transparent',
@@ -187,12 +186,12 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
               cursor: 'pointer'
             }}
           >
-            ✕
-          </button>
-        </div>
+            
+ </button>
+ </div>
 
         {/* Tab Selector */}
-        <div style={{
+ <div style={{
           display: 'flex',
           gap: '8px',
           padding: '12px 20px',
@@ -201,19 +200,19 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
           overflowX: 'auto'
         }}>
           {[
-            { id: 'stim', label: '1. Stim Circuit (.stim)' },
-            { id: 'dem', label: '2. Detector Error Model (.dem)' },
-            { id: 'notebook', label: '3. Jupyter Notebook (.ipynb)' },
-            { id: 'pymatching', label: '4. PyMatching Python (.py)' },
-            { id: 'calib', label: '5. Hardware Calibration (.json)' }
-          ].map(t => (
-            <button
+            { id: 'stim', label: '1. Stim Circuit (.stim)'},
+            { id: 'dem', label: '2. Detector Error Model (.dem)'},
+            { id: 'notebook', label: '3. Jupyter Notebook (.ipynb)'},
+            { id: 'pymatching', label: '4. PyMatching Python (.py)'},
+            { id: 'calib', label: '5. Hardware Calibration (.json)'}
+          ].map(t =>(
+ <button
               key={t.id}
-              onClick={() => setActiveTab(t.id)}
+              onClick={() =>setActiveTab(t.id)}
               style={{
-                background: activeTab === t.id ? '#2563eb' : 'rgba(255, 255, 255, 0.05)',
-                color: activeTab === t.id ? '#ffffff' : 'rgba(255, 255, 255, 0.65)',
-                border: activeTab === t.id ? '1px solid #3b82f6' : '1px solid rgba(255, 255, 255, 0.1)',
+                background: activeTab === t.id ? '#2563eb': 'rgba(255, 255, 255, 0.05)',
+                color: activeTab === t.id ? '#ffffff': 'rgba(255, 255, 255, 0.65)',
+                border: activeTab === t.id ? '1px solid #3b82f6': '1px solid rgba(255, 255, 255, 0.1)',
                 padding: '5px 12px',
                 borderRadius: '4px',
                 fontSize: '0.74rem',
@@ -223,18 +222,18 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
               }}
             >
               {t.label}
-            </button>
+ </button>
           ))}
-        </div>
+ </div>
 
         {/* Content Box */}
-        <div style={{
+ <div style={{
           flex: 1,
           padding: '16px 20px',
           overflowY: 'auto',
           background: '#05070a'
         }}>
-          <pre style={{
+ <pre style={{
             margin: 0,
             fontSize: '0.78rem',
             fontFamily: 'JetBrains Mono, monospace',
@@ -244,11 +243,11 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
             wordBreak: 'break-all'
           }}>
             {getCurrentContent().text}
-          </pre>
-        </div>
+ </pre>
+ </div>
 
         {/* Footer Actions */}
-        <div style={{
+ <div style={{
           padding: '12px 20px',
           borderTop: '1px solid rgba(255, 255, 255, 0.08)',
           background: 'rgba(13, 17, 23, 0.95)',
@@ -256,15 +255,15 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
           justifyContent: 'space-between',
           alignItems: 'center'
         }}>
-          <span style={{ fontSize: '0.72rem', color: 'rgba(255, 255, 255, 0.4)' }}>
+ <span style={{ fontSize: '0.72rem', color: 'rgba(255, 255, 255, 0.4)'}}>
             Target: {getCurrentContent().name}
-          </span>
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <button
+ </span>
+ <div style={{ display: 'flex', gap: '10px'}}>
+ <button
               onClick={handleCopy}
               style={{
                 background: 'rgba(255, 255, 255, 0.08)',
-                color: copied ? '#10b981' : '#e6edf3',
+                color: copied ? '#10b981': '#e6edf3',
                 border: '1px solid rgba(255, 255, 255, 0.15)',
                 padding: '6px 14px',
                 borderRadius: '5px',
@@ -273,9 +272,9 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
                 cursor: 'pointer'
               }}
             >
-              {copied ? '✓ Copied!' : '📋 Copy to Clipboard'}
-            </button>
-            <button
+              {copied ? 'Copied!': 'Copy to Clipboard'}
+ </button>
+ <button
               onClick={handleDownload}
               style={{
                 background: '#2563eb',
@@ -288,12 +287,12 @@ print(f"Below Threshold (0.72%):      {p_logical < 0.0072}")
                 cursor: 'pointer'
               }}
             >
-              ⬇ Download {getCurrentContent().ext.toUpperCase()}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+               Download {getCurrentContent().ext.toUpperCase()}
+ </button>
+ </div>
+ </div>
+ </div>
+ </div>
   );
 }
 

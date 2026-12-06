@@ -2,11 +2,11 @@ import React, { useState, useRef } from 'react';
 import { QUANVOLUTION_IMAGE_DATASETS, createCustomImageDataset } from '../../../quantum-engine/labs/qml-engine';
 
 async function downsampleImageTo8x8(file) {
-  return new Promise((resolve, reject) => {
+  return new Promise((resolve, reject) =>{
     const reader = new FileReader();
-    reader.onload = (e) => {
+    reader.onload = (e) =>{
       const img = new Image();
-      img.onload = () => {
+      img.onload = () =>{
         const canvas = document.createElement('canvas');
         canvas.width = 8;
         canvas.height = 8;
@@ -27,10 +27,10 @@ async function downsampleImageTo8x8(file) {
         }
         resolve(matrix);
       };
-      img.onerror = () => reject(new Error('Failed to load image file'));
+      img.onerror = () =>reject(new Error('Failed to load image file'));
       img.src = e.target.result;
     };
-    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.onerror = () =>reject(new Error('Failed to read file'));
     reader.readAsDataURL(file);
   });
 }
@@ -52,7 +52,7 @@ export default function QcnnClassificationSection({
   const currentDataset = QUANVOLUTION_IMAGE_DATASETS[qcnnDatasetId] || QUANVOLUTION_IMAGE_DATASETS.mnist_01;
   const currentSample = currentDataset.samples[qcnnBatchIndex] || currentDataset.samples[0];
 
-  const handleCustomImageFiles = async (e) => {
+  const handleCustomImageFiles = async (e) =>{
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
     setIsProcessingImages(true);
@@ -71,10 +71,10 @@ export default function QcnnClassificationSection({
       QUANVOLUTION_IMAGE_DATASETS.custom_upload = customDataset;
       setQcnnDatasetId('custom_upload');
       setQcnnBatchIndex(0);
-      setUploadStatus(`✓ Successfully processed & downsampled ${matrices.length} custom images.`);
-      setTimeout(() => setUploadStatus(null), 4000);
+      setUploadStatus(`Successfully processed & downsampled ${matrices.length} custom images.`);
+      setTimeout(() =>setUploadStatus(null), 4000);
     } catch (err) {
-      setUploadStatus(`⚠️ Image Processing Failed: ${err.message}`);
+      setUploadStatus(`Error: Image Processing Failed: ${err.message}`);
     } finally {
       setIsProcessingImages(false);
       e.target.value = '';
@@ -82,40 +82,40 @@ export default function QcnnClassificationSection({
   };
 
   return (
-    <div className="lab-card" style={{ marginTop: '1.25rem' }}>
-      <div className="lab-card-header">
-        <span className="lab-card-title">
-          <span>🧠 QCNN Pipeline: Classical-Quantum Pooling & Dense Classification Head</span>
-        </span>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)' }}>Batch Dataset:</label>
-          <select
+ <div className="lab-card"style={{ marginTop: '1.25rem'}}>
+ <div className="lab-card-header">
+ <span className="lab-card-title">
+ <span>QCNN Pipeline: Classical-Quantum Pooling & Dense Classification Head</span>
+ </span>
+ <div style={{ display: 'flex', gap: '8px', alignItems: 'center'}}>
+ <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)'}}>Batch Dataset:</label>
+ <select
             className="lab-select"
             value={qcnnDatasetId}
-            onChange={(e) => {
+            onChange={(e) =>{
               setQcnnDatasetId(e.target.value);
               setQcnnBatchIndex(0);
             }}
-            style={{ fontSize: '0.72rem', padding: '3px 8px' }}
+            style={{ fontSize: '0.72rem', padding: '3px 8px'}}
           >
-            {Object.entries(QUANVOLUTION_IMAGE_DATASETS).map(([id, ds]) => (
-              <option key={id} value={id}>
+            {Object.entries(QUANVOLUTION_IMAGE_DATASETS).map(([id, ds]) =>(
+ <option key={id} value={id}>
                 {ds.name} ({ds.classes[0]} vs {ds.classes[1]})
-              </option>
+ </option>
             ))}
-          </select>
+ </select>
 
-          <input
+ <input
             type="file"
             ref={fileInputRef}
             multiple
             accept="image/*,.png,.jpg,.jpeg,.webp"
-            style={{ display: 'none' }}
+            style={{ display: 'none'}}
             onChange={handleCustomImageFiles}
           />
-          <button
+ <button
             type="button"
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() =>fileInputRef.current?.click()}
             disabled={isProcessingImages}
             style={{
               padding: '3px 8px',
@@ -124,71 +124,70 @@ export default function QcnnClassificationSection({
               border: '1px solid rgba(59, 130, 246, 0.4)',
               borderRadius: '4px',
               color: '#60a5fa',
-              cursor: isProcessingImages ? 'wait' : 'pointer',
+              cursor: isProcessingImages ? 'wait': 'pointer',
               display: 'flex',
               alignItems: 'center',
               gap: '4px'
             }}
           >
-            <span>📁</span>
-            <span>{isProcessingImages ? 'Processing...' : 'Upload Images'}</span>
-          </button>
-        </div>
-      </div>
+<span>{isProcessingImages ? 'Processing...': 'Upload Images'}</span>
+ </button>
+ </div>
+ </div>
 
       {uploadStatus && (
-        <div style={{
+ <div style={{
           margin: '0 0 10px 0',
           padding: '6px 10px',
           borderRadius: '4px',
-          background: uploadStatus.startsWith('⚠️') ? 'rgba(239, 68, 68, 0.15)' : 'rgba(16, 185, 129, 0.15)',
-          border: `1px solid ${uploadStatus.startsWith('⚠️') ? 'rgba(239, 68, 68, 0.3)' : 'rgba(16, 185, 129, 0.3)'}`,
+          background: uploadStatus.startsWith('Error:') ? 'rgba(239, 68, 68, 0.15)': 'rgba(16, 185, 129, 0.15)',
+          border: `1px solid ${uploadStatus.startsWith('Error:') ? 'rgba(239, 68, 68, 0.3)': 'rgba(16, 185, 129, 0.3)'}`,
           fontSize: '0.72rem',
-          color: uploadStatus.startsWith('⚠️') ? '#ef4444' : '#34d399'
+          color: uploadStatus.startsWith('Error:') ? '#ef4444': '#34d399'
         }}>
           {uploadStatus}
-        </div>
+ </div>
       )}
 
-      <p style={{ fontSize: '0.74rem', color: 'var(--lab-text-secondary)', margin: '0 0 12px 0' }}>
+ <p style={{ fontSize: '0.74rem', color: 'var(--lab-text-secondary)', margin: '0 0 12px 0'}}>
         Solves the pipeline gap: Raw pixels → 4-qubit Quanvolution (7×7) → 2×2 Max-Pooling (3×3×4 = 36 features) → Trainable Dense Layer → Binary Prediction.
-      </p>
+ </p>
 
       {/* Batch Thumbnail Selector Strip */}
-      <div style={{
+ <div style={{
         background: 'var(--lab-bg-subpanel)',
         padding: '8px 12px',
         borderRadius: '6px',
         border: '1px solid var(--lab-border)',
         marginBottom: '12px'
       }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-          <span style={{ fontSize: '0.7rem', fontWeight: '600', color: 'var(--lab-text-muted)' }}>
+ <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px'}}>
+ <span style={{ fontSize: '0.7rem', fontWeight: '600', color: 'var(--lab-text-muted)'}}>
             BATCH IMAGES GALLERY — Select Sample to Inspect & Predict:
-          </span>
-          <span style={{ fontSize: '0.68rem', color: 'var(--lab-cyan)' }}>
+ </span>
+ <span style={{ fontSize: '0.68rem', color: 'var(--lab-cyan)'}}>
             Selected: Sample #{qcnnBatchIndex + 1} (True: <b>{currentDataset.classes[currentSample.label]}</b>)
-          </span>
-        </div>
+ </span>
+ </div>
 
-        <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
-          {currentDataset.samples.map((s, idx) => (
-            <div
+ <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px'}}>
+          {currentDataset.samples.map((s, idx) =>(
+ <div
               key={s.id}
-              onClick={() => setQcnnBatchIndex(idx)}
+              onClick={() =>setQcnnBatchIndex(idx)}
               style={{
                 cursor: 'pointer',
                 padding: '4px',
                 borderRadius: '4px',
-                background: idx === qcnnBatchIndex ? 'rgba(0, 229, 255, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                border: idx === qcnnBatchIndex ? '2px solid #00E5FF' : '1px solid var(--lab-border)',
+                background: idx === qcnnBatchIndex ? 'rgba(0, 229, 255, 0.15)': 'rgba(255, 255, 255, 0.03)',
+                border: idx === qcnnBatchIndex ? '2px solid #00E5FF': '1px solid var(--lab-border)',
                 display: 'flex',
                 flexDirection: 'column',
                 alignItems: 'center',
                 gap: '2px'
               }}
             >
-              <div style={{
+ <div style={{
                 display: 'grid',
                 gridTemplateColumns: 'repeat(8, 3px)',
                 gridTemplateRows: 'repeat(8, 3px)',
@@ -196,8 +195,8 @@ export default function QcnnClassificationSection({
                 padding: '1px'
               }}>
                 {s.data.map((row) =>
-                  row.map((val, c) => (
-                    <div
+                  row.map((val, c) =>(
+ <div
                       key={c}
                       style={{
                         background: `rgb(${Math.round(val * 255)}, ${Math.round(val * 255)}, ${Math.round(val * 255)})`
@@ -205,87 +204,87 @@ export default function QcnnClassificationSection({
                     />
                   ))
                 )}
-              </div>
-              <span style={{
+ </div>
+ <span style={{
                 fontSize: '0.6rem',
-                color: idx === qcnnBatchIndex ? '#00E5FF' : '#8b949e',
+                color: idx === qcnnBatchIndex ? '#00E5FF': '#8b949e',
                 fontWeight: '600'
               }}>
                 {currentDataset.classes[s.label]}
-              </span>
-            </div>
+ </span>
+ </div>
           ))}
-        </div>
-      </div>
+ </div>
+ </div>
 
       {/* Grid: Max-Pooling Visualization + Dense Head Classifier */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
+ <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem'}}>
         {/* Left: 2x2 Max-Pooling Compression */}
-        <div style={{
+ <div style={{
           background: 'var(--lab-bg-subpanel)',
           border: '1px solid var(--lab-border)',
           borderRadius: '6px',
           padding: '12px'
         }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <span style={{ fontSize: '0.72rem', fontWeight: '600', color: 'var(--lab-cyan)' }}>
-              🏊 2×2 Classical Max-Pooling (Dimension Reduction)
-            </span>
-            <span style={{ fontSize: '0.66rem', fontFamily: 'monospace', color: 'var(--lab-emerald)' }}>
+ <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px'}}>
+ <span style={{ fontSize: '0.72rem', fontWeight: '600', color: 'var(--lab-cyan)'}}>
+               2×2 Classical Max-Pooling (Dimension Reduction)
+ </span>
+ <span style={{ fontSize: '0.66rem', fontFamily: 'monospace', color: 'var(--lab-emerald)'}}>
               7×7 → 3×3×4 = 36 Features
-            </span>
-          </div>
+ </span>
+ </div>
 
-          <p style={{ fontSize: '0.68rem', color: 'var(--lab-text-secondary)', margin: '0 0 10px 0' }}>
+ <p style={{ fontSize: '0.68rem', color: 'var(--lab-text-secondary)', margin: '0 0 10px 0'}}>
             Downsamples the four 7×7 quantum expectation maps into translation-invariant 3×3 feature patches for dense classification.
-          </p>
+ </p>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
-            {quanvResult.channels.map(ch => (
-              <div key={ch.id} style={{
+ <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px'}}>
+            {quanvResult.channels.map(ch =>(
+ <div key={ch.id} style={{
                 background: 'rgba(0, 0, 0, 0.4)',
                 border: '1px solid var(--lab-border)',
                 borderRadius: '4px',
                 padding: '6px',
                 textAlign: 'center'
               }}>
-                <div style={{ fontSize: '0.62rem', color: 'var(--lab-text-muted)', marginBottom: '4px' }}>
+ <div style={{ fontSize: '0.62rem', color: 'var(--lab-text-muted)', marginBottom: '4px'}}>
                   Pool Ch.{ch.id}
-                </div>
-                <div style={{
+ </div>
+ <div style={{
                   display: 'grid',
                   gridTemplateColumns: 'repeat(3, 1fr)',
                   gap: '2px',
                   height: '50px'
                 }}>
-                  {Array.from({ length: 9 }).map((_, i) => (
-                    <div
+                  {Array.from({ length: 9 }).map((_, i) =>(
+ <div
                       key={i}
                       style={{
-                        background: ch.id === 2 ? 'rgba(16, 185, 129, 0.5)' : 'rgba(0, 229, 255, 0.5)',
+                        background: ch.id === 2 ? 'rgba(16, 185, 129, 0.5)': 'rgba(0, 229, 255, 0.5)',
                         borderRadius: '1px'
                       }}
                     />
                   ))}
-                </div>
-              </div>
+ </div>
+ </div>
             ))}
-          </div>
+ </div>
 
-          <div style={{
+ <div style={{
             marginTop: '10px',
             fontSize: '0.66rem',
             color: 'var(--lab-text-secondary)',
             display: 'flex',
             justifyContent: 'space-between'
           }}>
-            <span>Bottleneck compression: <b>196 → 36 floats</b></span>
-            <span style={{ color: 'var(--lab-cyan)' }}>✓ Avoids Overfitting</span>
-          </div>
-        </div>
+ <span>Bottleneck compression: <b>196 → 36 floats</b></span>
+ <span style={{ color: 'var(--lab-cyan)'}}>Avoids Overfitting</span>
+ </div>
+ </div>
 
         {/* Right: Trainable Dense Classification Head */}
-        <div style={{
+ <div style={{
           background: 'var(--lab-bg-subpanel)',
           border: '1px solid var(--lab-border)',
           borderRadius: '6px',
@@ -294,12 +293,12 @@ export default function QcnnClassificationSection({
           flexDirection: 'column',
           justifyContent: 'space-between'
         }}>
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: '600', color: '#f59e0b' }}>
-                ⚡ Trainable Dense Classification Head
-              </span>
-              <button
+ <div>
+ <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px'}}>
+ <span style={{ fontSize: '0.72rem', fontWeight: '600', color: '#f59e0b'}}>
+                 Trainable Dense Classification Head
+ </span>
+ <button
                 onClick={onTrainQcnn}
                 disabled={isTrainingQcnn}
                 style={{
@@ -310,16 +309,16 @@ export default function QcnnClassificationSection({
                   border: 'none',
                   borderRadius: '4px',
                   color: '#fff',
-                  cursor: isTrainingQcnn ? 'not-allowed' : 'pointer'
+                  cursor: isTrainingQcnn ? 'not-allowed': 'pointer'
                 }}
               >
-                {isTrainingQcnn ? 'Training Epochs...' : '⚡ Train QCNN Classifier'}
-              </button>
-            </div>
+                {isTrainingQcnn ? 'Training Epochs...': 'Train QCNN Classifier'}
+ </button>
+ </div>
 
             {qcnnModelResult ? (
-              <div>
-                <div style={{
+ <div>
+ <div style={{
                   display: 'flex',
                   justifyContent: 'space-between',
                   padding: '6px 10px',
@@ -328,41 +327,41 @@ export default function QcnnClassificationSection({
                   borderRadius: '4px',
                   fontSize: '0.74rem'
                 }}>
-                  <span>Accuracy on Batch: <b style={{ color: '#10b981' }}>{qcnnModelResult.accuracy}%</b></span>
-                  <span>Final Loss: <b style={{ color: '#fbbf24' }}>{qcnnModelResult.finalLoss}</b></span>
-                </div>
+ <span>Accuracy on Batch: <b style={{ color: '#10b981'}}>{qcnnModelResult.accuracy}%</b></span>
+ <span>Final Loss: <b style={{ color: '#fbbf24'}}>{qcnnModelResult.finalLoss}</b></span>
+ </div>
 
-                <div style={{ marginTop: '8px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: 'var(--lab-text-secondary)', marginBottom: '3px' }}>
-                    <span>Prediction on Selected Image #{qcnnBatchIndex + 1}:</span>
-                    <span style={{
+ <div style={{ marginTop: '8px'}}>
+ <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.68rem', color: 'var(--lab-text-secondary)', marginBottom: '3px'}}>
+ <span>Prediction on Selected Image #{qcnnBatchIndex + 1}:</span>
+ <span style={{
                       fontWeight: '700',
-                      color: qcnnModelResult.predictions[qcnnBatchIndex]?.predictedLabel === currentSample.label ? '#10b981' : '#ef4444'
+                      color: qcnnModelResult.predictions[qcnnBatchIndex]?.predictedLabel === currentSample.label ? '#10b981': '#ef4444'
                     }}>
                       Class {currentDataset.classes[qcnnModelResult.predictions[qcnnBatchIndex]?.predictedLabel]} ({qcnnModelResult.predictions[qcnnBatchIndex]?.confidence}%)
-                    </span>
-                  </div>
+ </span>
+ </div>
 
-                  <div style={{ display: 'flex', height: '8px', borderRadius: '3px', overflow: 'hidden' }}>
-                    <div style={{
+ <div style={{ display: 'flex', height: '8px', borderRadius: '3px', overflow: 'hidden'}}>
+ <div style={{
                       width: `${qcnnModelResult.predictions[qcnnBatchIndex]?.confidence || 50}%`,
                       background: '#10b981'
                     }} />
-                    <div style={{
+ <div style={{
                       width: `${100 - (qcnnModelResult.predictions[qcnnBatchIndex]?.confidence || 50)}%`,
                       background: 'rgba(255, 255, 255, 0.1)'
                     }} />
-                  </div>
-                </div>
-              </div>
+ </div>
+ </div>
+ </div>
             ) : (
-              <div style={{ textAlign: 'center', padding: '16px 8px', color: 'var(--lab-text-muted)', fontSize: '0.72rem' }}>
-                Click "⚡ Train QCNN Classifier" to fit the dense layer on the extracted quantum feature maps and evaluate batch accuracy.
-              </div>
+ <div style={{ textAlign: 'center', padding: '16px 8px', color: 'var(--lab-text-muted)', fontSize: '0.72rem'}}>
+                Click "Train QCNN Classifier"to fit the dense layer on the extracted quantum feature maps and evaluate batch accuracy.
+ </div>
             )}
-          </div>
+ </div>
 
-          <div style={{
+ <div style={{
             fontSize: '0.64rem',
             color: 'var(--lab-text-muted)',
             borderTop: '1px solid rgba(255, 255, 255, 0.08)',
@@ -370,10 +369,10 @@ export default function QcnnClassificationSection({
             marginTop: '8px'
           }}>
             Fully differentiable hybrid backprop: dL/dW_dense + dL/dθ_quanv via Parameter-Shift Rule.
-          </div>
-        </div>
-      </div>
-    </div>
+ </div>
+ </div>
+ </div>
+ </div>
   );
 }
 

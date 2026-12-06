@@ -15,7 +15,7 @@ export default function ChemistryExportModal({
   workflowResult,
   config = {}
 }) {
-  const [activeTab, setActiveTab] = useState('pennylane'); // 'pennylane' | 'qiskit' | 'fastapi' | 'weights' | 'notebook'
+  const [activeTab, setActiveTab] = useState('pennylane'); // 'pennylane'| 'qiskit'| 'fastapi'| 'weights'| 'notebook'
   const [copied, setCopied] = useState(false);
 
   if (!isOpen || !molecule) return null;
@@ -59,13 +59,13 @@ export default function ChemistryExportModal({
     notebook: notebookJson
   }[activeTab];
 
-  const handleCopy = () => {
+  const handleCopy = () =>{
     navigator.clipboard.writeText(currentContent);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    setTimeout(() =>setCopied(false), 2500);
   };
 
-  const handleDownload = () => {
+  const handleDownload = () =>{
     const filenameMap = {
       pennylane: `vqe_pennylane_${molecule.formula || 'molecule'}.py`,
       qiskit: `vqe_qiskit_${molecule.formula || 'molecule'}.py`,
@@ -81,7 +81,7 @@ export default function ChemistryExportModal({
       notebook: 'application/x-ipynb+json'
     };
 
-    const blob = new Blob([currentContent], { type: mimeMap[activeTab] || 'text/plain' });
+    const blob = new Blob([currentContent], { type: mimeMap[activeTab] || 'text/plain'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -93,7 +93,7 @@ export default function ChemistryExportModal({
   };
 
   return (
-    <div style={{
+ <div style={{
       position: 'fixed',
       top: 0,
       left: 0,
@@ -107,7 +107,7 @@ export default function ChemistryExportModal({
       zIndex: 9999,
       padding: '20px'
     }}>
-      <div style={{
+ <div style={{
         background: '#0d1117',
         border: '1px solid var(--lab-border)',
         borderRadius: '8px',
@@ -120,23 +120,22 @@ export default function ChemistryExportModal({
         color: '#e6edf3'
       }}>
         {/* Header */}
-        <div style={{
+ <div style={{
           padding: '16px 20px',
           borderBottom: '1px solid var(--lab-border)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center'
         }}>
-          <div>
-            <div style={{ fontSize: '1rem', fontWeight: '700', color: '#f0f6fc', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span>🚀</span>
-              <span>Export Quantum Chemistry Model — {molecule.name || molecule.formula}</span>
-            </div>
-            <div style={{ fontSize: '0.74rem', color: 'var(--lab-text-secondary)', marginTop: '2px' }}>
-              Formula: <b>{molecule.formula}</b> · Active Space: <b>{activeSpace.activeSpaceName}</b> ({activeSpace.taperedQubits} Qubits) · Basis: <b>{config.basis || 'STO-3G'}</b>
-            </div>
-          </div>
-          <button
+ <div>
+ <div style={{ fontSize: '1rem', fontWeight: '700', color: '#f0f6fc', display: 'flex', alignItems: 'center', gap: '8px'}}>
+<span>Export Quantum Chemistry Model — {molecule.name || molecule.formula}</span>
+ </div>
+ <div style={{ fontSize: '0.74rem', color: 'var(--lab-text-secondary)', marginTop: '2px'}}>
+              Formula: <b>{molecule.formula}</b> · Active Space: <b>{activeSpace.activeSpaceName}</b>({activeSpace.taperedQubits} Qubits) · Basis: <b>{config.basis || 'STO-3G'}</b>
+ </div>
+ </div>
+ <button
             onClick={onClose}
             style={{
               background: 'transparent',
@@ -147,12 +146,12 @@ export default function ChemistryExportModal({
               padding: '4px 8px'
             }}
           >
-            ✕
-          </button>
-        </div>
+            
+ </button>
+ </div>
 
         {/* Tab Navigation */}
-        <div style={{
+ <div style={{
           display: 'flex',
           gap: '8px',
           padding: '12px 20px 0 20px',
@@ -160,22 +159,22 @@ export default function ChemistryExportModal({
           background: 'rgba(255, 255, 255, 0.02)'
         }}>
           {[
-            { id: 'pennylane', label: '🐍 PySCF + PennyLane', icon: '⚡' },
-            { id: 'qiskit', label: '⚛️ Qiskit Nature 0.7+', icon: '🔬' },
-            { id: 'fastapi', label: '⚡ FastAPI REST API', icon: '🚀' },
-            { id: 'weights', label: '📦 Model Weights (JSON)', icon: '📋' },
-            { id: 'notebook', label: '📓 Jupyter (.ipynb)', icon: '📘' }
-          ].map(tab => (
-            <button
+            { id: 'pennylane', label: 'PySCF + PennyLane', icon: ''},
+            { id: 'qiskit', label: 'Qiskit Nature 0.7+', icon: ''},
+            { id: 'fastapi', label: 'FastAPI REST API', icon: ''},
+            { id: 'weights', label: 'Model Weights (JSON)', icon: ''},
+            { id: 'notebook', label: 'Jupyter (.ipynb)', icon: ''}
+          ].map(tab =>(
+ <button
               key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
+              onClick={() =>setActiveTab(tab.id)}
               style={{
                 padding: '8px 12px',
                 background: 'transparent',
                 border: 'none',
-                borderBottom: activeTab === tab.id ? '2px solid #00E5FF' : '2px solid transparent',
-                color: activeTab === tab.id ? '#00E5FF' : 'var(--lab-text-secondary)',
-                fontWeight: activeTab === tab.id ? '600' : '400',
+                borderBottom: activeTab === tab.id ? '2px solid #00E5FF': '2px solid transparent',
+                color: activeTab === tab.id ? '#00E5FF': 'var(--lab-text-secondary)',
+                fontWeight: activeTab === tab.id ? '600': '400',
                 fontSize: '0.76rem',
                 cursor: 'pointer',
                 display: 'flex',
@@ -183,16 +182,16 @@ export default function ChemistryExportModal({
                 gap: '6px'
               }}
             >
-              <span>{tab.icon}</span>
-              <span>{tab.label}</span>
-            </button>
+ <span>{tab.icon}</span>
+ <span>{tab.label}</span>
+ </button>
           ))}
-        </div>
+ </div>
 
         {/* Code Content Body */}
-        <div style={{ padding: '16px 20px', flex: 1, overflowY: 'auto' }}>
-          <div style={{ position: 'relative' }}>
-            <pre style={{
+ <div style={{ padding: '16px 20px', flex: 1, overflowY: 'auto'}}>
+ <div style={{ position: 'relative'}}>
+ <pre style={{
               background: '#05070a',
               border: '1px solid var(--lab-border)',
               borderRadius: '6px',
@@ -205,13 +204,13 @@ export default function ChemistryExportModal({
               maxHeight: '380px',
               margin: 0
             }}>
-              <code>{currentContent}</code>
-            </pre>
-          </div>
-        </div>
+ <code>{currentContent}</code>
+ </pre>
+ </div>
+ </div>
 
         {/* Footer Actions */}
-        <div style={{
+ <div style={{
           padding: '12px 20px',
           borderTop: '1px solid var(--lab-border)',
           display: 'flex',
@@ -219,16 +218,16 @@ export default function ChemistryExportModal({
           alignItems: 'center',
           background: 'rgba(255, 255, 255, 0.02)'
         }}>
-          <div style={{ fontSize: '0.72rem', color: 'var(--lab-text-muted)' }}>
-            {activeTab === 'pennylane' && 'Includes PySCF classical Hartree-Fock + active space CASCI + PennyLane UCCSD ansatz.'}
-            {activeTab === 'qiskit' && 'Compatible with Qiskit 1.x / 2.x and Qiskit Nature 0.7+ Primitives V2.'}
-            {activeTab === 'fastapi' && 'Zero-setup inference endpoint ready for Docker or AWS Lambda deployment.'}
-            {activeTab === 'weights' && 'Contains exact XYZ coordinates, active space Pauli strings, and converged θ*.'}
-            {activeTab === 'notebook' && 'Ready-to-run Jupyter Notebook with markdown explanations and interactive plots.'}
-          </div>
+ <div style={{ fontSize: '0.72rem', color: 'var(--lab-text-muted)'}}>
+            {activeTab === 'pennylane'&& 'Includes PySCF classical Hartree-Fock + active space CASCI + PennyLane UCCSD ansatz.'}
+            {activeTab === 'qiskit'&& 'Compatible with Qiskit 1.x / 2.x and Qiskit Nature 0.7+ Primitives V2.'}
+            {activeTab === 'fastapi'&& 'Zero-setup inference endpoint ready for Docker or AWS Lambda deployment.'}
+            {activeTab === 'weights'&& 'Contains exact XYZ coordinates, active space Pauli strings, and converged θ*.'}
+            {activeTab === 'notebook'&& 'Ready-to-run Jupyter Notebook with markdown explanations and interactive plots.'}
+ </div>
 
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <button
+ <div style={{ display: 'flex', gap: '10px'}}>
+ <button
               onClick={handleCopy}
               style={{
                 padding: '6px 14px',
@@ -244,9 +243,9 @@ export default function ChemistryExportModal({
                 gap: '6px'
               }}
             >
-              <span>{copied ? '✓ Copied!' : '📋 Copy to Clipboard'}</span>
-            </button>
-            <button
+ <span>{copied ? 'Copied!': 'Copy to Clipboard'}</span>
+ </button>
+ <button
               onClick={handleDownload}
               style={{
                 padding: '6px 14px',
@@ -262,12 +261,12 @@ export default function ChemistryExportModal({
                 gap: '6px'
               }}
             >
-              <span>⬇️ Download File</span>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+ <span>Download File</span>
+ </button>
+ </div>
+ </div>
+ </div>
+ </div>
   );
 }
 

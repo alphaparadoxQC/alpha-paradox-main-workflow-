@@ -15,21 +15,21 @@ export default function GuidedLabDrawer({
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [certificateModalOpen, setCertificateModalOpen] = useState(false);
 
-  const profile = useRoleStore(state => state.profile);
-  const addSubmission = useRoleStore(state => state.addSubmission);
+  const profile = useRoleStore(state =>state.profile);
+  const addSubmission = useRoleStore(state =>state.addSubmission);
 
-  const passedCount = steps.filter(s => s.pass).length;
-  const gradePercent = steps.length > 0 ? Math.round((passedCount / steps.length) * 100) : 0;
-  const letterGrade = gradePercent === 100 ? 'A+' : gradePercent >= 75 ? 'A' : gradePercent >= 50 ? 'B+' : 'INCOMPLETE';
+  const passedCount = steps.filter(s =>s.pass).length;
+  const gradePercent = steps.length >0 ? Math.round((passedCount / steps.length) * 100) : 0;
+  const letterGrade = gradePercent === 100 ? 'A+': gradePercent >= 75 ? 'A': gradePercent >= 50 ? 'B+': 'INCOMPLETE';
 
   // Deterministic Verification Hash
   const verificationHash = `SHA256:${Math.abs(
     JSON.stringify(reportData)
       .split('')
-      .reduce((a, b) => ((a << 5) - a + b.charCodeAt(0)) | 0, 0)
+      .reduce((a, b) =>((a << 5) - a + b.charCodeAt(0)) | 0, 0)
   ).toString(16).padStart(12, '0')}`;
 
-  const handleExportJson = () => {
+  const handleExportJson = () =>{
     const report = {
       institution: profile.institution,
       course: profile.courseCode,
@@ -46,13 +46,13 @@ export default function GuidedLabDrawer({
         verificationHash,
         verifiedAt: new Date().toISOString()
       },
-      checklist: steps.map(s => ({ step: s.title, status: s.pass ? 'PASS' : 'PENDING' })),
+      checklist: steps.map(s =>({ step: s.title, status: s.pass ? 'PASS': 'PENDING'})),
       telemetry: reportData
     };
 
     addSubmission(report);
 
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -61,155 +61,155 @@ export default function GuidedLabDrawer({
     URL.revokeObjectURL(url);
 
     setDownloadSuccess(true);
-    setTimeout(() => setDownloadSuccess(false), 2500);
+    setTimeout(() =>setDownloadSuccess(false), 2500);
   };
 
   return (
-    <>
-      <aside className="lab-guided-drawer">
+ <>
+ <aside className="lab-guided-drawer">
         {/* Top Drawer Bar */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '0.9rem' }}>🎓</span>
-            <span style={{ fontSize: '0.82rem', fontWeight: '700', color: 'var(--lab-text-primary)' }}>
+ <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between'}}>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '8px'}}>
+ <span style={{ fontSize: '12px', fontWeight: '700', color: 'var(--lab-text-primary)', textTransform: 'uppercase', letterSpacing: '0.5px', fontFamily: 'var(--lab-font-mono)'}}>
               Guided Lab Mode
-            </span>
-          </div>
-          <button
+ </span>
+ </div>
+ <button
             onClick={onClose}
             style={{
               background: 'none',
               border: 'none',
               color: 'var(--lab-text-secondary)',
               cursor: 'pointer',
-              fontSize: '1rem'
+              fontSize: '13px',
+              fontFamily: 'var(--lab-font-mono)'
             }}
             title="Collapse Drawer"
           >
-            ✕
-          </button>
-        </div>
+            Close
+ </button>
+ </div>
 
         {/* Student Session Card */}
-        <div style={{
+ <div style={{
           background: 'var(--lab-bg-subpanel)',
           border: '1px solid var(--lab-border)',
           borderRadius: '4px',
           padding: '8px 10px',
           fontSize: '0.7rem'
         }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-            <span style={{ color: 'var(--lab-text-secondary)' }}>Student:</span>
-            <span style={{ color: 'var(--lab-cyan)', fontWeight: '600' }}>{profile.name}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
-            <span style={{ color: 'var(--lab-text-secondary)' }}>ID:</span>
-            <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-text-primary)' }}>{profile.studentId}</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px' }}>
-            <span style={{ color: 'var(--lab-text-secondary)' }}>Course:</span>
-            <span style={{ color: 'var(--lab-emerald)' }}>QC-401 (MAKAUT)</span>
-          </div>
-        </div>
+ <div style={{ display: 'flex', justifyContent: 'space-between'}}>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Student:</span>
+ <span style={{ color: 'var(--lab-cyan)', fontWeight: '600'}}>{profile.name}</span>
+ </div>
+ <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px'}}>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>ID:</span>
+ <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-text-primary)'}}>{profile.studentId}</span>
+ </div>
+ <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px'}}>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Course:</span>
+ <span style={{ color: 'var(--lab-emerald)'}}>QC-401 (MAKAUT)</span>
+ </div>
+ </div>
 
         {/* Preset Selector */}
-        <div className="lab-card" style={{ padding: '0.8rem 1rem' }}>
-          <div className="lab-card-title" style={{ fontSize: '0.74rem' }}>
-            <span>🧪 Academic Experiment Presets</span>
-          </div>
+ <div className="lab-card"style={{ padding: '0.8rem 1rem'}}>
+ <div className="lab-card-title"style={{ fontSize: '11.5px'}}>
+ <span>Academic Experiment Presets</span>
+ </div>
 
-          <select
+ <select
             className="lab-select"
             value={activePresetId || ''}
-            onChange={(e) => {
-              const found = presets.find(p => p.id === e.target.value);
+            onChange={(e) =>{
+              const found = presets.find(p =>p.id === e.target.value);
               if (found && onSelectPreset) onSelectPreset(found);
             }}
           >
-            <option value="" disabled>Select Curated Preset...</option>
-            {presets.map(p => (
-              <option key={p.id} value={p.id}>{p.name}</option>
+ <option value=""disabled>Select Curated Preset...</option>
+            {presets.map(p =>(
+ <option key={p.id} value={p.id}>{p.name}</option>
             ))}
-          </select>
+ </select>
 
-          <div style={{ display: 'flex', gap: '8px', marginTop: '4px' }}>
-            <button
+ <div style={{ display: 'flex', gap: '8px', marginTop: '4px'}}>
+ <button
               className="lab-action-btn"
               onClick={onReset}
-              style={{ flex: 1, fontSize: '0.7rem', padding: '4px 8px' }}
+              style={{ flex: 1, fontSize: '11px', justifyContent: 'center'}}
             >
-              ↺ Reset State
-            </button>
+              Reset State
+ </button>
             {onOpenComposer && (
-              <button
+ <button
                 className="lab-action-btn"
                 onClick={onOpenComposer}
-                style={{ flex: 1, fontSize: '0.7rem', padding: '4px 8px', color: 'var(--lab-cyan)' }}
+                style={{ flex: 1, fontSize: '11px', justifyContent: 'center', color: 'var(--lab-cyan)'}}
               >
-                ⚡ Composer
-              </button>
+                Composer
+ </button>
             )}
-          </div>
-        </div>
+ </div>
+ </div>
 
         {/* 3-Step Guided Checklist */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-          <div className="lab-section-title">
-            <span>Deterministic Auto-Grader</span>
-            <span style={{ color: gradePercent === 100 ? 'var(--lab-emerald)' : 'var(--lab-amber)', fontWeight: '700' }}>
+ <div style={{ display: 'flex', flexDirection: 'column', gap: '8px'}}>
+ <div className="lab-section-title">
+ <span>Deterministic Auto-Grader</span>
+ <span style={{ color: gradePercent === 100 ? 'var(--lab-emerald)': 'var(--lab-amber)', fontWeight: '700'}}>
               {gradePercent}% ({letterGrade})
-            </span>
-          </div>
+ </span>
+ </div>
 
-          {steps.map((st, idx) => (
-            <div key={st.id || idx} className="guided-step-item">
-              <div className="guided-step-header">
-                <span className="guided-step-title">
+          {steps.map((st, idx) =>(
+ <div key={st.id || idx} className="guided-step-item">
+ <div className="guided-step-header">
+ <span className="guided-step-title">
                   {idx + 1}. {st.title}
-                </span>
-                <span className={`guided-badge ${st.pass ? 'pass' : 'pending'}`}>
-                  {st.pass ? '✓ PASS' : 'PENDING'}
-                </span>
-              </div>
-              <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
+ </span>
+ <span className={`guided-badge ${st.pass ? 'pass': 'pending'}`}>
+                  {st.pass ? 'PASS': 'PENDING'}
+ </span>
+ </div>
+ <p style={{ margin: 0, fontSize: '0.72rem', color: 'var(--lab-text-secondary)'}}>
                 {st.desc}
-              </p>
+ </p>
               {st.hint && !st.pass && (
-                <span style={{ fontSize: '0.66rem', color: 'var(--lab-amber)', opacity: 0.9 }}>
-                  💡 {st.hint}
-                </span>
+ <span style={{ fontSize: '0.66rem', color: 'var(--lab-amber)', opacity: 0.9 }}>
+                  Hint: {st.hint}
+ </span>
               )}
-            </div>
+ </div>
           ))}
-        </div>
+ </div>
 
         {/* Export Report Actions */}
-        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-          <button
+ <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '6px'}}>
+ <button
             className="lab-action-btn primary"
             onClick={handleExportJson}
-            style={{ width: '100%', justifyContent: 'center', padding: '7px' }}
+            style={{ width: '100%', justifyContent: 'center', padding: '7px'}}
           >
-            <span>{downloadSuccess ? '✓ Report Exported!' : '📥 Export Lab Report (JSON)'}</span>
-          </button>
+ <span>{downloadSuccess ? 'Report Exported': 'Export Lab Report (JSON)'}</span>
+ </button>
 
-          <button
+ <button
             className="lab-action-btn"
-            onClick={() => setCertificateModalOpen(true)}
-            style={{ width: '100%', justifyContent: 'center', padding: '6px', fontSize: '0.7rem', color: 'var(--lab-cyan)', borderColor: 'var(--lab-cyan)' }}
+            onClick={() =>setCertificateModalOpen(true)}
+            style={{ width: '100%', justifyContent: 'center', padding: '6px', fontSize: '11px', color: 'var(--lab-cyan)', borderColor: 'rgba(0,229,255,0.4)'}}
           >
-            <span>🖨️ View Official Certificate</span>
-          </button>
+ <span>View Official Certificate</span>
+ </button>
 
-          <span style={{ fontSize: '0.64rem', color: 'var(--lab-text-muted)', textAlign: 'center' }}>
+ <span style={{ fontSize: '0.64rem', color: 'var(--lab-text-muted)', textAlign: 'center'}}>
             Telemetry signed: {verificationHash.slice(0, 18)}...
-          </span>
-        </div>
-      </aside>
+ </span>
+ </div>
+ </aside>
 
       {/* Official Certificate & Report Modal */}
       {certificateModalOpen && (
-        <div style={{
+ <div style={{
           position: 'fixed',
           top: 0,
           left: 0,
@@ -223,7 +223,7 @@ export default function GuidedLabDrawer({
           zIndex: 1100,
           padding: '20px'
         }}>
-          <div style={{
+ <div style={{
             background: '#0d1117',
             border: '2px solid var(--lab-cyan)',
             borderRadius: '8px',
@@ -235,78 +235,78 @@ export default function GuidedLabDrawer({
             flexDirection: 'column',
             gap: '16px'
           }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-              <div>
-                <div style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', textTransform: 'uppercase' }}>
+ <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start'}}>
+ <div>
+ <div style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', textTransform: 'uppercase'}}>
                   {profile.institution}
-                </div>
-                <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#ffffff', marginTop: '2px' }}>
+ </div>
+ <div style={{ fontSize: '1.25rem', fontWeight: '800', color: '#ffffff', marginTop: '2px'}}>
                   Official Lab Verification Certificate
-                </div>
-              </div>
-              <button
-                onClick={() => setCertificateModalOpen(false)}
-                style={{ background: 'none', border: 'none', color: '#888', fontSize: '1.2rem', cursor: 'pointer' }}
+ </div>
+ </div>
+ <button
+                onClick={() =>setCertificateModalOpen(false)}
+                style={{ background: 'none', border: 'none', color: '#888', fontSize: '12px', fontFamily: 'var(--lab-font-mono)', cursor: 'pointer'}}
               >
-                ✕
-              </button>
-            </div>
+                Close
+ </button>
+ </div>
 
-            <div style={{ background: '#161b22', padding: '14px', borderRadius: '6px', border: '1px solid var(--lab-border)', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--lab-text-secondary)' }}>Student Name:</span>
-                <span style={{ color: '#ffffff', fontWeight: '600' }}>{profile.name}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--lab-text-secondary)' }}>Student Enrollment ID:</span>
-                <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)' }}>{profile.studentId}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--lab-text-secondary)' }}>Laboratory Workbench:</span>
-                <span style={{ color: 'var(--lab-emerald)', fontWeight: '600' }}>{labName}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--lab-text-secondary)' }}>Rubric Score / Grade:</span>
-                <span style={{ fontWeight: '700', color: gradePercent === 100 ? 'var(--lab-emerald)' : 'var(--lab-amber)' }}>
+ <div style={{ background: '#161b22', padding: '14px', borderRadius: '6px', border: '1px solid var(--lab-border)', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '8px'}}>
+ <div style={{ display: 'flex', justifyContent: 'space-between'}}>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Student Name:</span>
+ <span style={{ color: '#ffffff', fontWeight: '600'}}>{profile.name}</span>
+ </div>
+ <div style={{ display: 'flex', justifyContent: 'space-between'}}>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Student Enrollment ID:</span>
+ <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>{profile.studentId}</span>
+ </div>
+ <div style={{ display: 'flex', justifyContent: 'space-between'}}>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Laboratory Workbench:</span>
+ <span style={{ color: 'var(--lab-emerald)', fontWeight: '600'}}>{labName}</span>
+ </div>
+ <div style={{ display: 'flex', justifyContent: 'space-between'}}>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Rubric Score / Grade:</span>
+ <span style={{ fontWeight: '700', color: gradePercent === 100 ? 'var(--lab-emerald)': 'var(--lab-amber)'}}>
                   {gradePercent}% · Grade {letterGrade}
-                </span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--lab-text-secondary)' }}>Faculty Instructor:</span>
-                <span>{profile.instructorName}</span>
-              </div>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ color: 'var(--lab-text-secondary)' }}>Cryptographic Verification:</span>
-                <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', fontSize: '0.7rem' }}>
+ </span>
+ </div>
+ <div style={{ display: 'flex', justifyContent: 'space-between'}}>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Faculty Instructor:</span>
+ <span>{profile.instructorName}</span>
+ </div>
+ <div style={{ display: 'flex', justifyContent: 'space-between'}}>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Cryptographic Verification:</span>
+ <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', fontSize: '0.7rem'}}>
                   {verificationHash}
-                </span>
-              </div>
-            </div>
+ </span>
+ </div>
+ </div>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: '0.66rem', color: 'var(--lab-text-muted)' }}>
+ <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center'}}>
+ <span style={{ fontSize: '0.66rem', color: 'var(--lab-text-muted)'}}>
                 Authenticated on Local Alpha Paradox vQPU Node · LMS Export Ready
-              </span>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                <button
-                  onClick={() => window.print()}
+ </span>
+ <div style={{ display: 'flex', gap: '8px'}}>
+ <button
+                  onClick={() =>window.print()}
                   className="lab-action-btn primary"
-                  style={{ fontSize: '0.74rem', padding: '6px 14px' }}
+                  style={{ fontSize: '11.5px', padding: '0 14px', height: '30px'}}
                 >
-                  🖨️ Print / Save PDF
-                </button>
-                <button
-                  onClick={() => setCertificateModalOpen(false)}
+                  Print / Save PDF
+ </button>
+ <button
+                  onClick={() =>setCertificateModalOpen(false)}
                   className="lab-action-btn"
-                  style={{ fontSize: '0.74rem', padding: '6px 12px' }}
+                  style={{ fontSize: '0.74rem', padding: '6px 12px'}}
                 >
                   Close
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+ </button>
+ </div>
+ </div>
+ </div>
+ </div>
       )}
-    </>
+ </>
   );
 }

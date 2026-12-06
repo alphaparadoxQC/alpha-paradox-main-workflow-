@@ -15,7 +15,7 @@ export default function CryptographyExportModal({
   repeaterResult,
   telecomResult
 }) {
-  const [exportTab, setExportTab] = useState(activeTab === 'pqc' ? 'cbom' : 'audit');
+  const [exportTab, setExportTab] = useState(activeTab === 'pqc'? 'cbom': 'audit');
   const [copied, setCopied] = useState(false);
 
   if (!isOpen) return null;
@@ -48,13 +48,13 @@ export default function CryptographyExportModal({
 
   const currentContent = contentMap[exportTab] || '';
 
-  const handleCopy = () => {
+  const handleCopy = () =>{
     navigator.clipboard.writeText(currentContent);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setTimeout(() =>setCopied(false), 2000);
   };
 
-  const handleDownload = () => {
+  const handleDownload = () =>{
     const filenameMap = {
       cbom: 'cyclonedx-1.6-cbom.json',
       sarif: 'quantum-vulnerabilities.sarif',
@@ -72,7 +72,7 @@ export default function CryptographyExportModal({
       patch: 'text/x-diff'
     };
 
-    const blob = new Blob([currentContent], { type: mimeMap[exportTab] || 'text/plain' });
+    const blob = new Blob([currentContent], { type: mimeMap[exportTab] || 'text/plain'});
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -84,7 +84,7 @@ export default function CryptographyExportModal({
   };
 
   return (
-    <div style={{
+ <div style={{
       position: 'fixed',
       top: 0,
       left: 0,
@@ -98,7 +98,7 @@ export default function CryptographyExportModal({
       zIndex: 9999,
       padding: '1.5rem'
     }}>
-      <div style={{
+ <div style={{
         background: '#0a0e17',
         border: '1px solid rgba(0, 229, 255, 0.25)',
         borderRadius: '12px',
@@ -111,7 +111,7 @@ export default function CryptographyExportModal({
         overflow: 'hidden'
       }}>
         {/* Header */}
-        <div style={{
+ <div style={{
           padding: '1.25rem 1.75rem',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           display: 'flex',
@@ -119,18 +119,17 @@ export default function CryptographyExportModal({
           justifyContent: 'space-between',
           background: 'linear-gradient(90deg, rgba(0, 229, 255, 0.05) 0%, transparent 100%)'
         }}>
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '1.2rem' }}>🛡️</span>
-              <h2 style={{ fontSize: '1.1rem', fontWeight: '700', color: '#f1f5f9', margin: 0 }}>
+ <div>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '8px'}}>
+<h2 style={{ fontSize: '1.1rem', fontWeight: '700', color: '#f1f5f9', margin: 0 }}>
                 Compliance, CBOM & Security Export Suite
-              </h2>
-            </div>
-            <p style={{ margin: '4px 0 0 0', fontSize: '0.78rem', color: '#94a3b8' }}>
+ </h2>
+ </div>
+ <p style={{ margin: '4px 0 0 0', fontSize: '0.78rem', color: '#94a3b8'}}>
               Industry-standard machine-readable security deliverables for CISOs, audit boards & CI/CD pipelines.
-            </p>
-          </div>
-          <button
+ </p>
+ </div>
+ <button
             onClick={onClose}
             style={{
               background: 'transparent',
@@ -142,12 +141,12 @@ export default function CryptographyExportModal({
               borderRadius: '4px'
             }}
           >
-            ✕
-          </button>
-        </div>
+            
+ </button>
+ </div>
 
         {/* Tab Navigation */}
-        <div style={{
+ <div style={{
           display: 'flex',
           background: '#0f172a',
           borderBottom: '1px solid rgba(255, 255, 255, 0.06)',
@@ -156,37 +155,37 @@ export default function CryptographyExportModal({
           overflowX: 'auto'
         }}>
           {[
-            { id: 'audit', label: '📋 Board-Ready Audit Report' },
-            { id: 'cbom', label: '🛡️ CycloneDX 1.6 CBOM (JSON)' },
-            { id: 'sarif', label: '🔍 SARIF 2.1.0 CI/CD' },
-            { id: 'patch', label: '⚡ Auto-Remediation Patch' },
-            { id: 'etsi', label: '📡 ETSI GS QKD 014 (KMS)' },
-            { id: 'notebook', label: '📓 Jupyter Notebook (.ipynb)' }
-          ].map(tab => (
-            <button
+            { id: 'audit', label: 'Board-Ready Audit Report'},
+            { id: 'cbom', label: 'CycloneDX 1.6 CBOM (JSON)'},
+            { id: 'sarif', label: 'SARIF 2.1.0 CI/CD'},
+            { id: 'patch', label: 'Auto-Remediation Patch'},
+            { id: 'etsi', label: 'ETSI GS QKD 014 (KMS)'},
+            { id: 'notebook', label: 'Jupyter Notebook (.ipynb)'}
+          ].map(tab =>(
+ <button
               key={tab.id}
-              onClick={() => setExportTab(tab.id)}
+              onClick={() =>setExportTab(tab.id)}
               style={{
                 padding: '10px 14px',
                 fontSize: '0.78rem',
-                fontWeight: exportTab === tab.id ? '600' : '500',
-                color: exportTab === tab.id ? '#00e5ff' : '#94a3b8',
+                fontWeight: exportTab === tab.id ? '600': '500',
+                color: exportTab === tab.id ? '#00e5ff': '#94a3b8',
                 background: 'transparent',
                 border: 'none',
-                borderBottom: exportTab === tab.id ? '2px solid #00e5ff' : '2px solid transparent',
+                borderBottom: exportTab === tab.id ? '2px solid #00e5ff': '2px solid transparent',
                 cursor: 'pointer',
                 whiteSpace: 'nowrap',
                 transition: 'all 0.15s ease'
               }}
             >
               {tab.label}
-            </button>
+ </button>
           ))}
-        </div>
+ </div>
 
         {/* Code / Content Area */}
-        <div style={{ padding: '1.25rem 1.75rem', flex: 1, overflowY: 'auto' }}>
-          <pre style={{
+ <div style={{ padding: '1.25rem 1.75rem', flex: 1, overflowY: 'auto'}}>
+ <pre style={{
             margin: 0,
             padding: '1.25rem',
             background: '#05070a',
@@ -194,7 +193,7 @@ export default function CryptographyExportModal({
             borderRadius: '8px',
             fontFamily: 'var(--lab-font-mono, monospace)',
             fontSize: '0.75rem',
-            color: exportTab === 'patch' ? '#38bdf8' : '#e2e8f0',
+            color: exportTab === 'patch'? '#38bdf8': '#e2e8f0',
             lineHeight: '1.6',
             maxHeight: '440px',
             overflowX: 'auto',
@@ -202,11 +201,11 @@ export default function CryptographyExportModal({
             wordBreak: 'break-all'
           }}>
             {currentContent}
-          </pre>
-        </div>
+ </pre>
+ </div>
 
         {/* Footer */}
-        <div style={{
+ <div style={{
           padding: '1rem 1.75rem',
           borderTop: '1px solid rgba(255, 255, 255, 0.08)',
           display: 'flex',
@@ -214,11 +213,11 @@ export default function CryptographyExportModal({
           alignItems: 'center',
           background: '#0d131f'
         }}>
-          <span style={{ fontSize: '0.75rem', color: '#64748b' }}>
+ <span style={{ fontSize: '0.75rem', color: '#64748b'}}>
             NIST FIPS 203/204/205 · CycloneDX 1.6 · ETSI GS QKD 014 · OASIS SARIF v2.1.0
-          </span>
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <button
+ </span>
+ <div style={{ display: 'flex', gap: '10px'}}>
+ <button
               onClick={handleCopy}
               style={{
                 padding: '7px 16px',
@@ -231,9 +230,9 @@ export default function CryptographyExportModal({
                 cursor: 'pointer'
               }}
             >
-              {copied ? '✓ Copied!' : '📋 Copy Content'}
-            </button>
-            <button
+              {copied ? 'Copied!': 'Copy Content'}
+ </button>
+ <button
               onClick={handleDownload}
               style={{
                 padding: '7px 18px',
@@ -246,11 +245,11 @@ export default function CryptographyExportModal({
                 cursor: 'pointer'
               }}
             >
-              📥 Download File
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+               Download File
+ </button>
+ </div>
+ </div>
+ </div>
+ </div>
   );
 }

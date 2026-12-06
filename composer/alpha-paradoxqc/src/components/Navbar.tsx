@@ -98,8 +98,16 @@ export const Navbar: React.FC<NavbarProps> = ({ onCtaClick }) => {
           ))}
         </nav>
 
-        {/* Right spacer to keep center navigation balanced */}
-        <div className="hidden md:block w-[95px] sm:w-[115px]" aria-hidden="true" />
+        {/* Right: Sign In */}
+        <div className="hidden md:flex items-center justify-end w-[95px] sm:w-[115px]">
+          <a
+            href={process.env.NEXT_PUBLIC_AUTH_URL || "http://localhost:5173/auth"}
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] text-white text-xs font-semibold tracking-wider uppercase border border-white/20 hover:border-[#00E5FF]/60 transition-all duration-200 whitespace-nowrap"
+          >
+            <span>SIGN IN</span>
+            <span className="text-[#00E5FF]">&rarr;</span>
+          </a>
+        </div>
 
 
 
@@ -152,6 +160,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onCtaClick }) => {
                 {link.label}
               </Link>
             ))}
+            <div className="pt-2 border-t border-white/10">
+              <a
+                href={process.env.NEXT_PUBLIC_AUTH_URL || "http://localhost:5173/auth"}
+                className="inline-flex w-full items-center justify-center gap-1.5 py-2 px-4 rounded-full bg-white/[0.06] text-white text-xs font-semibold uppercase tracking-wider border border-white/20 hover:border-[#00E5FF]/60"
+              >
+                <span>SIGN IN</span>
+                <span className="text-[#00E5FF]">&rarr;</span>
+              </a>
+            </div>
           </div>
         </div>
       )}

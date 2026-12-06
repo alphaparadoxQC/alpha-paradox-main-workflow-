@@ -11,7 +11,7 @@ export default function ExportModelModal({
   onClose,
   modelData
 }) {
-  const [activeTab, setActiveTab] = useState('weights'); // 'weights' | 'pennylane' | 'qiskit' | 'fastapi'
+  const [activeTab, setActiveTab] = useState('weights'); // 'weights'| 'pennylane'| 'qiskit'| 'fastapi'
   const [copied, setCopied] = useState(false);
 
   if (!isOpen || !modelData) return null;
@@ -51,20 +51,20 @@ export default function ExportModelModal({
     fastapi: fastapiCode
   }[activeTab];
 
-  const handleCopy = () => {
+  const handleCopy = () =>{
     navigator.clipboard.writeText(currentContent);
     setCopied(true);
-    setTimeout(() => setCopied(false), 2500);
+    setTimeout(() =>setCopied(false), 2500);
   };
 
-  const handleDownload = () => {
+  const handleDownload = () =>{
     const filenameMap = {
       weights: `qml_model_weights_${datasetType}.json`,
       pennylane: `qml_pennylane_${datasetType}.py`,
       qiskit: `qml_qiskit_${datasetType}.py`,
       fastapi: `qml_fastapi_server_${datasetType}.py`
     };
-    const blob = new Blob([currentContent], { type: 'text/plain;charset=utf-8' });
+    const blob = new Blob([currentContent], { type: 'text/plain;charset=utf-8'});
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -74,7 +74,7 @@ export default function ExportModelModal({
   };
 
   return (
-    <div style={{
+ <div style={{
       position: 'fixed',
       top: 0,
       left: 0,
@@ -89,7 +89,7 @@ export default function ExportModelModal({
       padding: '20px',
       boxSizing: 'border-box'
     }}>
-      <div style={{
+ <div style={{
         background: '#0d1117',
         border: '1px solid rgba(16, 185, 129, 0.3)',
         borderRadius: '8px',
@@ -103,7 +103,7 @@ export default function ExportModelModal({
         overflow: 'hidden'
       }}>
         {/* Header */}
-        <div style={{
+ <div style={{
           padding: '14px 20px',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)',
           display: 'flex',
@@ -111,15 +111,15 @@ export default function ExportModelModal({
           alignItems: 'center',
           background: 'rgba(255, 255, 255, 0.02)'
         }}>
-          <div>
-            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: '#34d399' }}>
-              🚀 Export Trained Quantum Model & Deployment SDK
-            </h3>
-            <span style={{ fontSize: '0.72rem', color: '#8b949e' }}>
+ <div>
+ <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: '#34d399'}}>
+               Export Trained Quantum Model & Deployment SDK
+ </h3>
+ <span style={{ fontSize: '0.72rem', color: '#8b949e'}}>
               Download variational weights (θ*), runnable Python scripts, or one-click FastAPI endpoint
-            </span>
-          </div>
-          <button
+ </span>
+ </div>
+ <button
             onClick={onClose}
             style={{
               background: 'none',
@@ -130,83 +130,83 @@ export default function ExportModelModal({
               padding: '4px'
             }}
           >
-            ✕
-          </button>
-        </div>
+            
+ </button>
+ </div>
 
         {/* Navigation Tabs */}
-        <div style={{
+ <div style={{
           display: 'flex',
           gap: '2px',
           background: '#161b22',
           padding: '6px 16px',
           borderBottom: '1px solid rgba(255, 255, 255, 0.08)'
         }}>
-          <button
-            onClick={() => setActiveTab('weights')}
+ <button
+            onClick={() =>setActiveTab('weights')}
             style={{
               padding: '6px 12px',
               fontSize: '0.75rem',
-              fontWeight: activeTab === 'weights' ? '600' : '400',
-              color: activeTab === 'weights' ? '#00E5FF' : '#8b949e',
-              background: activeTab === 'weights' ? 'rgba(0, 229, 255, 0.1)' : 'transparent',
+              fontWeight: activeTab === 'weights'? '600': '400',
+              color: activeTab === 'weights'? '#00E5FF': '#8b949e',
+              background: activeTab === 'weights'? 'rgba(0, 229, 255, 0.1)': 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'weights' ? '2px solid #00E5FF' : '2px solid transparent',
+              borderBottom: activeTab === 'weights'? '2px solid #00E5FF': '2px solid transparent',
               cursor: 'pointer'
             }}
           >
-            📦 Trained Weights (.json)
-          </button>
-          <button
-            onClick={() => setActiveTab('pennylane')}
+             Trained Weights (.json)
+ </button>
+ <button
+            onClick={() =>setActiveTab('pennylane')}
             style={{
               padding: '6px 12px',
               fontSize: '0.75rem',
-              fontWeight: activeTab === 'pennylane' ? '600' : '400',
-              color: activeTab === 'pennylane' ? '#34d399' : '#8b949e',
-              background: activeTab === 'pennylane' ? 'rgba(16, 185, 129, 0.1)' : 'transparent',
+              fontWeight: activeTab === 'pennylane'? '600': '400',
+              color: activeTab === 'pennylane'? '#34d399': '#8b949e',
+              background: activeTab === 'pennylane'? 'rgba(16, 185, 129, 0.1)': 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'pennylane' ? '2px solid #34d399' : '2px solid transparent',
+              borderBottom: activeTab === 'pennylane'? '2px solid #34d399': '2px solid transparent',
               cursor: 'pointer'
             }}
           >
-            🐍 PennyLane Script (.py)
-          </button>
-          <button
-            onClick={() => setActiveTab('qiskit')}
+             PennyLane Script (.py)
+ </button>
+ <button
+            onClick={() =>setActiveTab('qiskit')}
             style={{
               padding: '6px 12px',
               fontSize: '0.75rem',
-              fontWeight: activeTab === 'qiskit' ? '600' : '400',
-              color: activeTab === 'qiskit' ? '#fbbf24' : '#8b949e',
-              background: activeTab === 'qiskit' ? 'rgba(245, 158, 11, 0.1)' : 'transparent',
+              fontWeight: activeTab === 'qiskit'? '600': '400',
+              color: activeTab === 'qiskit'? '#fbbf24': '#8b949e',
+              background: activeTab === 'qiskit'? 'rgba(245, 158, 11, 0.1)': 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'qiskit' ? '2px solid #fbbf24' : '2px solid transparent',
+              borderBottom: activeTab === 'qiskit'? '2px solid #fbbf24': '2px solid transparent',
               cursor: 'pointer'
             }}
           >
-            ⚛️ Qiskit EstimatorV2 (.py)
-          </button>
-          <button
-            onClick={() => setActiveTab('fastapi')}
+             Qiskit EstimatorV2 (.py)
+ </button>
+ <button
+            onClick={() =>setActiveTab('fastapi')}
             style={{
               padding: '6px 12px',
               fontSize: '0.75rem',
-              fontWeight: activeTab === 'fastapi' ? '600' : '400',
-              color: activeTab === 'fastapi' ? '#a78bfa' : '#8b949e',
-              background: activeTab === 'fastapi' ? 'rgba(167, 139, 250, 0.1)' : 'transparent',
+              fontWeight: activeTab === 'fastapi'? '600': '400',
+              color: activeTab === 'fastapi'? '#00E5FF': '#8b949e',
+              background: activeTab === 'fastapi'? 'rgba(0, 229, 255, 0.1)': 'transparent',
               border: 'none',
-              borderBottom: activeTab === 'fastapi' ? '2px solid #a78bfa' : '2px solid transparent',
+              borderBottom: activeTab === 'fastapi'? '2px solid #00E5FF': '2px solid transparent',
               cursor: 'pointer'
             }}
           >
-            ⚡ REST API Microservice (FastAPI)
-          </button>
-        </div>
+             REST API Microservice (FastAPI)
+ </button>
+ </div>
 
         {/* Content Viewer */}
-        <div style={{ flex: 1, padding: '16px 20px', overflowY: 'auto' }}>
-          <pre style={{
+ <div style={{ flex: 1, padding: '16px 20px', overflowY: 'auto'}}>
+ <pre style={{
             margin: 0,
             padding: '14px',
             background: '#04070c',
@@ -221,11 +221,11 @@ export default function ExportModelModal({
             overflowY: 'auto'
           }}>
             {currentContent}
-          </pre>
-        </div>
+ </pre>
+ </div>
 
         {/* Footer */}
-        <div style={{
+ <div style={{
           padding: '12px 20px',
           borderTop: '1px solid rgba(255, 255, 255, 0.08)',
           display: 'flex',
@@ -233,11 +233,11 @@ export default function ExportModelModal({
           alignItems: 'center',
           background: 'rgba(255, 255, 255, 0.02)'
         }}>
-          <span style={{ fontSize: '0.72rem', color: '#8b949e' }}>
+ <span style={{ fontSize: '0.72rem', color: '#8b949e'}}>
             {params.length} Variational Parameters · {layers} Layers · {featureMap} Feature Map · {trainAcc}% Accuracy
-          </span>
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button
+ </span>
+ <div style={{ display: 'flex', gap: '8px'}}>
+ <button
               onClick={handleCopy}
               style={{
                 padding: '6px 14px',
@@ -250,9 +250,9 @@ export default function ExportModelModal({
                 fontWeight: '600'
               }}
             >
-              {copied ? '✓ Copied to Clipboard!' : '📋 Copy Code'}
-            </button>
-            <button
+              {copied ? 'Copied to Clipboard!': 'Copy Code'}
+ </button>
+ <button
               onClick={handleDownload}
               style={{
                 padding: '6px 16px',
@@ -266,12 +266,12 @@ export default function ExportModelModal({
                 boxShadow: '0 2px 8px rgba(16, 185, 129, 0.4)'
               }}
             >
-              💾 Download File
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+               Download File
+ </button>
+ </div>
+ </div>
+ </div>
+ </div>
   );
 }
 

@@ -82,8 +82,17 @@ export const Navbar = () => {
           ))}
         </nav>
 
-        {/* Right spacer to keep center navigation balanced */}
-        <div className="hidden md:block w-[110px] sm:w-[130px]" aria-hidden="true" />
+        {/* Right: Sign In */}
+        <div className="hidden md:flex items-center justify-end w-[110px] sm:w-[130px]">
+          <Link
+            to="/auth"
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-white/[0.05] hover:bg-white/[0.1] text-white text-xs font-semibold tracking-wider uppercase border border-white/20 hover:border-[#00E5FF]/60 transition-all duration-200 whitespace-nowrap"
+            style={{ textDecoration: "none" }}
+          >
+            <span>SIGN IN</span>
+            <span style={{ color: "#00E5FF" }}>&rarr;</span>
+          </Link>
+        </div>
 
         {/* Mobile Hamburger Button */}
         <div className="flex md:hidden items-center">
@@ -134,6 +143,15 @@ export const Navbar = () => {
                 {link.label}
               </a>
             ))}
+            <Link
+              to="/auth"
+              onClick={() => setMobileMenuOpen(false)}
+              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-full bg-white/[0.06] text-white text-xs font-semibold tracking-wider uppercase border border-white/20 hover:border-[#00E5FF]/60"
+              style={{ textDecoration: "none" }}
+            >
+              <span>SIGN IN</span>
+              <span style={{ color: "#00E5FF" }}>&rarr;</span>
+            </Link>
           </div>
         </div>
       )}
