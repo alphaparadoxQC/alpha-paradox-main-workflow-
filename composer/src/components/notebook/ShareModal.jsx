@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 
 /**
  * ShareModal — Google-style sharing dialog for notebooks.
@@ -16,7 +17,7 @@ export default function ShareModal({ isOpen, onClose, notebookName, userEmail })
     setTimeout(() => setCopied(false), 2000);
   };
 
-  return (
+  return createPortal(
     <div className="nb-modal-overlay" onClick={onClose}>
       <div className="nb-modal nb-share-modal" onClick={(e) => e.stopPropagation()}>
         <div className="nb-share-modal__header">
@@ -83,6 +84,7 @@ export default function ShareModal({ isOpen, onClose, notebookName, userEmail })
           <button className="nb-modal__btn nb-modal__btn--primary" onClick={onClose}>Done</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }

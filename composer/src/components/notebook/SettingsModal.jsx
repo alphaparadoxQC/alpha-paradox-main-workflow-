@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const TABS = ['Site', 'Editor', 'AI Assistance', 'Quantum Pro', 'GitHub', 'Miscellaneous'];
 
@@ -19,7 +20,7 @@ export default function SettingsModal({ isOpen, onClose }) {
 
   if (!isOpen) return null;
 
-  return (
+  return createPortal(
     <div className="nb-modal-overlay" onClick={onClose}>
       <div className="nb-modal nb-settings-modal" onClick={(e) => e.stopPropagation()}>
         <h2 className="nb-modal__title">Settings</h2>
@@ -133,6 +134,7 @@ export default function SettingsModal({ isOpen, onClose }) {
           <button className="nb-modal__btn nb-modal__btn--primary" onClick={onClose}>Save</button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
