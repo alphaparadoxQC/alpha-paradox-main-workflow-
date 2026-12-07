@@ -194,12 +194,6 @@ export default function LabsHubPage({ session }) {
  </div>
  </div>
 
-          {/* User/Course Status */}
- <div style={{ fontSize: '0.74rem', color: 'var(--lab-text-secondary)'}}>
- <span style={{ color: 'var(--lab-text-primary)', fontWeight: '600'}}>{profile.name}</span>
- <span> · {profile.courseCode} ({profile.studentId})</span>
- </div>
-
           {/* Action Tools */}
  <div style={{ display: 'flex', alignItems: 'center', gap: '8px'}}>
  <div style={{
