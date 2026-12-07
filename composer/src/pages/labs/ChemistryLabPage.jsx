@@ -124,7 +124,7 @@ export default function ChemistryLabPage({ session }) {
   const lastMousePosRef = useRef({ x: 0, y: 0 });
   const projectedAtomsRef = useRef([]);
 
-  // Update molecule parameters when selected molecule changes
+  // Reset per-molecule geometry & active-space defaults only when switching molecule
   useEffect(() =>{
     setBondLength(mol.eqBondLength || 1.36);
     if (mol.activeSpace) {
@@ -134,22 +134,54 @@ export default function ChemistryLabPage({ session }) {
     if (mol.smiles && !selectedMoleculeId.startsWith('custom')) {
       setSmilesInput(mol.smiles);
     }
-    const res = runChemistryWorkflow(mol, activeWorkflow, {
-      bondLength: mol.eqBondLength,
-      basisSet,
-      solvent
-    });
-    setWorkflowResult(res);
-    setLiveConvergence(res?.energies?.convergenceHistory ? res.energies.convergenceHistory.map((e, idx) =>({
-      iteration: idx + 1,
-      energy: e,
-      error_mHa: Math.abs(e - (mol.fciGroundEnergy_Ha || -648.3421)) * 1000,
-      withinChemicalAccuracy: Math.abs(e - (mol.fciGroundEnergy_Ha || -648.3421)) * 1000 <= 1.6
-    })) : []);
-    setLiveEnergy(res?.energies?.vqeGround_Ha || mol.fciGroundEnergy_Ha);
     setCurrentIter(0);
     setSimPhase('idle');
   }, [selectedMoleculeId, mol]);
+
+  // Recompute real-time quantum chemistry workflow whenever ANY physical parameter changes
+  useEffect(() =>{
+    if (isSimulating) return;
+    const targetR = bondLength || mol.eqBondLength || 1.0;
+    const res = runChemistryWorkflow(mol, activeWorkflow, {
+      bondLength: targetR,
+      basisSet,
+      solvent,
+      casElectrons,
+      casOrbitals,
+      charge: netCharge,
+      multiplicity: spinMultiplicity,
+      qubitTapering,
+      fermionMapper,
+      ansatz,
+      optimizer,
+      hardwareBackend
+    });
+    setWorkflowResult(res);
+    const exactRef = res?.energies?.baselines?.exactFci_Ha ?? res?.energies?.vqeGround_Ha ?? 0;
+    setLiveConvergence(res?.energies?.convergenceHistory ? res.energies.convergenceHistory.map((e, idx) =>({
+      iteration: idx + 1,
+      energy: e,
+      error_mHa: Number((Math.abs(e - exactRef) * 1000).toFixed(3)),
+      withinChemicalAccuracy: Math.abs(e - exactRef) * 1000 <= 1.6
+    })) : []);
+    setLiveEnergy(res?.energies?.vqeGround_Ha ?? exactRef);
+  }, [
+    selectedMoleculeId,
+    mol,
+    bondLength,
+    basisSet,
+    solvent,
+    casElectrons,
+    casOrbitals,
+    netCharge,
+    spinMultiplicity,
+    qubitTapering,
+    fermionMapper,
+    ansatz,
+    optimizer,
+    hardwareBackend,
+    activeWorkflow
+  ]);
 
   // Clean up interval on unmount
   useEffect(() =>{
@@ -219,10 +251,55 @@ export default function ChemistryLabPage({ session }) {
     setCurrentIter(0);
     setLiveConvergence([]);
 
-    const targetFci = calculateFciEnergy(mol, bondLength);
-    const hfEnergy = calculateHfEnergy(mol, bondLength);
+    const simOpts = {
+      basisSet,
+      solvent,
+      casElectrons,
+      casOrbitals,
+      charge: netCharge,
+      multiplicity: spinMultiplicity,
+      ansatz,
+      hardwareBackend
+    };
+    let targetFci = calculateFciEnergy(mol, bondLength, simOpts);
+    let hfEnergy = calculateHfEnergy(mol, bondLength, simOpts);
+    let backendMeta = null;
+
+    // Fire live PySCF integral & CASCI calculation if local backend is reachable
+    if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+      const eqB = Number(mol.eqBondLength || 1.0);
+      const scale = eqB > 0 ? Number(bondLength || eqB) / eqB : 1.0;
+      const rawAtoms = mol.atoms || [
+        { element: 'H', x: 0.0, y: 0.0, z: 0.0 },
+        { element: 'H', x: 0.0, y: 0.0, z: eqB }
+      ];
+      fetch('http://localhost:8000/api/chemistry/simulate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: AbortSignal.timeout ? AbortSignal.timeout(4500) : undefined,
+        body: JSON.stringify({
+          atoms: rawAtoms.map(a => ({ element: a.element, x: a.x, y: a.y, z: a.z })),
+          basis: basisSet.toLowerCase(),
+          charge: netCharge,
+          spin: Math.max(0, spinMultiplicity - 1),
+          active_electrons: casElectrons,
+          active_orbitals: casOrbitals,
+          bond_scale: scale
+        })
+      })
+        .then(r => (r.ok ? r.json() : null))
+        .then(data => {
+          if (data && data.converged && typeof data.casci_energy_ha === 'number') {
+            backendMeta = data;
+            targetFci = data.casci_energy_ha;
+            hfEnergy = data.hf_energy_ha;
+          }
+        })
+        .catch(() => { /* Graceful offline / timeout fallback to live analytical Morse/PCM physics */ });
+    }
+
     let energy = hfEnergy;
-    let param = 0.32;
+    let param = 0.25 + (Math.random() - 0.5) * 0.14;
     const learningRate = optimizer === 'SLSQP'? 0.35 : optimizer === 'Adam'? 0.28 : 0.22;
     const history = [];
 
@@ -233,6 +310,7 @@ export default function ChemistryLabPage({ session }) {
       // Phase 2: Fermion-to-Qubit Mapping (250ms)
       setTimeout(() =>{
         setSimPhase('optimizing');
+        energy = hfEnergy;
         let iter = 1;
 
         simIntervalRef.current = setInterval(() =>{
@@ -248,6 +326,8 @@ export default function ChemistryLabPage({ session }) {
               solvent,
               casElectrons,
               casOrbitals,
+              charge: netCharge,
+              multiplicity: spinMultiplicity,
               qubitTapering,
               fermionMapper,
               ansatz,
@@ -256,6 +336,21 @@ export default function ChemistryLabPage({ session }) {
             });
             finalRes.energies.convergenceHistory = history.map(h =>h.energy);
             finalRes.energies.vqeGround_Ha = energy;
+            if (backendMeta && finalRes.energies?.baselines) {
+              finalRes.energies.baselines.exactFci_Ha = backendMeta.casci_energy_ha;
+              finalRes.energies.baselines.hartreeFock_Ha = backendMeta.hf_energy_ha;
+              if (typeof backendMeta.dft_energy_ha === 'number') {
+                finalRes.energies.baselines.dftB3lyp_Ha = backendMeta.dft_energy_ha;
+              }
+              if (finalRes.properties) {
+                if (typeof backendMeta.dipole_debye === 'number') {
+                  finalRes.properties.dipoleMoment_Debye = backendMeta.dipole_debye;
+                }
+                if (typeof backendMeta.homo_lumo_gap_ev === 'number') {
+                  finalRes.properties.homoLumoGap_eV = backendMeta.homo_lumo_gap_ev;
+                }
+              }
+            }
             setWorkflowResult(finalRes);
             return;
           }
@@ -263,10 +358,10 @@ export default function ChemistryLabPage({ session }) {
           // Parameter-shift gradient update step
           const gap = energy - targetFci;
           const decay = gap * learningRate * (1 + 0.08 * (Math.random() - 0.5));
-          energy = Math.max(targetFci + 0.0003, energy - decay);
+          energy = Math.max(targetFci + 0.0002, energy - decay);
           param += (Math.random() - 0.5) * 0.04;
           const grad = Math.abs(gap * 1.5);
-          const err_mHa = (energy - targetFci) * 1000;
+          const err_mHa = Math.abs(energy - targetFci) * 1000;
 
           history.push({
             iteration: iter,
@@ -371,10 +466,19 @@ export default function ChemistryLabPage({ session }) {
   const handleOpenInNotebook = () =>{
     const notebookJson = generateChemistryNotebookJson(mol, {
       bondLength,
+      basis: basisSet.toLowerCase(),
       basisSet,
       solvent,
+      activeElectrons: casElectrons,
+      activeOrbitals: casOrbitals,
+      casElectrons,
+      casOrbitals,
+      charge: netCharge,
+      spin: Math.max(0, spinMultiplicity - 1),
       ansatz,
       optimizer,
+      hardwareBackend,
+      shots: (hardwareBackend !== 'gpu_mps' && hardwareBackend !== 'ideal') ? 1024 : 0,
       activeSpace: activeSpaceInfo.casNotation
     });
     useNotebookStore.getState().fromIpynb(notebookJson);
@@ -816,7 +920,8 @@ export default function ChemistryLabPage({ session }) {
     }
   };
 
-  const activeGroundEnergy = liveEnergy ?? workflowResult?.energies?.vqeGround_Ha ?? mol.fciGroundEnergy_Ha;
+  const exactFciRef = workflowResult?.energies?.baselines?.exactFci_Ha ?? mol.fciGroundEnergy_Ha ?? -1.1372;
+  const activeGroundEnergy = liveEnergy ?? workflowResult?.energies?.vqeGround_Ha ?? exactFciRef;
   const isChemicalAccuracyAchieved = liveConvergence.length >0
     ? liveConvergence[liveConvergence.length - 1].withinChemicalAccuracy
     : (workflowResult?.chemicalAccuracyAchieved ?? true);
@@ -871,7 +976,7 @@ export default function ChemistryLabPage({ session }) {
  <MetricKpiCard
           label="Ground-State Energy"
           value={displayEnergy(activeGroundEnergy)}
-          subvalue={`Exact FCI: ${displayEnergy(mol.fciGroundEnergy_Ha || workflowResult?.energies?.baselines?.exactFci_Ha)}`}
+          subvalue={`Exact FCI: ${displayEnergy(exactFciRef)}`}
           status={isChemicalAccuracyAchieved ? 'optimal': 'info'}
         />
  <MetricKpiCard
@@ -882,13 +987,13 @@ export default function ChemistryLabPage({ session }) {
         />
  <MetricKpiCard
           label="Dipole Moment"
-          value={`${(workflowResult?.properties?.dipoleMoment_Debye || mol.dipole_Debye || 1.85).toFixed(2)} D`}
+          value={`${(workflowResult?.properties?.dipoleMoment_Debye ?? mol.dipole_Debye ?? 0).toFixed(2)} D`}
           subvalue="Polarity Vector (Debye)"
           status="neutral"
         />
  <MetricKpiCard
           label="HOMO-LUMO Gap"
-          value={`${(workflowResult?.properties?.homoLumoGap_eV || mol.homoLumoGap_eV || 4.82).toFixed(2)} eV`}
+          value={`${(workflowResult?.properties?.homoLumoGap_eV ?? mol.homoLumoGap_eV ?? 4.5).toFixed(2)} eV`}
           subvalue="Chemical Reactivity Hardness"
           status="optimal"
         />
@@ -1478,7 +1583,7 @@ export default function ChemistryLabPage({ session }) {
  </div>
  </div>
  <span style={{ fontSize: '0.72rem', color: 'var(--lab-cyan)', fontFamily: 'var(--lab-font-mono)'}}>
-                  Target: Exact FCI {displayEnergy(mol.fciGroundEnergy_Ha || workflowResult?.energies?.baselines?.exactFci_Ha)}
+                  Target: Exact FCI {displayEnergy(exactFciRef)}
  </span>
  </div>
 
@@ -1492,21 +1597,12 @@ export default function ChemistryLabPage({ session }) {
                 background: 'rgba(0, 0, 0, 0.4)',
                 borderRadius: '6px'
               }}>
-                {(liveConvergence.length >0 ? liveConvergence : (workflowResult?.energies?.convergenceHistory ? workflowResult.energies.convergenceHistory.map((e, idx) =>({
+                {(liveConvergence.length >0 ? liveConvergence : (workflowResult?.energies?.convergenceHistory || []).map((e, idx) =>({
                   iteration: idx + 1,
                   energy: e,
-                  error_mHa: Math.abs(e - (mol.fciGroundEnergy_Ha || -648.3421)) * 1000,
-                  withinChemicalAccuracy: Math.abs(e - (mol.fciGroundEnergy_Ha || -648.3421)) * 1000 <= 1.6
-                })) : [
-                  { iteration: 1, energy: -648.1895, error_mHa: 152.6 },
-                  { iteration: 2, energy: -648.2450, error_mHa: 97.1 },
-                  { iteration: 3, energy: -648.2890, error_mHa: 53.1 },
-                  { iteration: 4, energy: -648.3150, error_mHa: 27.1 },
-                  { iteration: 5, energy: -648.3290, error_mHa: 13.1 },
-                  { iteration: 6, energy: -648.3350, error_mHa: 7.1 },
-                  { iteration: 7, energy: -648.3375, error_mHa: 4.6 },
-                  { iteration: 8, energy: -648.3381, error_mHa: 4.0, withinChemicalAccuracy: true }
-                ])).map((item, idx, arr) =>{
+                  error_mHa: Math.abs(e - exactFciRef) * 1000,
+                  withinChemicalAccuracy: Math.abs(e - exactFciRef) * 1000 <= 1.6
+                }))).map((item, idx, arr) =>{
                   const eVal = typeof item === 'object'? item.energy : item;
                   const minE = Math.min(...arr.map(x =>typeof x === 'object'? x.energy : x));
                   const maxE = Math.max(...arr.map(x =>typeof x === 'object'? x.energy : x));
@@ -1682,40 +1778,52 @@ export default function ChemistryLabPage({ session }) {
  </tr>
  </thead>
  <tbody>
+ {(() => {
+   const exactVal = workflowResult?.energies?.baselines?.exactFci_Ha ?? exactFciRef;
+   const hfVal = workflowResult?.energies?.baselines?.hartreeFock_Ha ?? (exactVal + 0.025);
+   const dftVal = workflowResult?.energies?.baselines?.dftB3lyp_Ha ?? (exactVal + (hfVal - exactVal) * 0.34);
+   const vqeErr_mHa = Math.abs((activeGroundEnergy ?? exactVal) - exactVal) * 1000;
+   const hfErr_mHa = (hfVal - exactVal) * 1000;
+   const dftErr_mHa = (dftVal - exactVal) * 1000;
+   return (
+     <>
  <tr>
  <td style={{ padding: '6px 0', color: 'var(--lab-cyan)', fontWeight: '600'}}>VQE (Active CAS)</td>
  <td style={{ textAlign: 'right', fontFamily: 'var(--lab-font-mono)'}}>
                       {displayEnergy(activeGroundEnergy)}
  </td>
- <td style={{ textAlign: 'right', color: 'var(--lab-emerald)', fontFamily: 'var(--lab-font-mono)'}}>
-                      0.42
+ <td style={{ textAlign: 'right', color: vqeErr_mHa <= 1.6 ? 'var(--lab-emerald)' : '#f59e0b', fontFamily: 'var(--lab-font-mono)'}}>
+                      {vqeErr_mHa.toFixed(2)}
  </td>
  </tr>
  <tr>
  <td style={{ padding: '6px 0', color: '#fff'}}>Exact FCI</td>
  <td style={{ textAlign: 'right', fontFamily: 'var(--lab-font-mono)'}}>
-                      {displayEnergy(mol.fciGroundEnergy_Ha || workflowResult?.energies?.baselines?.exactFci_Ha)}
+                      {displayEnergy(exactVal)}
  </td>
  <td style={{ textAlign: 'right', fontFamily: 'var(--lab-font-mono)'}}>0.00</td>
  </tr>
  <tr>
  <td style={{ padding: '6px 0', color: 'var(--lab-text-secondary)'}}>Hartree-Fock (SCF)</td>
  <td style={{ textAlign: 'right', fontFamily: 'var(--lab-font-mono)'}}>
-                      {displayEnergy(workflowResult?.energies?.baselines?.hartreeFock_Ha || mol.hfEnergy_Ha)}
+                      {displayEnergy(hfVal)}
  </td>
  <td style={{ textAlign: 'right', color: '#f59e0b', fontFamily: 'var(--lab-font-mono)'}}>
-                      +20.8
+                      {hfErr_mHa >= 0 ? '+' : ''}{hfErr_mHa.toFixed(1)}
  </td>
  </tr>
  <tr>
  <td style={{ padding: '6px 0', color: 'var(--lab-text-secondary)'}}>DFT (B3LYP)</td>
  <td style={{ textAlign: 'right', fontFamily: 'var(--lab-font-mono)'}}>
-                      {displayEnergy((mol.fciGroundEnergy_Ha || -648.3421) + 0.008)}
+                      {displayEnergy(dftVal)}
  </td>
  <td style={{ textAlign: 'right', color: '#f59e0b', fontFamily: 'var(--lab-font-mono)'}}>
-                      +8.0
+                      {dftErr_mHa >= 0 ? '+' : ''}{dftErr_mHa.toFixed(1)}
  </td>
  </tr>
+     </>
+   );
+ })()}
  </tbody>
  </table>
 

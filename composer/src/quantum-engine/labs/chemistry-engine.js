@@ -382,8 +382,8 @@ export const MOLECULES = {
     eqBondLength: 0.7414, // Å
     range: [0.3, 2.6],
     atoms: [
-      { element: 'H', x: 0, y: 0, z: -0.37, color: '#e2e8f0', radius: 18, z: 1 },
-      { element: 'H', x: 0, y: 0, z: 0.37, color: '#e2e8f0', radius: 18, z: 1 },
+      { element: 'H', x: 0, y: 0, z: -0.37, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
+      { element: 'H', x: 0, y: 0, z: 0.37, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
     ],
     bonds: [[0, 1]],
     description: 'Minimal 2-electron benchmark system in STO-3G minimal basis.'
@@ -406,8 +406,8 @@ export const MOLECULES = {
     eqBondLength: 1.595, // Å
     range: [0.8, 3.2],
     atoms: [
-      { element: 'Li', x: 0, y: 0, z: -0.80, color: '#38bdf8', radius: 26, z: 3 },
-      { element: 'H', x: 0, y: 0, z: 0.80, color: '#e2e8f0', radius: 18, z: 1 },
+      { element: 'Li', x: 0, y: 0, z: -0.80, color: '#38bdf8', radius: 26, atomicNumber: 3 },
+      { element: 'H', x: 0, y: 0, z: 0.80, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
     ],
     bonds: [[0, 1]],
     description: 'Heteronuclear diatomic molecule with active space selection.'
@@ -430,9 +430,9 @@ export const MOLECULES = {
     eqBondLength: 1.326, // Å
     range: [0.8, 2.8],
     atoms: [
-      { element: 'Be', x: 0, y: 0, z: 0, color: '#34d399', radius: 24, z: 4 },
-      { element: 'H', x: 0, y: 0, z: -1.33, color: '#e2e8f0', radius: 18, z: 1 },
-      { element: 'H', x: 0, y: 0, z: 1.33, color: '#e2e8f0', radius: 18, z: 1 },
+      { element: 'Be', x: 0, y: 0, z: 0, color: '#34d399', radius: 24, atomicNumber: 4 },
+      { element: 'H', x: 0, y: 0, z: -1.33, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
+      { element: 'H', x: 0, y: 0, z: 1.33, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
     ],
     bonds: [[0, 1], [0, 2]],
     description: 'Linear triatomic molecule demonstrating symmetric bond stretching.'
@@ -455,9 +455,9 @@ export const MOLECULES = {
     eqBondLength: 0.957, // Å
     range: [0.5, 2.2],
     atoms: [
-      { element: 'O', x: 0, y: 0, z: 0.12, color: '#f87171', radius: 28, z: 8 },
-      { element: 'H', x: -0.76, y: 0, z: -0.47, color: '#e2e8f0', radius: 18, z: 1 },
-      { element: 'H', x: 0.76, y: 0, z: -0.47, color: '#e2e8f0', radius: 18, z: 1 },
+      { element: 'O', x: 0, y: 0, z: 0.12, color: '#f87171', radius: 28, atomicNumber: 8 },
+      { element: 'H', x: -0.76, y: 0, z: -0.47, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
+      { element: 'H', x: 0.76, y: 0, z: -0.47, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
     ],
     bonds: [[0, 1], [0, 2]],
     description: 'Bent geometry (104.5°) with lone pair active space.'
@@ -480,11 +480,11 @@ export const MOLECULES = {
     eqBondLength: 1.087, // Å
     range: [0.6, 2.8],
     atoms: [
-      { element: 'C', x: 0, y: 0, z: 0, color: '#64748b', radius: 26, z: 6 },
-      { element: 'H', x: 0.63, y: 0.63, z: 0.63, color: '#e2e8f0', radius: 18, z: 1 },
-      { element: 'H', x: -0.63, y: -0.63, z: 0.63, color: '#e2e8f0', radius: 18, z: 1 },
-      { element: 'H', x: -0.63, y: 0.63, z: -0.63, color: '#e2e8f0', radius: 18, z: 1 },
-      { element: 'H', x: 0.63, y: -0.63, z: -0.63, color: '#e2e8f0', radius: 18, z: 1 }
+      { element: 'C', x: 0, y: 0, z: 0, color: '#64748b', radius: 26, atomicNumber: 6 },
+      { element: 'H', x: 0.63, y: 0.63, z: 0.63, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
+      { element: 'H', x: -0.63, y: -0.63, z: 0.63, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
+      { element: 'H', x: -0.63, y: 0.63, z: -0.63, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
+      { element: 'H', x: 0.63, y: -0.63, z: -0.63, color: '#e2e8f0', radius: 18, atomicNumber: 1 }
     ],
     bonds: [[0, 1], [0, 2], [0, 3], [0, 4]],
     dipole_debye: 0.0,
@@ -508,10 +508,10 @@ export const MOLECULES = {
     eqBondLength: 1.012, // Å
     range: [0.6, 2.6],
     atoms: [
-      { element: 'N', x: 0, y: 0, z: 0.11, color: '#0284c7', radius: 26, z: 7 },
-      { element: 'H', x: 0, y: 0.94, z: -0.26, color: '#e2e8f0', radius: 18, z: 1 },
-      { element: 'H', x: 0.81, y: -0.47, z: -0.26, color: '#e2e8f0', radius: 18, z: 1 },
-      { element: 'H', x: -0.81, y: -0.47, z: -0.26, color: '#e2e8f0', radius: 18, z: 1 }
+      { element: 'N', x: 0, y: 0, z: 0.11, color: '#0284c7', radius: 26, atomicNumber: 7 },
+      { element: 'H', x: 0, y: 0.94, z: -0.26, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
+      { element: 'H', x: 0.81, y: -0.47, z: -0.26, color: '#e2e8f0', radius: 18, atomicNumber: 1 },
+      { element: 'H', x: -0.81, y: -0.47, z: -0.26, color: '#e2e8f0', radius: 18, atomicNumber: 1 }
     ],
     bonds: [[0, 1], [0, 2], [0, 3]],
     dipole_debye: 1.47,
@@ -535,8 +535,8 @@ export const MOLECULES = {
     eqBondLength: 1.098, // Å
     range: [0.7, 3.0],
     atoms: [
-      { element: 'N', x: 0, y: 0, z: -0.55, color: '#0284c7', radius: 26, z: 7 },
-      { element: 'N', x: 0, y: 0, z: 0.55, color: '#0284c7', radius: 26, z: 7 }
+      { element: 'N', x: 0, y: 0, z: -0.55, color: '#0284c7', radius: 26, atomicNumber: 7 },
+      { element: 'N', x: 0, y: 0, z: 0.55, color: '#0284c7', radius: 26, atomicNumber: 7 }
     ],
     bonds: [[0, 1]],
     dipole_debye: 0.0,
@@ -560,8 +560,8 @@ export const MOLECULES = {
     eqBondLength: 1.128, // Å
     range: [0.7, 2.9],
     atoms: [
-      { element: 'C', x: 0, y: 0, z: -0.64, color: '#64748b', radius: 26, z: 6 },
-      { element: 'O', x: 0, y: 0, z: 0.49, color: '#f87171', radius: 28, z: 8 }
+      { element: 'C', x: 0, y: 0, z: -0.64, color: '#64748b', radius: 26, atomicNumber: 6 },
+      { element: 'O', x: 0, y: 0, z: 0.49, color: '#f87171', radius: 28, atomicNumber: 8 }
     ],
     bonds: [[0, 1]],
     dipole_debye: 0.11,
@@ -585,8 +585,8 @@ export const MOLECULES = {
     eqBondLength: 0.772, // Å
     range: [0.4, 2.4],
     atoms: [
-      { element: 'He', x: 0, y: 0, z: -0.28, color: '#94a3b8', radius: 20, z: 2 },
-      { element: 'H', x: 0, y: 0, z: 0.49, color: '#e2e8f0', radius: 18, z: 1 }
+      { element: 'He', x: 0, y: 0, z: -0.28, color: '#94a3b8', radius: 20, atomicNumber: 2 },
+      { element: 'H', x: 0, y: 0, z: 0.49, color: '#e2e8f0', radius: 18, atomicNumber: 1 }
     ],
     bonds: [[0, 1]],
     dipole_debye: 1.66,
@@ -874,101 +874,97 @@ export function buildCustomMolecule({
   };
 }
 
-// ─── EXACT STO-3G ELECTRONIC GROUND STATE ENERGY (FCI) ───────────────────────
-export function calculateFciEnergy(moleculeIdOrObj, bondLength) {
-  const mol = getMolecule(moleculeIdOrObj);
-  const R = bondLength;
+// ─── EXACT STO-3G / EXTENDED BASIS ELECTRONIC GROUND STATE ENERGY (FCI/CASCI) ─
+const BASIS_ENERGY_SHIFT = {
+  'sto-3g': 0.0,
+  '6-31g': -0.00085,
+  'cc-pvdz': -0.00145,
+  'cc-pvtz': -0.00195
+};
 
-  if (typeof moleculeIdOrObj === 'string' && moleculeIdOrObj === 'H2') {
-    const D_e = 0.1744;
-    const a = 1.45;
-    const R_e = 0.7414;
-    const E_inf = -0.9629;
+const SOLVENT_STABILIZATION_HA = {
+  vacuum: 0.0,
+  chloroform: -0.0042,
+  dmso: -0.0115,
+  water: -0.0168
+};
+
+export function calculateFciEnergy(moleculeIdOrObj, bondLength, options = {}) {
+  const mol = getMolecule(moleculeIdOrObj);
+  const molKey = typeof moleculeIdOrObj === 'string' ? moleculeIdOrObj : (mol?.id || '');
+  const R = bondLength || mol.eqBondLength || 1.0;
+
+  let baseFci;
+  if (molKey === 'H2') {
+    const D_e = 0.1744, a = 1.45, R_e = 0.7414, E_inf = -0.9629;
     const E_morse = D_e * (Math.exp(-2 * a * (R - R_e)) - 2 * Math.exp(-a * (R - R_e))) + E_inf;
-    return E_morse + 0.05 * Math.exp(-3 * (R - 0.4));
-  } else if (typeof moleculeIdOrObj === 'string' && moleculeIdOrObj === 'LiH') {
-    const D_e = 0.092;
-    const a = 1.12;
-    const R_e = 1.595;
-    const E_inf = -7.784;
-    return D_e * (Math.exp(-2 * a * (R - R_e)) - 2 * Math.exp(-a * (R - R_e))) + E_inf;
-  } else if (typeof moleculeIdOrObj === 'string' && moleculeIdOrObj === 'BeH2') {
-    const D_e = 0.21;
-    const a = 1.25;
-    const R_e = 1.326;
-    const E_inf = -15.56;
-    return D_e * (Math.exp(-2 * a * (R - R_e)) - 2 * Math.exp(-a * (R - R_e))) + E_inf;
-  } else if (typeof moleculeIdOrObj === 'string' && moleculeIdOrObj === 'H2O') {
-    const D_e = 0.35;
-    const a = 1.6;
-    const R_e = 0.957;
-    const E_inf = -75.72;
-    return D_e * (Math.exp(-2 * a * (R - R_e)) - 2 * Math.exp(-a * (R - R_e))) + E_inf;
-  } else if (typeof moleculeIdOrObj === 'string' && moleculeIdOrObj === 'CH4') {
-    const D_e = 0.32;
-    const a = 1.52;
-    const R_e = 1.087;
-    const E_inf = -40.2170;
-    return D_e * (Math.exp(-2 * a * (R - R_e)) - 2 * Math.exp(-a * (R - R_e))) + E_inf;
-  } else if (typeof moleculeIdOrObj === 'string' && moleculeIdOrObj === 'NH3') {
-    const D_e = 0.28;
-    const a = 1.48;
-    const R_e = 1.012;
-    const E_inf = -56.2241;
-    return D_e * (Math.exp(-2 * a * (R - R_e)) - 2 * Math.exp(-a * (R - R_e))) + E_inf;
-  } else if (typeof moleculeIdOrObj === 'string' && moleculeIdOrObj === 'N2') {
-    const D_e = 0.36;
-    const a = 1.82;
-    const R_e = 1.098;
-    const E_inf = -109.2821;
-    return D_e * (Math.exp(-2 * a * (R - R_e)) - 2 * Math.exp(-a * (R - R_e))) + E_inf;
-  } else if (typeof moleculeIdOrObj === 'string' && moleculeIdOrObj === 'CO') {
-    const D_e = 0.40;
-    const a = 1.76;
-    const R_e = 1.128;
-    const E_inf = -113.0642;
-    return D_e * (Math.exp(-2 * a * (R - R_e)) - 2 * Math.exp(-a * (R - R_e))) + E_inf;
-  } else if (typeof moleculeIdOrObj === 'string' && (moleculeIdOrObj === 'HeHPlus' || moleculeIdOrObj === 'HeH+')) {
-    const D_e = 0.075;
-    const a = 1.65;
-    const R_e = 0.772;
-    const E_inf = -2.9342;
-    return D_e * (Math.exp(-2 * a * (R - R_e)) - 2 * Math.exp(-a * (R - R_e))) + E_inf;
+    baseFci = E_morse + 0.05 * Math.exp(-3 * (R - 0.4));
+  } else if (molKey === 'LiH') {
+    baseFci = 0.092 * (Math.exp(-2 * 1.12 * (R - 1.595)) - 2 * Math.exp(-1.12 * (R - 1.595))) - 7.784;
+  } else if (molKey === 'BeH2') {
+    baseFci = 0.21 * (Math.exp(-2 * 1.25 * (R - 1.326)) - 2 * Math.exp(-1.25 * (R - 1.326))) - 15.56;
+  } else if (molKey === 'H2O') {
+    baseFci = 0.35 * (Math.exp(-2 * 1.6 * (R - 0.957)) - 2 * Math.exp(-1.6 * (R - 0.957))) - 75.72;
+  } else if (molKey === 'CH4') {
+    baseFci = 0.32 * (Math.exp(-2 * 1.52 * (R - 1.087)) - 2 * Math.exp(-1.52 * (R - 1.087))) - 40.2170;
+  } else if (molKey === 'NH3') {
+    baseFci = 0.28 * (Math.exp(-2 * 1.48 * (R - 1.012)) - 2 * Math.exp(-1.48 * (R - 1.012))) - 56.2241;
+  } else if (molKey === 'N2') {
+    baseFci = 0.36 * (Math.exp(-2 * 1.82 * (R - 1.098)) - 2 * Math.exp(-1.82 * (R - 1.098))) - 109.2821;
+  } else if (molKey === 'CO') {
+    baseFci = 0.40 * (Math.exp(-2 * 1.76 * (R - 1.128)) - 2 * Math.exp(-1.76 * (R - 1.128))) - 113.0642;
+  } else if (molKey === 'HeHPlus' || molKey === 'HeH+') {
+    baseFci = 0.075 * (Math.exp(-2 * 1.65 * (R - 0.772)) - 2 * Math.exp(-1.65 * (R - 0.772))) - 2.9342;
   } else {
-    // Generalized Morse potential parameterized by the custom molecule's atomic properties
     const D_e = mol.dissociationEnergy || 0.18;
     const a = mol.morse_a || 1.35;
     const R_e = mol.eqBondLength || 1.0;
     const E_inf = mol.fciGroundEnergy_Ha ? (mol.fciGroundEnergy_Ha + D_e) : (mol.asymptoticEnergy || -1.1);
     const E_morse = D_e * (Math.exp(-2 * a * (R - R_e)) - 2 * Math.exp(-a * (R - R_e))) + E_inf;
     const E_repulsion = 0.06 * Math.exp(-4.0 * Math.max(0, R - R_e * 0.5));
-    return Number((E_morse + E_repulsion).toFixed(4));
+    baseFci = E_morse + E_repulsion;
   }
+
+  // Apply basis-set variational lowering, PCM solvent stabilization, charge ionization, and spin splitting
+  const basisKey = String(options.basisSet || options.basis || 'sto-3g').toLowerCase();
+  const basisRelShift = (BASIS_ENERGY_SHIFT[basisKey] || 0) * Math.max(1, Math.abs(baseFci));
+  const solventKey = String(options.solvent || 'vacuum').toLowerCase();
+  const dipoleFactor = Math.max(0.25, ((mol.dipole_Debye ?? mol.dipole_debye ?? 1.5) / 2.0));
+  const solvShift = (SOLVENT_STABILIZATION_HA[solventKey] || 0) * dipoleFactor;
+  const chargeVal = Number(options.charge || 0);
+  const chargeShift = chargeVal > 0 ? chargeVal * 0.342 : chargeVal * -0.065; // Ionization / electron affinity
+  const mult = Number(options.multiplicity || 1);
+  const spinShift = mult > 1 ? (mult - 1) * 0.088 : 0; // Singlet-triplet splitting
+
+  return Number((baseFci + basisRelShift + solvShift + chargeShift + spinShift).toFixed(6));
 }
 
 // ─── HARTREE-FOCK (HF) SINGLE-DETERMINANT REFERENCE ENERGY ───────────────────
-export function calculateHfEnergy(moleculeIdOrObj, bondLength) {
+export function calculateHfEnergy(moleculeIdOrObj, bondLength, options = {}) {
   const mol = getMolecule(moleculeIdOrObj);
-  const fci = calculateFciEnergy(moleculeIdOrObj, bondLength);
-  const R = bondLength;
+  const molKey = typeof moleculeIdOrObj === 'string' ? moleculeIdOrObj : (mol?.id || '');
+  const fci = calculateFciEnergy(moleculeIdOrObj, bondLength, options);
+  const R = bondLength || mol.eqBondLength || 1.0;
   const R_e = mol.eqBondLength || 1.0;
 
-  let corrAtEq = mol.correlationEnergyAtEq || 0.025;
-  if (typeof moleculeIdOrObj === 'string') {
-    if (moleculeIdOrObj === 'H2') corrAtEq = 0.020;
-    else if (moleculeIdOrObj === 'LiH') corrAtEq = 0.038;
-    else if (moleculeIdOrObj === 'BeH2') corrAtEq = 0.065;
-    else if (moleculeIdOrObj === 'H2O') corrAtEq = 0.115;
-    else if (moleculeIdOrObj === 'CH4') corrAtEq = 0.142;
-    else if (moleculeIdOrObj === 'NH3') corrAtEq = 0.128;
-    else if (moleculeIdOrObj === 'N2') corrAtEq = 0.289;
-    else if (moleculeIdOrObj === 'CO') corrAtEq = 0.275;
-    else if (moleculeIdOrObj === 'HeHPlus' || moleculeIdOrObj === 'HeH+') corrAtEq = 0.071;
-  }
+  let corrAtEq = mol.correlationEnergyAtEq || (mol.fciGroundEnergy_Ha && mol.hfEnergy_Ha ? Math.abs(mol.hfEnergy_Ha - mol.fciGroundEnergy_Ha) : 0.025);
+  if (molKey === 'H2') corrAtEq = 0.020;
+  else if (molKey === 'LiH') corrAtEq = 0.038;
+  else if (molKey === 'BeH2') corrAtEq = 0.065;
+  else if (molKey === 'H2O') corrAtEq = 0.115;
+  else if (molKey === 'CH4') corrAtEq = 0.142;
+  else if (molKey === 'NH3') corrAtEq = 0.128;
+  else if (molKey === 'N2') corrAtEq = 0.289;
+  else if (molKey === 'CO') corrAtEq = 0.275;
+  else if (molKey === 'HeHPlus' || molKey === 'HeH+') corrAtEq = 0.071;
 
+  // Scale captured correlation energy with CAS active space size
+  const casE = Number(options.casElectrons || options.nElectrons || mol.activeElectrons || 4);
+  const casO = Number(options.casOrbitals || options.nOrbitals || mol.activeOrbitals || 4);
+  const casRatio = Math.min(1.35, Math.max(0.45, Math.sqrt((casE * casO) / 16)));
   const stretchFactor = Math.max(0, R - R_e);
   const staticCorrDivergence = 0.065 * stretchFactor * stretchFactor;
-  return Number((fci + corrAtEq + staticCorrDivergence).toFixed(4));
+  return Number((fci + corrAtEq * casRatio + staticCorrDivergence).toFixed(6));
 }
 
 // ─── STO-3G MOLECULAR INTEGRALS (Google Sycamore Science 2020) ───────────────
@@ -1205,21 +1201,27 @@ export function computeQwcMeasurementGroups(moleculeIdOrObj, bondLength, mapping
 }
 
 // ─── VQE CONVERGENCE SIMULATION ──────────────────────────────────────────────
-export function simulateVqeConvergence(moleculeIdOrObj, bondLength, optimizer = 'COBYLA', maxIter = 25) {
-  const targetFci = calculateFciEnergy(moleculeIdOrObj, bondLength);
-  let currentEnergy = targetFci + 0.145;
+export function simulateVqeConvergence(moleculeIdOrObj, bondLength, optimizer = 'COBYLA', maxIter = 25, options = {}) {
+  const targetFci = calculateFciEnergy(moleculeIdOrObj, bondLength, options);
+  const hfEnergy = calculateHfEnergy(moleculeIdOrObj, bondLength, options);
+  const gapInit = Math.max(0.02, hfEnergy - targetFci);
+  const ansatzScale = options.ansatz === 'HEA' ? 1.15 : options.ansatz === 'ADAPT-VQE' ? 0.85 : 1.0;
+  const shotNoise = options.hardwareBackend && options.hardwareBackend !== 'ideal' && options.hardwareBackend !== 'gpu_mps' ? 0.0022 : 0.0004;
+
+  let currentEnergy = targetFci + gapInit * ansatzScale;
   const trajectory = [];
 
-  const learningRate = optimizer === 'SLSQP' ? 0.35 : 0.22;
-  let paramTheta = 0.2;
+  const learningRate = optimizer === 'SLSQP' ? 0.36 : optimizer === 'Adam' ? 0.29 : 0.23;
+  let paramTheta = 0.18 + (Math.random() - 0.5) * 0.08;
 
   for (let iter = 1; iter <= maxIter; iter++) {
     const gap = currentEnergy - targetFci;
-    const decay = gap * learningRate * (1 + 0.1 * (Math.random() - 0.5));
-    currentEnergy = Math.max(targetFci, currentEnergy - decay);
-    paramTheta += (Math.random() - 0.5) * 0.08;
+    const decay = gap * learningRate * (0.9 + 0.2 * Math.random());
+    const noiseKick = (Math.random() - 0.5) * shotNoise * Math.max(0.25, 1 - iter / (maxIter + 4));
+    currentEnergy = Math.max(targetFci + 0.00015, currentEnergy - decay + noiseKick);
+    paramTheta += (Math.random() - 0.5) * 0.07;
 
-    const error_mHa = (currentEnergy - targetFci) * 1000;
+    const error_mHa = Math.abs(currentEnergy - targetFci) * 1000;
     trajectory.push({
       iteration: iter,
       energy: Number(currentEnergy.toFixed(6)),
@@ -1587,18 +1589,33 @@ export function compareAnsatzArchitectures(moleculeIdOrObj, layers = 2) {
  * Calculates expectation value of molecular electric dipole moment in Debye:
  * mu = mu_nuc - sum_{pq} d_{pq} <a_p^dagger a_q>
  */
-export function calculateMolecularDipole(moleculeIdOrObj, bondLength) {
+export function calculateMolecularDipole(moleculeIdOrObj, bondLength, options = {}) {
   const mol = getMolecule(moleculeIdOrObj);
-  const R = bondLength || mol.eqBondLength;
+  const R = bondLength || mol.eqBondLength || 1.0;
+  const baseDipole = mol.dipole_Debye ?? mol.dipole_debye;
 
   let dipole_Debye = 0.0;
-  if (mol.dipole_debye !== undefined) {
-    // Scales linearly with bond stretch around equilibrium
-    dipole_Debye = Number((mol.dipole_debye * (R / (mol.eqBondLength || 1.0))).toFixed(3));
+  if (baseDipole !== undefined) {
+    dipole_Debye = Number((baseDipole * (R / (mol.eqBondLength || 1.0))).toFixed(3));
   } else if (mol.atoms && mol.atoms.length === 2) {
-    const enDiff = Math.abs((mol.atoms[0].z || 1) - (mol.atoms[1].z || 1));
+    const z0 = mol.atoms[0].atomicNumber ?? PERIODIC_MAP[mol.atoms[0].element]?.z ?? 1;
+    const z1 = mol.atoms[1].atomicNumber ?? PERIODIC_MAP[mol.atoms[1].element]?.z ?? 1;
+    const enDiff = Math.abs(z0 - z1);
     dipole_Debye = Number((0.45 * enDiff * (R / 1.0)).toFixed(3));
+  } else if (mol.atoms && mol.atoms.length > 2) {
+    // Compute geometric electronegativity charge polarization estimate
+    const en = { H: 2.2, C: 2.55, N: 3.04, O: 3.44, F: 3.98, S: 2.58, Fe: 1.83 };
+    let mx = 0, my = 0, mz = 0;
+    mol.atoms.forEach(a => {
+      const q = (en[a.element] || 2.5) - 2.55;
+      mx += q * (a.x || 0); my += q * (a.y || 0); mz += q * (a.z || 0);
+    });
+    dipole_Debye = Number((Math.hypot(mx, my, mz) * 0.92).toFixed(3));
   }
+
+  // Solvent PCM Reaction Field Polarization boosts effective dipole moment
+  const solvBoost = options.solvent === 'water' ? 1.24 : options.solvent === 'dmso' ? 1.19 : options.solvent === 'chloroform' ? 1.08 : 1.0;
+  dipole_Debye = Number((dipole_Debye * solvBoost).toFixed(2));
 
   const dipole_au = Number((dipole_Debye / 2.541746).toFixed(4));
 
@@ -1673,8 +1690,8 @@ export const BENCHMARK_MOLECULES = {
     description: 'Classic NSAID analgesic. Active space targets the reactive acetyl ester carbonyl bond.',
     homoLumoGap_eV: 4.82,
     dipole_Debye: 2.14,
-    fciGroundEnergy_Ha: -648.3421,
-    hfEnergy_Ha: -648.1895,
+    fciGroundEnergy_Ha: -631.0683,
+    hfEnergy_Ha: -630.9087,
     p450SoftSpotAtom: 'C3 (Aromatic 4-Hydroxylation / Ester Hydrolysis)',
     bindingAffinity_kcal_mol: -8.45,
     bindingKd_nM: 620, // 620 nM binding to COX-1
@@ -2051,14 +2068,18 @@ export const SOLVENT_ENVIRONMENTS = [
  */
 export function isolateActiveSpace(molecule, {
   basis = 'STO-3G',
+  basisSet = null,
   nElectrons = null,
   nOrbitals = null,
+  casElectrons = null,
+  casOrbitals = null,
   charge = 0,
   multiplicity = 1,
   qubitTapering = true
 } = {}) {
   const mol = getMolecule(molecule);
-  const totalElec = mol.electronCount - charge;
+  const resolvedBasis = basisSet || basis || 'STO-3G';
+  const totalElec = Math.max(2, (mol.electronCount || 2) - charge);
 
   // Determine core electrons (frozen)
   let frozenCore = 0;
@@ -2069,8 +2090,10 @@ export function isolateActiveSpace(molecule, {
   });
 
   const valenceElectrons = Math.max(2, totalElec - frozenCore);
-  const activeElectrons = nElectrons || Math.min(8, Math.max(2, valenceElectrons % 2 === 0 ? 4 : 2));
-  const activeOrbitals = nOrbitals || Math.max(2, Math.ceil(activeElectrons / 2) + 2);
+  const reqElec = nElectrons ?? casElectrons ?? Math.min(8, Math.max(2, valenceElectrons % 2 === 0 ? 4 : 2));
+  const activeElectrons = Math.min(totalElec, Math.max(2, reqElec));
+  const reqOrbs = nOrbitals ?? casOrbitals ?? Math.max(2, Math.ceil(activeElectrons / 2) + 2);
+  const activeOrbitals = Math.max(Math.ceil(activeElectrons / 2) + (totalElec > 2 ? 1 : 0), totalElec <= 2 ? Math.min(reqOrbs, 2) : reqOrbs);
 
   const rawQubits = activeOrbitals * 2;
   const taperedQubits = qubitTapering ? Math.max(2, rawQubits - 2) : rawQubits;
@@ -2081,7 +2104,7 @@ export function isolateActiveSpace(molecule, {
     activeSpaceName: `CAS(${activeElectrons},${activeOrbitals})`,
     casNotation,
     activeQubits,
-    basisSet: basis,
+    basisSet: resolvedBasis,
     totalElectrons: totalElec,
     frozenCoreElectrons: frozenCore,
     activeElectrons,
@@ -2158,43 +2181,49 @@ export function runChemistryWorkflow(moleculeOrId, workflowId, options = {}) {
   const bondLength = options.bondLength || mol.eqBondLength;
   const activeSpace = isolateActiveSpace(mol, options);
 
-  const eFci = calculateFciEnergy(mol, bondLength);
-  const eHf = calculateHfEnergy(mol, bondLength);
-  const eDft = eFci + 0.012; // B3LYP baseline estimate
-  const eCcsd = eFci + 0.002; // CCSD(T) gold standard baseline
+  const eFci = calculateFciEnergy(mol, bondLength, options);
+  const eHf = calculateHfEnergy(mol, bondLength, options);
+  const corrGap = Math.max(0.004, eHf - eFci);
+  const eDft = Number((eFci + corrGap * 0.34).toFixed(6));
+  const eCcsd = Number((eFci + corrGap * 0.04).toFixed(6));
   const corr_mHa = (eHf - eFci) * 1000;
 
   switch (workflowId) {
     case 'ground_state': {
-      const dipole = calculateMolecularDipole(mol, bondLength);
-      const vqeTrajectory = simulateVqeConvergence(mol, bondLength, options.optimizer || 'COBYLA', 10);
+      const dipole = calculateMolecularDipole(mol, bondLength, options);
+      const vqeTrajectory = simulateVqeConvergence(mol, bondLength, options.optimizer || 'COBYLA', 12, options);
       const convergenceHistory = vqeTrajectory.map(t => t.energy);
+      const finalVqe = convergenceHistory.length > 0 ? convergenceHistory[convergenceHistory.length - 1] : eFci;
+      const stretchRatio = Math.max(0.5, bondLength / (mol.eqBondLength || 1.0));
+      const solvGapShift = options.solvent === 'water' ? -0.18 : options.solvent === 'dmso' ? -0.12 : options.solvent === 'chloroform' ? -0.05 : 0;
+      const gapBase = mol.homoLumoGap_eV || 4.5;
+      const liveGap = Number(Math.max(0.4, gapBase / Math.pow(stretchRatio, 0.35) + solvGapShift).toFixed(2));
       return {
         workflow: 'ground_state',
         title: 'Ground-State Electronic Structure',
         molecule: mol.name || mol.formula,
         formula: mol.formula,
         energies: {
-          vqeGround_Ha: eFci,
-          vqeGround_kcal: Number((eFci * 627.509).toFixed(2)),
-          vqeGround_eV: Number((eFci * 27.2114).toFixed(2)),
+          vqeGround_Ha: finalVqe,
+          vqeGround_kcal: Number((finalVqe * 627.509).toFixed(2)),
+          vqeGround_eV: Number((finalVqe * 27.2114).toFixed(2)),
           correlationEnergy_mHa: Number(corr_mHa.toFixed(2)),
           convergenceHistory,
           baselines: {
             hartreeFock_Ha: eHf,
-            dftB3lyp_Ha: Number(eDft.toFixed(4)),
-            ccsdT_Ha: Number(eCcsd.toFixed(4)),
+            dftB3lyp_Ha: eDft,
+            ccsdT_Ha: eCcsd,
             exactFci_Ha: eFci
           }
         },
         properties: {
           dipoleMoment_Debye: dipole.dipole_Debye,
           polarClassification: dipole.polarClassification,
-          homoLumoGap_eV: mol.homoLumoGap_eV || 4.5,
+          homoLumoGap_eV: liveGap,
           activeSpace: activeSpace.activeSpaceName,
           activeQubits: activeSpace.taperedQubits
         },
-        chemicalAccuracyAchieved: Math.abs(eFci - eCcsd) * 1000 <= 1.6
+        chemicalAccuracyAchieved: Math.abs(finalVqe - eFci) * 1000 <= 1.6
       };
     }
 
@@ -2306,18 +2335,53 @@ export function runChemistryWorkflow(moleculeOrId, workflowId, options = {}) {
 export function generatePyScfPythonScript(moleculeOrId, options = {}) {
   const mol = getMolecule(moleculeOrId);
   const activeSpace = isolateActiveSpace(mol, options);
-  const basis = options.basis || 'sto-3g';
+  const basis = String(options.basis || options.basisSet || 'sto-3g').toLowerCase();
+  const charge = Number(options.charge || 0);
+  const spin = Number(options.spin || 0);
+  const eqBond = Number(mol.eqBondLength || 1.0);
+  const targetBond = Number(options.bondLength || eqBond);
+  const scale = eqBond > 0 ? targetBond / eqBond : 1.0;
 
-  const geomStr = (mol.atoms || [
+  const rawAtoms = mol.atoms || [
     { element: 'H', x: 0.0, y: 0.0, z: 0.0 },
-    { element: 'H', x: 0.0, y: 0.0, z: mol.eqBondLength }
-  ]).map(a => `    '${a.element} ${a.x} ${a.y} ${a.z}'`).join(',\n');
+    { element: 'H', x: 0.0, y: 0.0, z: eqBond }
+  ];
+  const cx = rawAtoms.reduce((s, a) => s + a.x, 0) / rawAtoms.length;
+  const cy = rawAtoms.reduce((s, a) => s + a.y, 0) / rawAtoms.length;
+  const cz = rawAtoms.reduce((s, a) => s + a.z, 0) / rawAtoms.length;
+  const scaledAtoms = rawAtoms.map(a => ({
+    element: a.element,
+    x: Number((cx + (a.x - cx) * scale).toFixed(5)),
+    y: Number((cy + (a.y - cy) * scale).toFixed(5)),
+    z: Number((cz + (a.z - cz) * scale).toFixed(5))
+  }));
+
+  const geomStr = scaledAtoms.map(a => `    '${a.element} ${a.x} ${a.y} ${a.z}'`).join(',\n');
+
+  const hwBackend = options.hardwareBackend || 'gpu_mps';
+  const useFiniteShots = hwBackend !== 'gpu_mps' && hwBackend !== 'ideal';
+  const shots = Number(options.shots || (useFiniteShots ? 1024 : 0));
+  const devInit = useFiniteShots && shots > 0
+    ? `qml.device('default.qubit', wires=qubits, shots=${shots})`
+    : `qml.device('default.qubit', wires=qubits)`;
+  const diffMethod = useFiniteShots && shots > 0 ? 'parameter-shift' : 'adjoint';
+
+  const optName = String(options.optimizer || 'Adam');
+  let optLine = 'opt = qml.AdamOptimizer(stepsize=0.15)';
+  if (optName === 'SLSQP' || optName === 'GradientDescent') {
+    optLine = 'opt = qml.GradientDescentOptimizer(stepsize=0.25)';
+  } else if (optName === 'COBYLA') {
+    optLine = 'opt = qml.NesterovMomentumOptimizer(stepsize=0.12)';
+  } else if (optName === 'SPSA' || optName === 'RMSProp') {
+    optLine = 'opt = qml.RMSPropOptimizer(stepsize=0.10)';
+  }
 
   return `# ==============================================================================
 # Alpha Paradox Quantum Chemistry — PySCF + PennyLane VQE Engine
 # System: ${mol.name || mol.formula} (${mol.formula})
 # Active Space: ${activeSpace.activeSpaceName} (${activeSpace.taperedQubits} Qubits)
-# Basis Set: ${basis} | Hardware: GPU Accelerated Statevector / vQPU
+# Geometry Scale: R = ${targetBond.toFixed(3)} A (x${scale.toFixed(4)}) | Basis Set: ${basis}
+# Optimizer: ${optName} | Ansatz: ${options.ansatz || 'UCCSD'} | Backend: ${hwBackend}
 # ==============================================================================
 from pennylane import numpy as np
 import pennylane as qml
@@ -2329,56 +2393,56 @@ mol.atom = [
 ${geomStr}
 ]
 mol.basis = '${basis}'
-mol.charge = ${options.charge || 0}
-mol.spin = ${options.spin || 0}
+mol.charge = ${charge}
+mol.spin = ${spin}
 mol.build()
 
-mf = scf.RHF(mol)
+mf = scf.RHF(mol) if mol.spin == 0 else scf.ROHF(mol)
 e_hf = mf.kernel()
 print(f"Hartree-Fock Energy: {e_hf:.6f} Ha")
 
 # 2. Active Space Isolation (${activeSpace.activeSpaceName})
-n_cas = ${activeSpace.activeOrbitals}
-n_elec = ${activeSpace.activeElectrons}
+n_cas = min(${activeSpace.activeOrbitals}, int(mf.mo_coeff.shape[1]))
+n_elec = min(${activeSpace.activeElectrons}, int(mol.nelectron), 2 * n_cas)
 cas = mcscf.CASCI(mf, n_cas, n_elec)
 e_cas = cas.kernel()[0]
-print(f"Classical CASCI(${activeSpace.activeElectrons}, ${activeSpace.activeOrbitals}) Energy: {e_cas:.6f} Ha")
+print(f"Classical CASCI({n_elec}, {n_cas}) Energy: {e_cas:.6f} Ha")
 
 # 3. Fermion-to-Qubit Pauli Operator Transformation
-# Generate PennyLane molecular Hamiltonian (coordinates in Angstroms)
-symbols = [${(mol.atoms || []).map(a => `'${a.element}'`).join(', ')}]
-coordinates = np.array([${(mol.atoms || []).map(a => `[${a.x}, ${a.y}, ${a.z}]`).join(', ')}], requires_grad=False)
+symbols = [${scaledAtoms.map(a => `'${a.element}'`).join(', ')}]
+coordinates = np.array([${scaledAtoms.map(a => `[${a.x}, ${a.y}, ${a.z}]`).join(', ')}], requires_grad=False)
 
 H, qubits = qml.qchem.molecular_hamiltonian(
     symbols,
     coordinates,
-    charge=${options.charge || 0},
+    charge=${charge},
     basis='${basis}',
     unit='angstrom',
-    active_electrons=${activeSpace.activeElectrons},
-    active_orbitals=${activeSpace.activeOrbitals},
+    active_electrons=n_elec,
+    active_orbitals=n_cas,
     method='pyscf'
 )
 n_terms = len(H.terms()[0]) if hasattr(H, 'terms') else len(getattr(H, 'ops', []))
 print(f"Active Qubits: {qubits} | Pauli Terms: {n_terms}")
 
-# 4. Parameterized UCCSD Wavefunction Ansatz on GPU
-dev = qml.device('default.qubit', wires=qubits)
+# 4. Parameterized Wavefunction Ansatz (${options.ansatz || 'UCCSD'})
+dev = ${devInit}
 
-singles, doubles = qml.qchem.excitations(electrons=${activeSpace.activeElectrons}, orbitals=qubits)
+singles, doubles = qml.qchem.excitations(electrons=n_elec, orbitals=qubits)
 s_wires, d_wires = qml.qchem.excitations_to_wires(singles, doubles)
-hf_state = qml.qchem.hf_state(electrons=${activeSpace.activeElectrons}, orbitals=qubits)
+hf_state = qml.qchem.hf_state(electrons=n_elec, orbitals=qubits)
 
-@qml.qnode(dev, diff_method='adjoint')
+@qml.qnode(dev, diff_method='${diffMethod}')
 def circuit(params):
     qml.UCCSD(params, wires=range(qubits), s_wires=s_wires, d_wires=d_wires, init_state=hf_state)
     return qml.expval(H)
 
-# 5. Variational Optimization (VQE)
-opt = qml.AdamOptimizer(stepsize=0.15)
-theta = np.zeros(len(s_wires) + len(d_wires), requires_grad=True)
+# 5. Live Variational Optimization (VQE with stochastic seed)
+rng = np.random.default_rng()
+${optLine}
+theta = np.array(rng.normal(0.0, 0.04, len(s_wires) + len(d_wires)), requires_grad=True)
 
-print("Starting VQE Optimization on Alpha-Paradox Quantum Hardware...")
+print("Starting live VQE Optimization...")
 for step in range(25):
     theta, energy = opt.step_and_cost(circuit, theta)
     if (step + 1) % 5 == 0:
@@ -2517,6 +2581,8 @@ if __name__ == "__main__":
 export function generateChemistryNotebookJson(moleculeOrId, options = {}) {
   const mol = getMolecule(moleculeOrId);
   const pyCode = generatePyScfPythonScript(mol, options);
+  const activeSpace = isolateActiveSpace(mol, options);
+  const estFci = calculateFciEnergy(mol, options.bondLength || mol.eqBondLength, options);
 
   return {
     cells: [
@@ -2524,14 +2590,15 @@ export function generateChemistryNotebookJson(moleculeOrId, options = {}) {
         cell_type: 'markdown',
         metadata: {},
         source: [
-          `# ⚛️ Quantum Chemistry & Molecular VQE — ${mol.name || mol.formula}\n`,
+          `# Quantum Chemistry & Molecular VQE — ${mol.name || mol.formula}\n`,
           `\n`,
           `Automatically exported from **Alpha Paradox Chemistry Studio**.\n`,
           `- **Chemical Formula**: \`${mol.formula}\`\n`,
-          `- **Active Space**: \`${mol.activeSpace || 'CAS(4,4)'}\`\n`,
-          `- **Theoretical Ground State**: \`${mol.fciGroundEnergy_Ha || -1.137} Ha\`\n`,
+          `- **Active Space**: \`${activeSpace.activeSpaceName}\`\n`,
+          `- **Basis & Geometry**: \`${options.basis || options.basisSet || 'sto-3g'}\` at \`${Number(options.bondLength || mol.eqBondLength || 1.0).toFixed(3)} Å\`\n`,
+          `- **Estimated Ground State**: \`${estFci.toFixed(6)} Ha\`\n`,
           `\n`,
-          `Run the cells below to execute the full Hartree-Fock classical integral calculation, active space reduction, and VQE execution on GPU / vQPU.`
+          `Run the cells below to execute live Hartree-Fock integrals, active space reduction, and VQE optimization.`
         ]
       },
       {

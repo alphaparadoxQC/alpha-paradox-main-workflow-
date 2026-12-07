@@ -1221,41 +1221,88 @@ export function parseLoanBookCsv(csvContent) {
 
 /**
  * Path-Dependent & Multi-Asset Exotic Derivative Payoff Evaluator
+ * Executes live 250-path Geometric Brownian Motion Monte Carlo sampling.
  */
-export function calculateExoticPayoff(spotPrice = 100, strikePrice = 105, optionStyle = 'asian', barrier = 120) {
+export function calculateExoticPayoff(
+  spotPrice = 100,
+  strikePrice = 105,
+  optionStyle = 'asian',
+  barrier = 120,
+  volatility = 0.24,
+  riskFreeRate = 0.045,
+  maturityYears = 0.5
+) {
   let payoff = 0;
   let formula = '';
   let quantumAdvantageContext = '';
 
+  const numPaths = 250;
+  const numSteps = 16;
+  const dt = maturityYears / numSteps;
+  const drift = (riskFreeRate - 0.5 * volatility * volatility) * dt;
+  const volStep = volatility * Math.sqrt(dt);
+  const gauss = () => {
+    const u1 = Math.max(1e-9, Math.random());
+    const u2 = Math.random();
+    return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
+  };
+
+  let sumPayoff = 0;
+  let knockOutCount = 0;
+  const discount = Math.exp(-riskFreeRate * maturityYears);
+
+  for (let p = 0; p < numPaths; p++) {
+    let s = spotPrice;
+    let sumS = 0;
+    let maxS = spotPrice;
+    for (let t = 0; t < numSteps; t++) {
+      s = s * Math.exp(drift + volStep * gauss());
+      sumS += s;
+      if (s > maxS) maxS = s;
+    }
+
+    if (optionStyle === 'asian') {
+      const avgS = sumS / numSteps;
+      sumPayoff += Math.max(0, avgS - strikePrice);
+    } else if (optionStyle === 'barrier-up-and-out') {
+      if (maxS >= barrier) {
+        knockOutCount++;
+      } else {
+        sumPayoff += Math.max(0, s - strikePrice);
+      }
+    } else if (optionStyle === 'basket') {
+      const s2 = spotPrice * Math.exp((riskFreeRate - 0.5 * volatility * volatility) * maturityYears + volatility * Math.sqrt(maturityYears) * gauss());
+      const s3 = spotPrice * Math.exp((riskFreeRate - 0.5 * (volatility * 1.15) ** 2) * maturityYears + (volatility * 1.15) * Math.sqrt(maturityYears) * gauss());
+      const basketPrice = (s + s2 + s3) / 3;
+      sumPayoff += Math.max(0, basketPrice - strikePrice);
+    } else if (optionStyle === 'digital') {
+      sumPayoff += s >= strikePrice ? 10.0 : 0.0;
+    } else {
+      const k1 = strikePrice - 5;
+      const k2 = strikePrice + 10;
+      sumPayoff += Math.max(0, Math.min(k2 - k1, s - k1));
+    }
+  }
+
+  payoff = (sumPayoff / numPaths) * discount;
+
   if (optionStyle === 'asian') {
-    // Arithmetic Asian Call Payoff: max(0, S_avg - K)
-    const simulatedPathAvg = spotPrice * 0.985;
-    payoff = Math.max(0, simulatedPathAvg - strikePrice);
     formula = `max(0, (1/M) ∑ S_t - K)`;
-    quantumAdvantageContext = 'Asian path averages require 10^5 classical paths; QAE achieves O(1/ε) quadratic speedup.';
+    quantumAdvantageContext = 'Live 250-path GBM Asian average discounted payoff; QAE achieves O(1/ε) speedup.';
   } else if (optionStyle === 'barrier-up-and-out') {
-    // Up-and-out Call: payoff max(0, S_T - K) if S_max < Barrier
-    const knockedOut = spotPrice * 1.15 >= barrier;
-    payoff = knockedOut ? 0 : Math.max(0, spotPrice - strikePrice);
     formula = `max(0, S_T - K) · 1_{max(S_t) < ${barrier}}`;
-    quantumAdvantageContext = 'Path-dependent knock-out monitoring benefits from quantum amplitude amplification.';
+    quantumAdvantageContext = `Knock-out hit rate ${(knockOutCount / numPaths * 100).toFixed(1)}% across 250 continuous GBM paths.`;
   } else if (optionStyle === 'basket') {
-    // 3-Asset Equal Weight Basket Option
-    const basketPrice = spotPrice * 1.04;
-    payoff = Math.max(0, basketPrice - strikePrice);
-    formula = `max(0, ∑ w_i S_i - K)`;
-    quantumAdvantageContext = 'Curse of dimensionality in multi-asset integrals broken by quantum register superposition.';
+    formula = `max(0, (1/3) ∑ S_i(T) - K)`;
+    quantumAdvantageContext = '3-Asset stochastic basket Monte Carlo broken by quantum register superposition.';
   } else if (optionStyle === 'digital') {
-    payoff = spotPrice >= strikePrice ? 10.0 : 0.0;
     formula = `10.0 · 1_{S_T ≥ ${strikePrice}}`;
-    quantumAdvantageContext = 'Heaviside discontinuity evaluated cleanly via quantum comparator circuits.';
+    quantumAdvantageContext = 'Stochastic terminal expectation evaluated via quantum comparator circuits.';
   } else {
-    // Default bull-spread
     const k1 = strikePrice - 5;
     const k2 = strikePrice + 10;
-    payoff = Math.max(0, Math.min(k2 - k1, spotPrice - k1));
-    formula = `min(max(S - ${k1}, 0), ${k2 - k1})`;
-    quantumAdvantageContext = 'Piecewise linear payoff mapped to quantum controlled rotation angles.';
+    formula = `min(max(S_T - ${k1}, 0), ${k2 - k1})`;
+    quantumAdvantageContext = 'Stochastic bull-spread expectation mapped to quantum controlled rotation angles.';
   }
 
   return {
