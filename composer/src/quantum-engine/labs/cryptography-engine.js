@@ -993,26 +993,61 @@ export function scanCodeForCbom(sourceCode) {
  */
 export async function inspectLiveEndpointTls(endpointStr = 'api.hdfcbank.com:443') {
   const endpoint = (endpointStr || 'api.hdfcbank.com:443').trim();
-  const res = await fetch('http://localhost:8000/api/pqc/inspect-tls', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal: AbortSignal.timeout ? AbortSignal.timeout(7000) : undefined,
-    body: JSON.stringify({ endpoint })
-  });
-  if (!res.ok) {
-    let detail = `HTTP ${res.status}`;
+  const isLocalBrowser = typeof window !== 'undefined' &&
+    (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+  const candidates = isLocalBrowser
+    ? ['http://127.0.0.1:8000/api/pqc/inspect-tls', '/api/pqc/inspect-tls']
+    : ['/api/pqc/inspect-tls'];
+
+  let lastErr = null;
+  for (const url of candidates) {
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), 10000) : null;
     try {
-      const errJson = await res.json();
-      detail = errJson.detail || detail;
-    } catch { /* ignore */ }
-    throw new Error(detail);
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller ? controller.signal : undefined,
+        body: JSON.stringify({ endpoint })
+      });
+      if (timer) clearTimeout(timer);
+      if (res.status === 404 || res.status === 502) {
+        let detail = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson?.detail) {
+            // Genuine DNS/TLS handshake failure returned by FastAPI -> propagate immediately
+            throw new Error(errJson.detail);
+          }
+        } catch (inner) {
+          if (inner?.message && !inner.message.startsWith('Unexpected')) throw inner;
+        }
+        lastErr = new Error(detail);
+        continue;
+      }
+      if (!res.ok) {
+        let detail = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          detail = errJson.detail || errJson.error || detail;
+        } catch { /* ignore */ }
+        throw new Error(detail);
+      }
+      const telemetry = await res.json();
+      const scanResult = scanCodeForCbom(telemetry.observedConfig || '');
+      return {
+        ...telemetry,
+        scanResult
+      };
+    } catch (err) {
+      if (timer) clearTimeout(timer);
+      lastErr = err;
+      if (err?.message && err.message.includes('Live TLS handshake failed')) {
+        throw err;
+      }
+    }
   }
-  const telemetry = await res.json();
-  const scanResult = scanCodeForCbom(telemetry.observedConfig || '');
-  return {
-    ...telemetry,
-    scanResult
-  };
+  throw lastErr || new Error('Unable to reach TLS inspector backend');
 }
 
 /**

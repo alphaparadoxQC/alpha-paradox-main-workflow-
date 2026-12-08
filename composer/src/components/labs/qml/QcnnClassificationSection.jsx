@@ -83,12 +83,12 @@ export default function QcnnClassificationSection({
 
   return (
  <div className="lab-card"style={{ marginTop: '1.25rem'}}>
- <div className="lab-card-header">
- <span className="lab-card-title">
- <span>QCNN Pipeline: Classical-Quantum Pooling & Dense Classification Head</span>
+ <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '8px' }}>
+ <span className="lab-card-title" style={{ marginRight: 'auto' }}>
+ <span>QCNN Pipeline: Classical-Quantum Pooling &amp; Dense Classification Head</span>
  </span>
- <div style={{ display: 'flex', gap: '8px', alignItems: 'center'}}>
- <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)'}}>Batch Dataset:</label>
+ <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+ <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)', whiteSpace: 'nowrap' }}>Batch Dataset:</label>
  <select
             className="lab-select"
             value={qcnnDatasetId}
@@ -117,17 +117,15 @@ export default function QcnnClassificationSection({
             type="button"
             onClick={() =>fileInputRef.current?.click()}
             disabled={isProcessingImages}
+            className="lab-action-btn"
             style={{
-              padding: '3px 8px',
+              padding: '3px 10px',
               fontSize: '0.7rem',
-              background: 'rgba(59, 130, 246, 0.15)',
-              border: '1px solid rgba(59, 130, 246, 0.4)',
-              borderRadius: '4px',
-              color: '#60a5fa',
               cursor: isProcessingImages ? 'wait': 'pointer',
               display: 'flex',
               alignItems: 'center',
-              gap: '4px'
+              gap: '4px',
+              whiteSpace: 'nowrap'
             }}
           >
 <span>{isProcessingImages ? 'Processing...': 'Upload Images'}</span>

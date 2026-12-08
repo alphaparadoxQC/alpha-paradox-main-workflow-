@@ -350,7 +350,7 @@ class TlsInspectRequest(BaseModel):
     endpoint: str = "api.hdfcbank.com:443"
 
 @app.post("/api/pqc/inspect-tls")
-async def inspect_tls_endpoint(req: TlsInspectRequest):
+def inspect_tls_endpoint(req: TlsInspectRequest):
     """Perform a live TLS socket handshake and X.509 certificate inspection."""
     import socket
     import ssl

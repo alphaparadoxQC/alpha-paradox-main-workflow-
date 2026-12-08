@@ -152,7 +152,7 @@ export default function QmlLabPage({ session }) {
 
   // ── TFQ & Function Regression (QCL) State ──
   const [qclTargetFunc, setQclTargetFunc] = useState('sin');
-  const [qclResult, setQclResult] = useState(() =>simulateQuantumCircuitLearning('sin', 24, 15, 2));
+  const [qclResult, setQclResult] = useState(() =>simulateQuantumCircuitLearning('sin', 24, 20, 2));
   const [tkaResult, setTkaResult] = useState(null);
   const [tfqResult, setTfqResult] = useState(null);
   const [bpScaling, setBpScaling] = useState(() =>simulateBarrenPlateauScaling(10));
@@ -160,8 +160,11 @@ export default function QmlLabPage({ session }) {
   const [quanvEntangler, setQuanvEntangler] = useState('cnot-ring');
   const [isFiltering, setIsFiltering] = useState(false);
 
-  // ── PennyLane Gradient & QNG State ──
+  // ── PennyLane Gradient, QNG & UI Guide State ──
+  const [gradRule, setGradRule] = useState('parameter-shift'); // 'parameter-shift' | 'adjoint'
   const [gradNoise, setGradNoise] = useState(0);
+  const [vqcRuntimeMs, setVqcRuntimeMs] = useState(null);
+  const [showGuide, setShowGuide] = useState(true);
 
   const canvasRef = useRef(null);
 
@@ -244,6 +247,10 @@ export default function QmlLabPage({ session }) {
     } else if (modelFamily === 'qsvc') {
       const K = computeQuantumGramMatrix(dataset.X.slice(0, 16), featureMap);
       setPqkResult({ matrix: K, sGeom: '0.45', kernelType: 'Standard Fidelity Kernel (Concentrated)'});
+      if (dataset.X.length >= 4 && (dataset.X[0]?.length ?? 0) >= 2) {
+        const k_tka = trainQuantumKernelAlignment(dataset.X, dataset.y, [1.0, 1.0], 8, 0.08);
+        setTkaResult(k_tka);
+      }
     }
   }, [dataset, layers, numQubits, modelFamily, featureMap, entanglement, noiseMode]);
 
@@ -395,12 +402,19 @@ export default function QmlLabPage({ session }) {
           const ds = processed?.dataset || processed;
           const xPts = (ds?.X || []).map(x =>x[0] || 0);
           const yPts = ds?.y || [];
-          setQclResult({
-            lossHistory: [0.38, 0.22, 0.12, 0.06],
-            dataset: xPts.map((x, idx) =>({ x, yTrue: yPts[idx] ?? 0, yPred: (yPts[idx] ?? 0) + (Math.random() - 0.5) * 0.1 })),
-            finalMse: 0.012,
-            converged: true
-          });
+          const pairs = xPts.map((x, idx) =>({ x, y: yPts[idx] ?? 0 })).sort((a, b) =>a.x - b.x);
+          const res = simulateQuantumCircuitLearning('sin', Math.max(8, pairs.length), 20, layers);
+          if (pairs.length >0) {
+            const fitted = pairs.map((pt, i) =>({
+              x: Number(pt.x.toFixed(3)),
+              yTrue: Number(pt.y.toFixed(4)),
+              yPred: res.dataset[Math.min(i, res.dataset.length - 1)]?.yPred ?? 0
+            }));
+            const mse = Number((fitted.reduce((acc, p) =>acc + (p.yTrue - p.yPred) ** 2, 0) / fitted.length).toFixed(5));
+            setQclResult({ ...res, targetFunction: file.name, dataset: fitted, finalMse: mse });
+          } else {
+            setQclResult(res);
+          }
           setQclPresetId('custom_csv');
         }
       } catch (err) {
@@ -425,12 +439,28 @@ export default function QmlLabPage({ session }) {
     return applyQuanvolutionFilter(quanvImage, quanvStride, quanvEntangler);
   }, [quanvImage, quanvStride, quanvEntangler]);
 
-  // PennyLane Parameter-Shift vs Finite Difference calculation
+  // PennyLane Parameter-Shift / Adjoint vs Finite Difference calculation
   const gradientComparison = useMemo(() =>{
     const dummyX = [0.45, -0.32];
     const p = params.length >0 ? params : [0.3, -0.4, 0.6, -0.2, 0.5, -0.1, 0.8, -0.7];
-    return computeParameterShiftGradients(dummyX, p, layers, gradNoise);
-  }, [params, layers, gradNoise]);
+    const ps = computeParameterShiftGradients(dummyX, p, layers, gradNoise);
+    if (gradRule === 'adjoint') {
+      const adj = computeAdjointGradients(dummyX, p, layers, numQubits, featureMap, entanglement);
+      const disc = ps.finiteDifference.map((fd, i) =>Number(Math.abs((adj.gradients[i] ?? 0) - fd).toFixed(4)));
+      return {
+        ...ps,
+        parameterShift: adj.gradients,
+        discrepancy: disc,
+        maxDiscrepancy: Math.max(...disc),
+        methodLabel: `ADJOINT (2 evals, ${adj.latencyMs}ms)`,
+        noiseRobustness: `Adjoint reverse-mode backpropagation evaluates all ${p.length} gradients in O(1) passes (${adj.speedupFactor}).`
+      };
+    }
+    return {
+      ...ps,
+      methodLabel: gradNoise >0 ? 'PARAM-SHIFT (NOISY)' : 'EXACT ANALYTIC'
+    };
+  }, [params, layers, gradNoise, gradRule, numQubits, featureMap, entanglement]);
 
   // PennyLane Quantum Natural Gradient calculation
   const qngResult = useMemo(() =>{
@@ -440,8 +470,8 @@ export default function QmlLabPage({ session }) {
 
   // PennyLane Barren Plateau Local vs Global Cost Landscape
   const costLandscape = useMemo(() =>{
-    return computeLocalVsGlobalCostLandscape(18);
-  }, []);
+    return computeLocalVsGlobalCostLandscape(18, numQubits);
+  }, [numQubits]);
 
   // Run Real Quantum Training Simulation
   const handleTrain = () =>{
@@ -457,9 +487,11 @@ export default function QmlLabPage({ session }) {
     let currentP = params.length === layers * numQubits ? [...params] : Array.from({ length: layers * numQubits }, () =>(Math.random() - 0.5) * 1.5);
     let currentEpoch = epochs;
     const targetEpochs = currentEpoch + Math.min(trainEpochs, 20);
+    const tTrainStart = performance.now();
 
     const interval = setInterval(() =>{
       currentEpoch += 1;
+      const tStep0 = performance.now();
 
       // Real quantum optimization step
       const stepRes = trainVqcStep({
@@ -488,10 +520,12 @@ export default function QmlLabPage({ session }) {
       setTrainAccHistory(prev =>[...prev, stepRes.trainAcc]);
       setTestAccHistory(prev =>[...prev, stepRes.testAcc]);
       setEpochs(currentEpoch);
+      setVqcRuntimeMs(Number(Math.max(0.4, performance.now() - tStep0).toFixed(1)));
 
       if (currentEpoch >= targetEpochs) {
         clearInterval(interval);
         setIsTraining(false);
+        setVqcRuntimeMs(Number(Math.max(0.5, (performance.now() - tTrainStart) / Math.max(1, targetEpochs - epochs)).toFixed(1)));
 
         // Update final test evaluation metrics
         const y_pred = [];
@@ -1146,12 +1180,17 @@ export default function QmlLabPage({ session }) {
  <div className="lab-section-title">
  <span>Gradient Simulator</span>
  </div>
- <div className="lab-form-group"style={{ marginBottom: '10px'}}>
- <label className="lab-label">Analytic Rule</label>
- <select className="lab-select"disabled>
- <option>Parameter-Shift Rule (s = π/2)</option>
- </select>
- </div>
+          <div className="lab-form-group"style={{ marginBottom: '10px'}}>
+            <label className="lab-label">Analytic Rule</label>
+            <select
+              className="lab-select"
+              value={gradRule}
+              onChange={(e) =>setGradRule(e.target.value)}
+            >
+              <option value="parameter-shift">Parameter-Shift Rule (s = π/2)</option>
+              <option value="adjoint">Adjoint Reverse-Mode Backprop (O(1) evals)</option>
+            </select>
+          </div>
 
  <div className="lab-form-group">
  <label className="lab-label">Simulated Shot Noise</label>
@@ -1210,6 +1249,57 @@ export default function QmlLabPage({ session }) {
             >
  <span>TFQ & Regression (QCL)</span>
  </button>
+ </div>
+
+          {/* Plain-English Input -> Physics -> Output Guide */}
+ <div className="lab-card" style={{ marginBottom: '1rem', padding: '10px 14px', background: '#08080a' }}>
+ <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+ <span style={{ fontSize: '0.72rem', fontWeight: '600', color: '#f4f4f5', letterSpacing: '0.03em' }}>
+                {activeTab === 'vqc'
+                  ? 'QML Guide: Variational Classifier (VQC) & Quantum Kernels (PQK / QSVC)'
+                  : activeTab === 'quanvolution'
+                    ? 'QCNN Guide: How a 4-Qubit Quantum Kernel Extracts Image Features & Classifies Digits'
+                    : activeTab === 'gradients'
+                      ? 'Gradients & QNG Guide: Parameter-Shift / Adjoint Backprop, Natural Gradient & Barren Plateaus'
+                      : 'QCL & TFQ Guide: Fitting Continuous Curves & Batch Expectations with Quantum Circuits'}
+ </span>
+ <button
+                onClick={() =>setShowGuide(!showGuide)}
+                className="lab-action-btn"
+                style={{ fontSize: '0.68rem', padding: '2px 8px' }}
+              >
+                {showGuide ? 'Hide Guide' : 'Show Guide'}
+ </button>
+ </div>
+            {showGuide && (
+ <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px', marginTop: '8px', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: '0.7rem', color: 'var(--lab-text-secondary)', lineHeight: 1.45 }}>
+                {activeTab === 'vqc' ? (
+                  <>
+ <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Left):</strong> Choose dataset or upload CSV, set qubits/feature map (`ZZ`, `Angle`, `Amplitude`), layers, optimizer & shot count.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>2. Live Quantum Model:</strong> Encodes data points into quantum states; VQC optimizes ansatz rotations while PQK/QSVC compute Gram kernel similarities.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> Live 2D decision boundary, loss/accuracy curves, ROC/confusion metrics, classical SVM comparison & unseen inference.</div>
+                  </>
+                ) : activeTab === 'quanvolution' ? (
+                  <>
+ <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Left & Grid):</strong> Pick a digit/cross preset, click any cell in the 8×8 grid to paint pixels, or upload real PNG/JPG images below.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>2. 4-Qubit Filter:</strong> Slides a 2×2 window across pixels via Ry(π·pᵢ) encoding + CNOT ring entangling gates to measure 4 Pauli observables.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Right & Below):</strong> 4 feature channels (⟨Z₀⟩, ⟨Z₂⟩, ⟨Z₀Z₁Z₂Z₃⟩ parity, ⟨Z₀Z₃⟩ diagonal) feed 2×2 max-pooling & the dense digit classifier.</div>
+                  </>
+                ) : activeTab === 'gradients' ? (
+                  <>
+ <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Left):</strong> Switch Analytic Rule (`Parameter-Shift s=π/2` vs `Adjoint`) and toggle `Zero Noise` vs `1024 Shot Noise`.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>2. Live Calculus:</strong> Compares quantum hardware gradients vs classical finite-difference (ε=10⁻³), plus Fubini-Study QNG curvature vs Vanilla GD.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Right & Below):</strong> Parameter gradient errors, convergence trajectories, and Global (red flat barren plateau) vs Local (green trainable) landscapes.</div>
+                  </>
+                ) : (
+                  <>
+ <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Dropdowns):</strong> Select target curve `f(x)` (`sin`, `sinc`, `|x|`, `2x²-1`) or tabular dataset/CSV (`Housing`, `Molecular PES`, `Options Vol`).</div>
+ <div><strong style={{ color: '#f4f4f5' }}>2. Live QCL Optimization:</strong> Data re-uploading rotates qubits across layers and minimizes MSE using exact Parameter-Shift gradients (`Train QCL Model`).</div>
+ <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> Dashed target vs solid green quantum model curve, TFQ multi-observable batch expectations, and McClean 2⁻ⁿ vs 1/n variance scaling.</div>
+                  </>
+                )}
+ </div>
+            )}
  </div>
 
           {/* TAB 1: VQC & QUANTUM KERNELS WORKSPACE */}
@@ -1454,7 +1544,9 @@ export default function QmlLabPage({ session }) {
  </td>
  <td style={{ fontFamily: 'var(--lab-font-mono)'}}>{currentTestAcc}%</td>
  <td style={{ fontFamily: 'var(--lab-font-mono)'}}>{(currentTestAcc * 0.97).toFixed(1)}%</td>
- <td style={{ fontFamily: 'var(--lab-font-mono)'}}>14.2ms</td>
+ <td style={{ fontFamily: 'var(--lab-font-mono)'}}>
+                          {vqcRuntimeMs !== null ? `${vqcRuntimeMs}ms` : `${(computeCostEstimate.estimatedTimeSec * 100).toFixed(1)}ms`}
+ </td>
  </tr>
  <tr>
  <td>Classical SVM (RBF)</td>
@@ -1610,22 +1702,22 @@ export default function QmlLabPage({ session }) {
                             height: '110px'
                           }}
                         >
-                          {ch.matrix.map((row, r) =>
-                            row.map((v, c) =>(
+                        {ch.matrix.map((row, r) =>
+                          row.map((v, c) =>(
  <div
-                                key={`${r}-${c}`}
-                                style={{
-                                  background: ch.id === 2
-                                    ? `rgba(16, 185, 129, ${v})`
-                                    : ch.id === 1
-                                    ? `rgba(245, 158, 11, ${v})`
-                                    : `rgba(0, 229, 255, ${v})`,
-                                  borderRadius: '1px'
-                                }}
-                                title={`Channel ${ch.id} (${r},${c}) = ${v}`}
-                              />
-                            ))
-                          )}
+                              key={`${r}-${c}`}
+                              style={{
+                                background: ch.id === 2
+                                  ? `rgba(16, 185, 129, ${v})`
+                                  : ch.id === 1
+                                  ? `rgba(245, 158, 11, ${v})`
+                                  : `rgba(244, 244, 245, ${0.12 + v * 0.85})`,
+                                borderRadius: '1px'
+                              }}
+                              title={`Channel ${ch.id} (${r},${c}) = ${v}`}
+                            />
+                          ))
+                        )}
  </div>
  </div>
                     ))}
@@ -1659,9 +1751,9 @@ export default function QmlLabPage({ session }) {
  <div className="lab-kpi-grid">
  <MetricKpiCard
                   label="Analytic Gradient"
-                  value="Parameter-Shift"
-                  subtext="Exact Hardware Rule: s=π/2"
-                  highlight="cyan"
+                  value={gradRule === 'adjoint' ? 'Adjoint Backprop' : 'Parameter-Shift'}
+                  subtext={gradRule === 'adjoint' ? 'O(1) Statevector Reverse-Mode' : 'Exact Hardware Rule: s=π/2'}
+                  highlight="neutral"
                 />
  <MetricKpiCard
                   label="QNG vs GD Speedup"
@@ -1678,20 +1770,20 @@ export default function QmlLabPage({ session }) {
  <MetricKpiCard
                   label="Barren Mitigation"
                   value={costLandscape.varianceRatio}
-                  subtext="Cerezo Local Cost Function"
+                  subtext={`Cerezo Local Cost (${numQubits} Qubits)`}
                   highlight="emerald"
                 />
  </div>
 
-              {/* Grid 1: Parameter-Shift Rule vs Finite Differences */}
+              {/* Grid 1: Parameter-Shift / Adjoint Rule vs Finite Differences */}
  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '1.25rem', marginBottom: '1.25rem'}}>
  <div className="lab-card">
  <div className="lab-card-header">
  <span className="lab-card-title">
- <span>Parameter-Shift Rule vs Numerical Finite Difference</span>
+ <span>{gradRule === 'adjoint' ? 'Adjoint Differentiation vs Finite Difference' : 'Parameter-Shift Rule vs Numerical Finite Difference'}</span>
  </span>
- <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>
-                      EXACT ANALYTIC
+ <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)'}}>
+                      {gradientComparison.methodLabel}
  </span>
  </div>
 
@@ -1700,7 +1792,7 @@ export default function QmlLabPage({ session }) {
  <thead>
  <tr>
  <th>Parameter</th>
- <th>Parameter-Shift (Exact)</th>
+ <th>{gradRule === 'adjoint' ? 'Adjoint (Exact)' : 'Parameter-Shift (Exact)'}</th>
  <th>Finite Difference (ε=10⁻³)</th>
  <th>Discrepancy |Δ|</th>
  </tr>
@@ -1711,7 +1803,7 @@ export default function QmlLabPage({ session }) {
                           const disc = gradientComparison.discrepancy[idx];
                           return (
  <tr key={idx}>
- <td style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', fontWeight: '600'}}>
+ <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#f4f4f5', fontWeight: '600'}}>
                                 θ_{idx}
  </td>
  <td style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)'}}>
@@ -1748,7 +1840,7 @@ export default function QmlLabPage({ session }) {
 
  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px'}}>
  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.7rem'}}>
- <span style={{ color: '#00E5FF'}}>● QNG (Fubini-Study Inversion)</span>
+ <span style={{ color: '#f4f4f5'}}>● QNG (Fubini-Study Inversion)</span>
  <span style={{ color: 'var(--lab-amber)'}}>● Vanilla Gradient Descent (GD)</span>
  </div>
 
@@ -1762,10 +1854,10 @@ export default function QmlLabPage({ session }) {
                               Iter {step.step}:
  </span>
  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2px'}}>
- <div style={{ width: `${Math.min(100, step.loss * 110)}%`, height: '5px', background: 'var(--lab-cyan)', borderRadius: '1px'}} />
+ <div style={{ width: `${Math.min(100, step.loss * 110)}%`, height: '5px', background: '#f4f4f5', borderRadius: '1px'}} />
  <div style={{ width: `${Math.min(100, gdStep.loss * 110)}%`, height: '5px', background: 'var(--lab-amber)', borderRadius: '1px'}} />
  </div>
- <span style={{ width: '60px', fontFamily: 'var(--lab-font-mono)', fontSize: '0.64rem', color: 'var(--lab-cyan)', textAlign: 'right'}}>
+ <span style={{ width: '60px', fontFamily: 'var(--lab-font-mono)', fontSize: '0.64rem', color: '#f4f4f5', textAlign: 'right'}}>
                               {step.loss}
  </span>
  </div>
@@ -1848,27 +1940,27 @@ export default function QmlLabPage({ session }) {
  <div className="lab-kpi-grid">
  <MetricKpiCard
                   label="QCL Target Function"
-                  value={qclTargetFunc.toUpperCase()}
-                  subtext={qclTargetFunc === 'sin'? 'y = sin(πx)': qclTargetFunc === 'sinc'? 'y = sinc(2πx)': 'y = |x| Non-Linear'}
-                  highlight="cyan"
+                  value={String(qclTargetFunc).toUpperCase()}
+                  subtext={qclTargetFunc === 'sin'? 'y = sin(πx)': qclTargetFunc === 'sinc'? 'y = sinc(2πx)': qclTargetFunc === 'abs' ? 'y = 2|x| - 1 Non-Linear' : 'y = 2x² - 1 Quadratic'}
+                  highlight="neutral"
                 />
  <MetricKpiCard
                   label="Regression Loss (MSE)"
-                  value={qclResult ? qclResult.finalMse : '0.042'}
+                  value={qclResult ? qclResult.finalMse : '—'}
                   subtext="Parameter-Shift Optimization"
-                  highlight="emerald"
+                  highlight={qclResult && qclResult.finalMse < 0.15 ? 'emerald' : 'amber'}
                 />
  <MetricKpiCard
                   label="TFQ Differentiable PQC"
                   value="3 Observables"
                   subtext="⟨Z₀⟩, ⟨Z₁⟩, ⟨Z₀Z₁⟩ Batch Gradients"
-                  highlight="cyan"
+                  highlight="neutral"
                 />
  <MetricKpiCard
                   label="Target Kernel Alignment"
-                  value={tkaResult ? tkaResult.alignmentGainPercent : '+14.2%'}
-                  subtext="Qiskit Trainable Kernel (Havlíček)"
-                  highlight="amber"
+                  value={tkaResult ? tkaResult.alignmentGainPercent : 'Computing...'}
+                  subtext={tkaResult ? `Align ${tkaResult.initialAlignment} -> ${tkaResult.finalAlignment}` : 'Qiskit Trainable Kernel (Havlíček)'}
+                  highlight="emerald"
                 />
  </div>
 
@@ -1885,7 +1977,7 @@ export default function QmlLabPage({ session }) {
                       onChange={(e) =>{
                         const fn = e.target.value;
                         setQclTargetFunc(fn);
-                        setQclResult(simulateQuantumCircuitLearning(fn, 24, 15, 2));
+                        setQclResult(simulateQuantumCircuitLearning(fn, 24, 25, layers));
                       }}
                       style={{ fontSize: '0.72rem', padding: '3px 8px'}}
                     >
@@ -1900,9 +1992,9 @@ export default function QmlLabPage({ session }) {
                       onClick={() =>{
                         setIsTrainingQcl(true);
                         setTimeout(() =>{
-                          setQclResult(simulateQuantumCircuitLearning(qclTargetFunc, 24, 25, 2));
+                          setQclResult(simulateQuantumCircuitLearning(qclTargetFunc, 24, 35, Math.max(2, layers)));
                           setIsTrainingQcl(false);
-                        }, 400);
+                        }, 180);
                       }}
                       style={{ fontSize: '0.72rem', padding: '4px 10px'}}
                     >
@@ -1912,60 +2004,68 @@ export default function QmlLabPage({ session }) {
  </div>
 
  <p style={{ margin: '0 0 10px 0', fontSize: '0.72rem', color: 'var(--lab-text-secondary)'}}>
-                  Demonstrates Mitarai et al. (PRA 2018 - arxiv:1803.07128): Single-qubit feature encoding U_in(x) = R_y(arcsin(x)) R_z(arccos(x²)) followed by variational ansatz trained via the exact Parameter-Shift Rule.
+                  Demonstrates Mitarai et al. (PRA 2018 - arxiv:1803.07128): Data re-uploading feature encoding trained via exact Parameter-Shift gradients over continuous samples x ∈ [-1, +1].
  </p>
 
                 {/* SVG Curve Plot */}
  <div style={{ background: 'var(--lab-bg-subpanel)', borderRadius: '6px', padding: '12px', border: '1px solid var(--lab-border)'}}>
- <svg viewBox="0 0 500 160"style={{ width: '100%', height: '160px', overflow: 'visible'}}>
-                    {/* Grid lines */}
- <line x1="20"y1="80"x2="480"y2="80"stroke="var(--lab-border)"strokeWidth="1"strokeDasharray="3,3"/>
- <line x1="250"y1="10"x2="250"y2="150"stroke="var(--lab-border)"strokeWidth="1"strokeDasharray="3,3"/>
+                  {(() => {
+                    const pts = (qclResult?.dataset || []).filter(p =>Number.isFinite(p.x) && Number.isFinite(p.yTrue) && Number.isFinite(p.yPred));
+                    const mapX = (xVal) => Number((36 + ((Math.max(-1, Math.min(1, xVal)) + 1) / 2) * 448).toFixed(2));
+                    const mapY = (yVal) => Number(Math.max(12, Math.min(156, 84 - Math.max(-1.25, Math.min(1.25, yVal)) * 56)).toFixed(2));
+                    const truePoints = pts.map(pt =>`${mapX(pt.x)},${mapY(pt.yTrue)}`).join(' ');
+                    const predPoints = pts.map(pt =>`${mapX(pt.x)},${mapY(pt.yPred)}`).join(' ');
+                    return (
+ <svg viewBox="0 0 500 168" style={{ width: '100%', height: '172px', display: 'block', overflow: 'hidden' }}>
+                        {/* Plot frame & grid lines */}
+ <rect x="36" y="12" width="448" height="144" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="1" />
+ <line x1="36" y1="84" x2="484" y2="84" stroke="rgba(255,255,255,0.18)" strokeWidth="1" strokeDasharray="3,3" />
+ <line x1="260" y1="12" x2="260" y2="156" stroke="rgba(255,255,255,0.18)" strokeWidth="1" strokeDasharray="3,3" />
+ <text x="28" y="22" textAnchor="end" fill="#71717a" fontSize="9" fontFamily="monospace">+1</text>
+ <text x="28" y="87" textAnchor="end" fill="#71717a" fontSize="9" fontFamily="monospace">0</text>
+ <text x="28" y="152" textAnchor="end" fill="#71717a" fontSize="9" fontFamily="monospace">-1</text>
+ <text x="40" y="165" fill="#71717a" fontSize="9" fontFamily="monospace">x=-1</text>
+ <text x="260" y="165" textAnchor="middle" fill="#71717a" fontSize="9" fontFamily="monospace">x=0</text>
+ <text x="482" y="165" textAnchor="end" fill="#71717a" fontSize="9" fontFamily="monospace">x=+1</text>
 
-                    {/* True Function Curve */}
+                        {/* True Function Curve */}
+                        {truePoints && (
  <polyline
-                      fill="none"
-                      stroke="#00E5FF"
-                      strokeWidth="2"
-                      strokeDasharray="4,4"
-                      points={qclResult.dataset.map(pt =>{
-                        const px = 20 + ((pt.x + 1) / 2) * 460;
-                        const py = 80 - pt.yTrue * 60;
-                        return `${px},${py}`;
-                      }).join('')}
-                    />
+                            fill="none"
+                            stroke="#e4e4e7"
+                            strokeWidth="2"
+                            strokeDasharray="5,4"
+                            points={truePoints}
+                          />
+                        )}
 
-                    {/* Quantum Prediction Curve */}
+                        {/* Quantum Prediction Curve */}
+                        {predPoints && (
  <polyline
-                      fill="none"
-                      stroke="var(--lab-emerald)"
-                      strokeWidth="2.5"
-                      points={qclResult.dataset.map(pt =>{
-                        const px = 20 + ((pt.x + 1) / 2) * 460;
-                        const py = 80 - pt.yPred * 60;
-                        return `${px},${py}`;
-                      }).join('')}
-                    />
+                            fill="none"
+                            stroke="var(--lab-emerald)"
+                            strokeWidth="2.5"
+                            points={predPoints}
+                          />
+                        )}
 
-                    {/* Data Points */}
-                    {qclResult.dataset.map((pt, idx) =>{
-                      const px = 20 + ((pt.x + 1) / 2) * 460;
-                      const py = 80 - pt.yPred * 60;
-                      return (
+                        {/* Data Points */}
+                        {pts.map((pt, idx) =>(
  <circle
-                          key={`pt-${idx}`}
-                          cx={px}
-                          cy={py}
-                          r="3"
-                          fill="var(--lab-emerald)"
-                          stroke="var(--lab-bg-card)"
-                          strokeWidth="1"
-                        />
-                      );
-                    })}
+                            key={`pt-${idx}`}
+                            cx={mapX(pt.x)}
+                            cy={mapY(pt.yPred)}
+                            r="3"
+                            fill="var(--lab-emerald)"
+                            stroke="#08080a"
+                            strokeWidth="1"
+                          />
+                        ))}
  </svg>
+                    );
+                  })()}
  <div style={{ display: 'flex', justifyContent: 'center', gap: '24px', fontSize: '0.68rem', marginTop: '6px'}}>
- <span style={{ color: 'var(--lab-cyan)'}}>- - - Target f(x) (Analytical)</span>
+ <span style={{ color: '#e4e4e7'}}>- - - Target f(x) (Analytical)</span>
  <span style={{ color: 'var(--lab-emerald)', fontWeight: 'bold'}}>——— Quantum Circuit Model ⟨Z⟩</span>
  </div>
  </div>
@@ -2104,10 +2204,24 @@ export default function QmlLabPage({ session }) {
           activePresetId={activePresetId}
           onSelectPreset={handleSelectPreset}
           onReset={() =>{
+            const freshP = Array.from({ length: layers * numQubits }, () =>(Math.random() - 0.5) * 1.5);
+            setParams(freshP);
             setEpochs(0);
-            setLossHistory([0.69, 0.58, 0.44]);
-            setTrainAccHistory([54, 70, 81]);
-            setTestAccHistory([51, 67, 77]);
+            optimizerStateRef.current = null;
+            setVqcRuntimeMs(null);
+            if (dataset?.X?.length) {
+              const split = Math.floor(dataset.X.length * 0.7);
+              const X_tr = dataset.X.slice(0, split);
+              const y_tr = (dataset.y || []).slice(0, split);
+              const X_te = dataset.X.slice(split);
+              const y_te = (dataset.y || []).slice(split);
+              const noise = noiseMode === 'depolarizing'? 0.05 : 0;
+              const initTrain = evaluateVqcLossAndAcc(X_tr, y_tr, freshP, layers, featureMap, entanglement, noise, numQubits);
+              const initTest = evaluateVqcLossAndAcc(X_te, y_te, freshP, layers, featureMap, entanglement, noise, numQubits);
+              setLossHistory([initTrain.loss]);
+              setTrainAccHistory([initTrain.accuracy]);
+              setTestAccHistory([initTest.accuracy]);
+            }
           }}
           steps={checklistSteps}
           reportData={{

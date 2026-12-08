@@ -10,6 +10,11 @@
   SECRETS_SCAN_OMIT_KEYS = "VITE_SUPABASE_URL,VITE_SUPABASE_ANON_KEY,SUPABASE_URL,SUPABASE_ANON_KEY"
 
 [[redirects]]
+  from = "/api/pqc/inspect-tls"
+  to = "/.netlify/functions/inspect-tls"
+  status = 200
+
+[[redirects]]
   from = "/*"
   to = "/index.html"
   status = 200

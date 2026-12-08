@@ -820,7 +820,7 @@ export default function CryptographyLabPage({ session }) {
                   )
                 ) : activeTab === 'pqc' ? (
                   <>
- <div><strong style={{ color: '#f4f4f5' }}>1. Inputs:</strong> Edit server/app code, drag-and-drop repo configs, probe a real TLS domain (`localhost:8000`), or inspect the Auto Patch diff.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>1. Inputs:</strong> Edit server/app code, drag-and-drop repo configs, probe a real TLS domain (host:port), or inspect the Auto Patch diff.</div>
  <div><strong style={{ color: '#f4f4f5' }}>2. Live Audit:</strong> Parses RSA, ECDSA, ECDH, and weak hashes; computes surface-code physical qubits needed by Shor’s algorithm & HNDL risk.</div>
  <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> Readiness Score (0–100), prioritized CBOM table, NIST FIPS 203/204/205 replacements, and one-click PQC patch upgrade.</div>
                   </>
@@ -1379,7 +1379,7 @@ export default function CryptographyLabPage({ session }) {
 
                     {tlsError && (
  <div style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.35)', borderRadius: '6px', padding: '10px 12px', fontSize: '0.74rem', color: '#fca5a5', marginBottom: '10px' }}>
-                        <strong>Live TLS Probe Error:</strong> {tlsError}. Ensure the local FastAPI backend (`localhost:8000`) is running with outbound internet access.
+                        <strong>Live TLS Probe Error:</strong> {tlsError}. Ensure the FastAPI backend (<code>127.0.0.1:8000</code>) or Netlify function has outbound network access.
  </div>
                     )}
 

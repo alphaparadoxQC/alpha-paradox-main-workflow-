@@ -10,10 +10,10 @@ export default function QclTabularSection({
   const currentPreset = TABULAR_REGRESSION_PRESETS[qclPresetId] || TABULAR_REGRESSION_PRESETS.housing;
 
   const metrics = qclTabularResult?.metrics || {
-    mse: 0.024,
-    rmse: 0.155,
-    mae: 0.128,
-    r2: 0.884
+    mse: null,
+    rmse: null,
+    mae: null,
+    r2: null
   };
 
   const predictions = qclTabularResult?.predictions || [];
@@ -38,13 +38,10 @@ export default function QclTabularSection({
  </select>
  <button
             onClick={onUploadCsvClick}
+            className="lab-action-btn"
             style={{
-              padding: '3px 8px',
+              padding: '3px 10px',
               fontSize: '0.7rem',
-              background: 'rgba(0, 229, 255, 0.1)',
-              border: '1px solid rgba(0, 229, 255, 0.3)',
-              borderRadius: '4px',
-              color: '#00E5FF',
               cursor: 'pointer'
             }}
           >
@@ -73,7 +70,7 @@ export default function QclTabularSection({
         }}>
  <div style={{ fontSize: '0.62rem', color: 'var(--lab-text-muted)'}}>COEFFICIENT OF DETERMINATION</div>
  <div style={{ fontSize: '1.2rem', fontWeight: '700', color: '#10b981', marginTop: '2px'}}>
-            R² = {metrics.r2?.toFixed(3)}
+            R² = {metrics.r2 !== null ? metrics.r2?.toFixed(3) : '—'}
  </div>
  <div style={{ fontSize: '0.58rem', color: '#64748b'}}>Goodness-of-Fit (1.0 = Perfect)</div>
  </div>
@@ -86,8 +83,8 @@ export default function QclTabularSection({
           textAlign: 'center'
         }}>
  <div style={{ fontSize: '0.62rem', color: 'var(--lab-text-muted)'}}>MEAN ABSOLUTE ERROR</div>
- <div style={{ fontSize: '1.2rem', fontWeight: '700', color: 'var(--lab-cyan)', marginTop: '2px'}}>
-            MAE = {metrics.mae?.toFixed(4)}
+ <div style={{ fontSize: '1.2rem', fontWeight: '700', color: '#f4f4f5', marginTop: '2px'}}>
+            MAE = {metrics.mae !== null ? metrics.mae?.toFixed(4) : '—'}
  </div>
  <div style={{ fontSize: '0.58rem', color: '#64748b'}}>Average Absolute Deviation</div>
  </div>
@@ -101,7 +98,7 @@ export default function QclTabularSection({
         }}>
  <div style={{ fontSize: '0.62rem', color: 'var(--lab-text-muted)'}}>ROOT MEAN SQUARED ERROR</div>
  <div style={{ fontSize: '1.2rem', fontWeight: '700', color: '#fbbf24', marginTop: '2px'}}>
-            RMSE = {metrics.rmse?.toFixed(4)}
+            RMSE = {metrics.rmse !== null ? metrics.rmse?.toFixed(4) : '—'}
  </div>
  <div style={{ fontSize: '0.58rem', color: '#64748b'}}>L2 Penalty / Std Deviation</div>
  </div>
@@ -115,7 +112,7 @@ export default function QclTabularSection({
         }}>
  <div style={{ fontSize: '0.62rem', color: 'var(--lab-text-muted)'}}>MEAN SQUARED ERROR</div>
  <div style={{ fontSize: '1.2rem', fontWeight: '700', color: '#f87171', marginTop: '2px'}}>
-            MSE = {metrics.mse?.toFixed(4)}
+            MSE = {metrics.mse !== null ? metrics.mse?.toFixed(4) : '—'}
  </div>
  <div style={{ fontSize: '0.58rem', color: '#64748b'}}>Quadratic Loss Objective</div>
  </div>
