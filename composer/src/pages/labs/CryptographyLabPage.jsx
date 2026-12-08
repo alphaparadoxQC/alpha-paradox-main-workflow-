@@ -10,9 +10,11 @@ import {
   simulateTelecomQkdLink,
   simulateEndToEndEncryption,
   scanCodeForCbom,
-  scanLiveEndpoint,
+  inspectLiveEndpointTls,
   scanRepositoryFile,
+  inferPatchTargetLanguage,
   generateAutoRemediationPatch,
+  generatePatchedCode,
   computeMigrationPriority,
   getHybridTlsComparison,
   PQC_CODE_PRESETS,
@@ -76,16 +78,18 @@ export default function CryptographyLabPage({ session }) {
     [telecomDistanceKm, telecomRepRateMhz, telecomFiberLoss, eveEnabled, eveAttackType]
   );
 
-  // Dynamic GLLP Bounds tied directly to live channel QBER & Eve status (Bug 1 Fix)
+  // Dynamic GLLP Bounds tied directly to live channel QBER, photon loss, and Eve status
   const gllpBounds = useMemo(() =>
     computeGllpDecoyBounds({
       mu: 0.5,
       nu: 0.1,
+      photonLossRate,
+      channelTransmissivity: qkdMode === 'telecom' ? telecomResult.etaChannel : null,
       isEavesdropperDetected: qkdResult.isEavesdropperDetected,
       qber: qkdResult.qber,
       eveAttackType
     }),
-    [qkdResult.isEavesdropperDetected, qkdResult.qber, eveAttackType]
+    [qkdResult.isEavesdropperDetected, qkdResult.qber, eveAttackType, photonLossRate, qkdMode, telecomResult.etaChannel]
   );
 
   // Plaintext Encryption Demo Output
@@ -104,7 +108,12 @@ export default function CryptographyLabPage({ session }) {
   const [customCode, setCustomCode] = useState(PQC_CODE_PRESETS.tls.code);
   const [liveEndpointInput, setLiveEndpointInput] = useState('api.hdfcbank.com:443');
   const [liveEndpointResult, setLiveEndpointResult] = useState(null);
+  const [tlsScanning, setTlsScanning] = useState(false);
+  const [tlsError, setTlsError] = useState(null);
   const [uploadedFileName, setUploadedFileName] = useState('');
+  const [isDragActive, setIsDragActive] = useState(false);
+  const [showGuide, setShowGuide] = useState(true);
+  const [patchCopied, setPatchCopied] = useState(false);
   const [cbomResult, setCbomResult] = useState(() =>scanCodeForCbom(PQC_CODE_PRESETS.tls.code));
 
   // ── Tab C Config (SeQUeNCe Quantum Network & Repeaters) ──
@@ -169,24 +178,60 @@ export default function CryptographyLabPage({ session }) {
     handleScanCode(code);
   };
 
-  const handleLiveEndpointScan = () =>{
-    const res = scanLiveEndpoint(liveEndpointInput);
-    setLiveEndpointResult(res);
-    setCbomResult(res.scanResult);
+  const handleLiveEndpointScan = async () =>{
+    setTlsScanning(true);
+    setTlsError(null);
+    try {
+      const res = await inspectLiveEndpointTls(liveEndpointInput);
+      setLiveEndpointResult(res);
+      setCbomResult(res.scanResult);
+    } catch (err) {
+      setLiveEndpointResult(null);
+      setTlsError(err.message || 'Could not reach backend TLS inspector at localhost:8000.');
+    } finally {
+      setTlsScanning(false);
+    }
   };
 
-  const handleFileUpload = (e) =>{
-    const file = e.target.files?.[0];
+  const processUploadedFile = (file) =>{
     if (!file) return;
     setUploadedFileName(file.name);
     const reader = new FileReader();
     reader.onload = (event) =>{
-      const content = event.target?.result || '';
+      const content = String(event.target?.result || '');
       setCustomCode(content);
       const res = scanRepositoryFile(file.name, content);
       setCbomResult(res);
     };
     reader.readAsText(file);
+  };
+
+  const handleFileUpload = (e) =>{
+    processUploadedFile(e.target.files?.[0]);
+  };
+
+  const handleDropFile = (e) =>{
+    e.preventDefault();
+    setIsDragActive(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file) processUploadedFile(file);
+  };
+
+  const activePatchTarget = useMemo(() =>
+    inferPatchTargetLanguage(customCode, selectedPqcPreset, uploadedFileName),
+    [customCode, selectedPqcPreset, uploadedFileName]
+  );
+
+  const activePatchDiff = useMemo(() =>
+    generateAutoRemediationPatch(enrichedFindings[0]?.id || 'CBOM-01', activePatchTarget),
+    [enrichedFindings, activePatchTarget]
+  );
+
+  const handleApplyPatch = () =>{
+    const patched = generatePatchedCode(activePatchTarget);
+    setCustomCode(patched);
+    setCbomResult(scanCodeForCbom(patched));
+    setPqcInputMode('code');
   };
 
   // Bridge to Composer Studio
@@ -312,14 +357,6 @@ export default function CryptographyLabPage({ session }) {
                Notebook
  </button>
  <button
-              onClick={handleOpenInComposer}
-              className="lab-action-btn"
-              title="Push QKD polarization / Bell-state circuit into Composer Studio"
-              style={{ fontSize: '0.74rem', padding: '4px 10px', background: '#08080a', borderColor: 'rgba(255, 255, 255, 0.22)', color: '#f4f4f5'}}
-            >
-               Composer
- </button>
- <button
               onClick={() =>setExportModalOpen(true)}
               className="lab-action-btn primary"
               title="Export CycloneDX 1.6 CBOM, SARIF 2.1.0, ETSI QKD KMS JSON, and Board-Ready Audit Report"
@@ -393,9 +430,9 @@ export default function CryptographyLabPage({ session }) {
                         value={protocol}
                         onChange={(e) =>setProtocol(e.target.value)}
                       >
- <option value="Decoy-BB84">Decoy-State BB84 (PNS Defense - Hwang 2003)</option>
- <option value="BB84">BB84 (4-State Polarization)</option>
- <option value="E91">E91 (Entangled Bell Pairs)</option>
+ <option value="Decoy-BB84">Decoy-State BB84 (PNS · Hwang 2003)</option>
+ <option value="BB84">BB84 (Single-Intensity Polarization)</option>
+ <option value="E91">E91 (Entangled Bell CHSH Test)</option>
  <option value="Teleportation">Quantum Teleportation Channel</option>
  </select>
  </div>
@@ -745,6 +782,59 @@ export default function CryptographyLabPage({ session }) {
 
         {/* Center Workspace */}
  <main className="lab-center-workspace">
+          {/* Plain-English Input -> Physics -> Output Guide */}
+ <div className="lab-card" style={{ marginBottom: '1rem', padding: '10px 14px', background: '#08080a' }}>
+ <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+ <span style={{ fontSize: '0.72rem', fontWeight: '600', color: '#f4f4f5', letterSpacing: '0.03em' }}>
+                {activeTab === 'qkd'
+                  ? (qkdMode === 'educational'
+                    ? 'QKD Guide: How Quantum Key Distribution Generates & Verifies a Secret Key'
+                    : 'Telecom QKD Guide: Fiber Link Attenuation & ETSI 014 Key Delivery')
+                  : activeTab === 'pqc'
+                    ? 'PQC CBOM Guide: Auditing Classical Crypto Against Shor’s Quantum Algorithm'
+                    : 'Quantum Repeaters Guide: Extending Entanglement Past Fiber Loss Limits'}
+ </span>
+ <button
+                onClick={() =>setShowGuide(!showGuide)}
+                className="lab-action-btn"
+                style={{ fontSize: '0.68rem', padding: '2px 8px' }}
+              >
+                {showGuide ? 'Hide Guide' : 'Show Guide'}
+ </button>
+ </div>
+            {showGuide && (
+ <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px', marginTop: '8px', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: '0.7rem', color: 'var(--lab-text-secondary)', lineHeight: 1.45 }}>
+                {activeTab === 'qkd' ? (
+                  qkdMode === 'educational' ? (
+                    <>
+ <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Left):</strong> Choose QKD protocol, pulse count, noise/loss, and toggle whether Eve eavesdrops via Intercept-Resend, PNS multi-photon tap, or Beam-Splitting.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>2. Live Physics:</strong> Alice & Bob compare bases (+ / ×). Measurements by Eve disturb qubits and raise QBER or trigger Decoy/Bell CHSH checks.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> If QBER ≤ 11% and checks pass, Cascade + Hashing distill a secure Hex Key for the Alice → Bob cipher; above 11% it aborts.</div>
+                    </>
+                  ) : (
+                    <>
+ <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Left):</strong> Set dark-fiber length (km), laser pulse rate (MHz), and whether Eve taps the fiber line.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>2. Live Physics:</strong> Calculates exponential optical fiber loss (-0.20 dB/km), SNSPD detector clicks, dark counts, and telecom QBER.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> Net kbps key rate and live ETSI GS QKD 014 REST KMS JSON payload ready for IPsec/MACsec encryptors.</div>
+                    </>
+                  )
+                ) : activeTab === 'pqc' ? (
+                  <>
+ <div><strong style={{ color: '#f4f4f5' }}>1. Inputs:</strong> Edit server/app code, drag-and-drop repo configs, probe a real TLS domain (`localhost:8000`), or inspect the Auto Patch diff.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>2. Live Audit:</strong> Parses RSA, ECDSA, ECDH, and weak hashes; computes surface-code physical qubits needed by Shor’s algorithm & HNDL risk.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> Readiness Score (0–100), prioritized CBOM table, NIST FIPS 203/204/205 replacements, and one-click PQC patch upgrade.</div>
+                  </>
+                ) : (
+                  <>
+ <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Left):</strong> Set total fiber link distance, repeater stations, fiber loss (dB/km), memory T₂ time, and Bell-State Measurement (BSM) efficiency.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>2. Live Physics:</strong> Splits long fiber into shorter hops (~15.1 km is the 50% attenuation optimum), models memory decoherence during light travel, and swaps entanglement.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> End-to-end Entangled Pair Rate (Hz), Raw Swapped Fidelity, and Purified Fidelity boosted by BBPSSW distillation.</div>
+                  </>
+                )}
+ </div>
+            )}
+ </div>
+
           {activeTab === 'qkd'? (
             /* TAB A: QKD SIMULATOR VIEW */
  <>
@@ -762,13 +852,33 @@ export default function CryptographyLabPage({ session }) {
                       label="Sifted Key Bits"
                       value={`${qkdResult.siftedLength} / ${bitCount}`}
                       subtext={`${((qkdResult.siftedLength / bitCount) * 100).toFixed(0)}% Basis Match`}
-                      highlight="cyan"
+                      highlight="neutral"
                     />
  <MetricKpiCard
-                      label="Decoy-State Error"
-                      value={`${qkdResult.decoyQber}%`}
-                      subtext="Photon Number Splitting Guard"
-                      highlight={qkdResult.decoyQber >15 ? 'amber': 'cyan'}
+                      label={protocol === 'E91' ? 'CHSH Bell Parameter (S)' : protocol === 'Teleportation' ? 'Bell State Fidelity' : 'Decoy-State Error'}
+                      value={
+                        protocol === 'E91'
+                          ? `${qkdResult.bellChshS}`
+                          : protocol === 'Teleportation'
+                            ? `${(qkdResult.teleportFidelity * 100).toFixed(1)}%`
+                            : protocol === 'Decoy-BB84'
+                              ? `${qkdResult.decoyQber}%`
+                              : 'N/A (No Decoy)'
+                      }
+                      subtext={
+                        protocol === 'E91'
+                          ? (qkdResult.bellChshS > 2.0 ? 'Entangled (S > 2.00)' : 'Local Realism Limit (S ≤ 2)')
+                          : protocol === 'Teleportation'
+                            ? 'Quantum State Overlap F ≥ 85%'
+                            : protocol === 'Decoy-BB84'
+                              ? 'Photon Number Splitting Guard'
+                              : 'Use Decoy-BB84 for PNS Guard'
+                      }
+                      highlight={
+                        (protocol === 'E91' && qkdResult.bellChshS <= 2.0) || (protocol === 'Teleportation' && qkdResult.teleportFidelity < 0.85)
+                          ? 'red'
+                          : qkdResult.decoyQber > 15 ? 'amber' : 'emerald'
+                      }
                     />
  <MetricKpiCard
                       label="Security Verdict"
@@ -784,16 +894,17 @@ export default function CryptographyLabPage({ session }) {
  <span className="lab-card-title">
  <span>Sifted Photon Sequence & Raw Key</span>
  </span>
- <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>
+ <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: '#e4e4e7'}}>
                         Raw Sifted Key: {qkdResult.finalKeyHex}
  </span>
  </div>
 
- <div style={{ maxHeight: '160px', overflowY: 'auto'}}>
+ <div style={{ maxHeight: '185px', overflowY: 'auto'}}>
  <table className="lab-table">
  <thead>
  <tr>
  <th># Pulse</th>
+ <th>Intensity</th>
  <th>Alice Bit</th>
  <th>Alice Basis</th>
  <th>Eve Basis</th>
@@ -807,18 +918,22 @@ export default function CryptographyLabPage({ session }) {
                             const match = qkdResult.aliceBases[idx] === qkdResult.bobBases[idx];
                             const err = match && bit !== qkdResult.bobMeasurements[idx];
                             const isLost = qkdResult.bobMeasurements[idx] === null;
+                            const pulseType = qkdResult.pulseIntensities?.[idx] || 'signal';
                             return (
  <tr key={idx} style={{ background: isLost ? 'rgba(100, 116, 139, 0.15)': err ? 'rgba(239, 68, 68, 0.12)': ''}}>
  <td style={{ fontFamily: 'var(--lab-font-mono)'}}>{idx + 1}</td>
- <td style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>{bit}</td>
+ <td style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.66rem', color: pulseType === 'decoy' ? 'var(--lab-amber)' : 'var(--lab-text-secondary)' }}>
+                                  {pulseType}
+ </td>
+ <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#f4f4f5'}}>{bit}</td>
  <td style={{ fontFamily: 'var(--lab-font-mono)'}}>{qkdResult.aliceBases[idx]}</td>
  <td style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-amber)'}}>{qkdResult.eves?.[0]?.bases?.[idx] || '-'}</td>
  <td style={{ fontFamily: 'var(--lab-font-mono)'}}>{qkdResult.bobBases[idx]}</td>
  <td style={{ fontFamily: 'var(--lab-font-mono)', color: isLost ? 'var(--lab-text-muted)': err ? 'var(--lab-red)': 'var(--lab-emerald)'}}>
                                   {isLost ? '∅ Lost': qkdResult.bobMeasurements[idx]}
  </td>
- <td style={{ fontFamily: 'var(--lab-font-mono)', color: isLost ? 'var(--lab-text-muted)': match ? 'var(--lab-emerald)': 'var(--lab-text-muted)'}}>
-                                  {isLost ? '— Photon Lost': match ? (err ? 'ERR ERROR (Eve)': 'SIFTED') : '— Discarded'}
+ <td style={{ fontFamily: 'var(--lab-font-mono)', color: isLost ? 'var(--lab-text-muted)': match ? (err ? 'var(--lab-red)' : 'var(--lab-emerald)') : 'var(--lab-text-muted)'}}>
+                                  {isLost ? '— Photon Lost': match ? (err ? 'ERR (Eve / Noise)': 'SIFTED') : '— Discarded'}
  </td>
  </tr>
                             );
@@ -1121,26 +1236,26 @@ export default function CryptographyLabPage({ session }) {
  <MetricKpiCard
                   label="Vulnerabilities Found"
                   value={cbomResult.totalVulnerabilities}
-                  subtext={`${cbomResult.criticalCount} Critical (Shor Vulnerable)`}
-                  highlight="red"
+                  subtext={cbomResult.totalVulnerabilities === 0 ? 'Zero Shor-Vulnerable Primitives' : `${cbomResult.criticalCount} Critical (Shor Vulnerable)`}
+                  highlight={cbomResult.totalVulnerabilities === 0 ? 'emerald' : 'red'}
                 />
  <MetricKpiCard
                   label="Post-Quantum Readiness"
                   value={`${cbomResult.postQuantumReadinessScore}/100`}
                   subtext="NIST IR 8547 Standard"
-                  highlight={cbomResult.postQuantumReadinessScore >50 ? 'emerald': 'amber'}
+                  highlight={cbomResult.postQuantumReadinessScore >= 80 ? 'emerald' : cbomResult.postQuantumReadinessScore > 50 ? 'neutral' : 'amber'}
                 />
  <MetricKpiCard
-                  label="Recommended PQC KEM"
-                  value="ML-KEM-768"
+                  label="Key Encapsulation (KEM)"
+                  value={cbomResult.pqcAdopted?.some(p => p.includes('ML-KEM')) ? 'ML-KEM Active' : 'ML-KEM-768 Target'}
                   subtext="NIST FIPS 203 (Kyber)"
-                  highlight="cyan"
+                  highlight={cbomResult.pqcAdopted?.some(p => p.includes('ML-KEM')) ? 'emerald' : 'neutral'}
                 />
  <MetricKpiCard
-                  label="Recommended Signature"
-                  value="ML-DSA-65"
-                  subtext="NIST FIPS 204 (Dilithium)"
-                  highlight="cyan"
+                  label="Digital Signature"
+                  value={cbomResult.pqcAdopted?.some(p => p.includes('ML-DSA') || p.includes('SLH-DSA')) ? 'PQC Signed' : 'ML-DSA-65 Target'}
+                  subtext="NIST FIPS 204 / 205"
+                  highlight={cbomResult.pqcAdopted?.some(p => p.includes('ML-DSA') || p.includes('SLH-DSA')) ? 'emerald' : 'neutral'}
                 />
  </div>
 
@@ -1151,8 +1266,8 @@ export default function CryptographyLabPage({ session }) {
  <span>
                       {pqcInputMode === 'code'&& 'Live Editable Code / Config Input'}
                       {pqcInputMode === 'upload'&& 'Repository & File Ingestion Dropzone'}
-                      {pqcInputMode === 'endpoint'&& 'Live TLS Domain Endpoint Probe'}
-                      {pqcInputMode === 'patch'&& 'Auto-Remediation Unified Diff Patch'}
+                      {pqcInputMode === 'endpoint'&& 'Live TLS Domain Endpoint Probe (Real Socket Handshake)'}
+                      {pqcInputMode === 'patch'&& `Auto-Remediation Diff (${activePatchTarget.toUpperCase()} Target)`}
  </span>
  </span>
  <div style={{ display: 'flex', gap: '8px', alignItems: 'center'}}>
@@ -1163,15 +1278,6 @@ export default function CryptographyLabPage({ session }) {
                         style={{ fontSize: '0.68rem', padding: '3px 10px'}}
                       >
                         Re-Scan CBOM
- </button>
-                    )}
-                    {pqcInputMode === 'endpoint'&& (
- <button
-                        className="lab-action-btn primary"
-                        onClick={handleLiveEndpointScan}
-                        style={{ fontSize: '0.68rem', padding: '3px 10px'}}
-                      >
-                         Inspect Endpoint
  </button>
                     )}
  </div>
@@ -1202,18 +1308,24 @@ export default function CryptographyLabPage({ session }) {
                 )}
 
                 {pqcInputMode === 'upload'&& (
- <div style={{
-                    border: '2px dashed rgba(0, 229, 255, 0.3)',
-                    borderRadius: '8px',
-                    padding: '2rem',
-                    textAlign: 'center',
-                    background: 'rgba(0, 229, 255, 0.03)'
-                  }}>
-<div style={{ fontSize: '0.85rem', color: '#f1f5f9', fontWeight: '600'}}>
-                      Drag and drop your repository files or configuration here
+ <div
+                    onDragOver={(e) =>{ e.preventDefault(); setIsDragActive(true); }}
+                    onDragLeave={() =>setIsDragActive(false)}
+                    onDrop={handleDropFile}
+                    style={{
+                      border: isDragActive ? '2px dashed #ffffff' : '2px dashed rgba(255, 255, 255, 0.24)',
+                      borderRadius: '8px',
+                      padding: '2rem',
+                      textAlign: 'center',
+                      background: isDragActive ? 'rgba(255, 255, 255, 0.06)' : '#050507',
+                      transition: 'all 0.15s ease'
+                    }}
+                  >
+ <div style={{ fontSize: '0.85rem', color: '#f1f5f9', fontWeight: '600'}}>
+                      {isDragActive ? 'Drop file to scan immediately' : 'Drag and drop your repository files or configuration here'}
  </div>
  <p style={{ fontSize: '0.72rem', color: '#94a3b8', margin: '4px 0 14px 0'}}>
-                      Supports <code>pom.xml</code>, <code>package.json</code>, <code>requirements.txt</code>, <code>.pem</code>certificates, <code>.conf</code>, <code>.py</code>, <code>.java</code>
+                      Supports <code>pom.xml</code>, <code>package.json</code>, <code>requirements.txt</code>, <code>.pem</code> certificates, <code>.conf</code>, <code>.py</code>, <code>.java</code>
  </p>
  <input
                       type="file"
@@ -1231,7 +1343,7 @@ export default function CryptographyLabPage({ session }) {
  </label>
                     {uploadedFileName && (
  <div style={{ marginTop: '10px', fontSize: '0.74rem', color: 'var(--lab-emerald)'}}>
-                        Scanned file: <strong>{uploadedFileName}</strong>
+                        Scanned file: <strong>{uploadedFileName}</strong> ({cbomResult.totalVulnerabilities} vulnerabilities detected)
  </div>
                     )}
  </div>
@@ -1244,7 +1356,7 @@ export default function CryptographyLabPage({ session }) {
                         type="text"
                         value={liveEndpointInput}
                         onChange={(e) =>setLiveEndpointInput(e.target.value)}
-                        placeholder="e.g. api.bank.com:443"
+                        placeholder="e.g. api.hdfcbank.com:443 or cloudflare.com:443"
                         style={{
                           flex: 1,
                           padding: '8px 12px',
@@ -1259,31 +1371,43 @@ export default function CryptographyLabPage({ session }) {
  <button
                         className="lab-action-btn primary"
                         onClick={handleLiveEndpointScan}
+                        disabled={tlsScanning}
                       >
-                        Inspect TLS Endpoint
+                        {tlsScanning ? 'Handshaking...' : 'Inspect TLS Endpoint'}
  </button>
  </div>
 
+                    {tlsError && (
+ <div style={{ background: 'rgba(239, 68, 68, 0.1)', border: '1px solid rgba(239, 68, 68, 0.35)', borderRadius: '6px', padding: '10px 12px', fontSize: '0.74rem', color: '#fca5a5', marginBottom: '10px' }}>
+                        <strong>Live TLS Probe Error:</strong> {tlsError}. Ensure the local FastAPI backend (`localhost:8000`) is running with outbound internet access.
+ </div>
+                    )}
+
                     {liveEndpointResult && (
  <div style={{ background: 'var(--lab-bg-subpanel)', padding: '12px', borderRadius: '6px', border: '1px solid var(--lab-border)'}}>
- <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '10px', fontSize: '0.72rem'}}>
+ <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '10px', fontSize: '0.72rem'}}>
  <div>
- <div style={{ color: 'var(--lab-text-secondary)'}}>Host & Port:</div>
- <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', fontWeight: 'bold'}}>{liveEndpointResult.endpoint}</div>
+ <div style={{ color: 'var(--lab-text-secondary)'}}>Host & Resolved IP:</div>
+ <div style={{ fontFamily: 'var(--lab-font-mono)', color: '#f4f4f5', fontWeight: 'bold'}}>{liveEndpointResult.endpoint} ({liveEndpointResult.ipAddress})</div>
  </div>
  <div>
- <div style={{ color: 'var(--lab-text-secondary)'}}>TLS Version:</div>
- <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)', fontWeight: 'bold'}}>{liveEndpointResult.tlsVersion}</div>
+ <div style={{ color: 'var(--lab-text-secondary)'}}>TLS & Key Exchange:</div>
+ <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)', fontWeight: 'bold'}}>{liveEndpointResult.tlsVersion} · {liveEndpointResult.keyExchange}</div>
  </div>
  <div>
- <div style={{ color: 'var(--lab-text-secondary)'}}>Cipher Suite:</div>
- <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-amber)', fontWeight: 'bold'}}>{liveEndpointResult.cipherSuite}</div>
+ <div style={{ color: 'var(--lab-text-secondary)'}}>Leaf Certificate:</div>
+ <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-amber)', fontWeight: 'bold'}}>{liveEndpointResult.certificateChain?.algorithm} · {liveEndpointResult.cipherSuite}</div>
  </div>
  <div>
  <div style={{ color: 'var(--lab-text-secondary)'}}>HNDL Exposure:</div>
- <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-red)', fontWeight: 'bold'}}>CRITICAL</div>
+ <div style={{ fontFamily: 'var(--lab-font-mono)', color: liveEndpointResult.hndlExposure?.startsWith('LOW') ? 'var(--lab-emerald)' : 'var(--lab-red)', fontWeight: 'bold'}}>{liveEndpointResult.hndlExposure}</div>
  </div>
  </div>
+                        {liveEndpointResult.certificateChain?.issuer && (
+ <div style={{ marginTop: '8px', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.06)', fontSize: '0.68rem', color: 'var(--lab-text-secondary)', fontFamily: 'var(--lab-font-mono)' }}>
+                            Issuer: {liveEndpointResult.certificateChain.issuer} | Valid Until: {liveEndpointResult.certificateChain.validUntil}
+ </div>
+                        )}
  </div>
                     )}
  </div>
@@ -1291,20 +1415,30 @@ export default function CryptographyLabPage({ session }) {
 
                 {pqcInputMode === 'patch'&& (
  <div>
- <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px'}}>
+ <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', gap: '8px', flexWrap: 'wrap' }}>
  <span style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)'}}>
-                        Nginx / OpenSSL Unified Diff Upgrade Patch (X25519+ML-KEM-768 & ML-DSA-65)
+                        Context-Aware PQC Upgrade Diff ({activePatchTarget.toUpperCase()} &rarr; NIST FIPS 203 ML-KEM-768 / FIPS 204 ML-DSA-65)
  </span>
+ <div style={{ display: 'flex', gap: '6px' }}>
  <button
-                        className="lab-action-btn"
-                        onClick={() =>{
-                          navigator.clipboard.writeText(generateAutoRemediationPatch('CBOM-01', 'nginx'));
-                          alert('Auto-remediation patch copied to clipboard!');
-                        }}
-                        style={{ fontSize: '0.68rem', padding: '2px 8px'}}
-                      >
-                         Copy Patch
+                          className="lab-action-btn"
+                          onClick={() =>{
+                            navigator.clipboard.writeText(activePatchDiff);
+                            setPatchCopied(true);
+                            setTimeout(() =>setPatchCopied(false), 1800);
+                          }}
+                          style={{ fontSize: '0.68rem', padding: '2px 8px'}}
+                        >
+                           {patchCopied ? 'Copied!' : 'Copy Patch'}
  </button>
+ <button
+                          className="lab-action-btn primary"
+                          onClick={handleApplyPatch}
+                          style={{ fontSize: '0.68rem', padding: '2px 10px'}}
+                        >
+                           Apply Patch & Re-Scan
+ </button>
+ </div>
  </div>
  <pre style={{
                       margin: 0,
@@ -1314,16 +1448,16 @@ export default function CryptographyLabPage({ session }) {
                       borderRadius: '4px',
                       fontFamily: 'var(--lab-font-mono)',
                       fontSize: '0.74rem',
-                      color: '#38bdf8',
+                      color: '#e4e4e7',
                       overflowX: 'auto'
                     }}>
-                      {generateAutoRemediationPatch('CBOM-01', 'nginx')}
+                      {activePatchDiff}
  </pre>
  </div>
                 )}
  </div>
 
-              {/* Full-Width Spacious CBOM Table (Fix for Bug 3 - No Truncation) */}
+              {/* Full-Width Spacious CBOM Table */}
  <div className="lab-card"style={{ marginBottom: '1.25rem'}}>
  <div className="lab-card-header">
  <span className="lab-card-title">
@@ -1333,12 +1467,12 @@ export default function CryptographyLabPage({ session }) {
  <button
                       onClick={() =>setExportModalOpen(true)}
                       className="lab-action-btn"
-                      style={{ fontSize: '0.68rem', padding: '3px 10px', borderColor: 'var(--lab-cyan)', color: 'var(--lab-cyan)'}}
+                      style={{ fontSize: '0.68rem', padding: '3px 10px', borderColor: 'rgba(255,255,255,0.22)', color: '#f4f4f5'}}
                     >
                        Export CycloneDX 1.6 / SARIF
  </button>
- <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-red)'}}>
-                      Shor Threat Active
+ <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: cbomResult.totalVulnerabilities === 0 ? 'var(--lab-emerald)' : 'var(--lab-red)'}}>
+                      {cbomResult.totalVulnerabilities === 0 ? 'PQC Compliant' : 'Shor Threat Active'}
  </span>
  </div>
  </div>
@@ -1359,7 +1493,13 @@ export default function CryptographyLabPage({ session }) {
  </tr>
  </thead>
  <tbody>
-                      {enrichedFindings.map(f =>(
+                      {enrichedFindings.length === 0 ? (
+ <tr>
+ <td colSpan={9} style={{ textAlign: 'center', padding: '16px', color: 'var(--lab-emerald)', fontFamily: 'var(--lab-font-mono)' }}>
+                            No quantum-vulnerable classical primitives detected{cbomResult.pqcAdopted?.length ? ` — Active PQC: ${cbomResult.pqcAdopted.join(', ')}` : ' — Readiness 100/100'}.
+ </td>
+ </tr>
+                      ) : enrichedFindings.map(f =>(
  <tr key={f.id}>
  <td style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-red)', fontWeight: '700'}}>
                             {f.algorithm}
@@ -1589,11 +1729,11 @@ export default function CryptographyLabPage({ session }) {
  </p>
 
                 {/* Network Topology Visualization */}
- <div style={{ background: 'var(--lab-bg-subpanel)', padding: '16px', borderRadius: '6px', border: '1px solid var(--lab-border)', marginBottom: '14px'}}>
+ <div style={{ background: 'var(--lab-bg-subpanel)', padding: '20px 16px 16px', borderRadius: '6px', border: '1px solid var(--lab-border)', marginBottom: '14px'}}>
  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', position: 'relative'}}>
                     {/* Alice Node */}
  <div style={{ textAlign: 'center', zIndex: 2 }}>
- <div style={{ width: '42px', height: '42px', borderRadius: '50%', background: 'rgba(0, 229, 255, 0.2)', border: '2px solid var(--lab-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 4px auto', fontWeight: 'bold', color: 'var(--lab-cyan)'}}>
+ <div style={{ width: '42px', height: '42px', borderRadius: '50%', background: 'rgba(255, 255, 255, 0.08)', border: '2px solid rgba(255, 255, 255, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 4px auto', fontWeight: 'bold', color: '#f4f4f5'}}>
                         A
  </div>
  <div style={{ fontSize: '0.72rem', fontWeight: '600'}}>Alice</div>
@@ -1603,13 +1743,13 @@ export default function CryptographyLabPage({ session }) {
                     {/* Repeater Hops */}
                     {Array.from({ length: numRepeaters }).map((_, idx) =>(
  <React.Fragment key={`rep-${idx}`}>
- <div style={{ flex: 1, height: '2px', background: 'dashed 2px var(--lab-cyan)', margin: '0 8px', position: 'relative'}}>
- <span style={{ position: 'absolute', top: '-14px', left: '35%', fontSize: '0.6rem', color: 'var(--lab-text-muted)', fontFamily: 'var(--lab-font-mono)'}}>
+ <div style={{ flex: 1, height: '0px', borderTop: '2px dashed rgba(255, 255, 255, 0.35)', margin: '0 8px', position: 'relative'}}>
+ <span style={{ position: 'absolute', top: '-18px', left: '50%', transform: 'translateX(-50%)', fontSize: '0.62rem', color: '#a1a1aa', fontFamily: 'var(--lab-font-mono)', whiteSpace: 'nowrap'}}>
                             {repeaterResult.segmentDistanceKm} km
  </span>
  </div>
  <div style={{ textAlign: 'center', zIndex: 2 }}>
- <div style={{ width: '38px', height: '38px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.2)', border: '2px solid var(--lab-emerald)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 4px auto', fontSize: '0.75rem', fontWeight: 'bold', color: 'var(--lab-emerald)'}}>
+ <div style={{ width: '38px', height: '38px', borderRadius: '8px', background: 'rgba(16, 185, 129, 0.16)', border: '2px solid var(--lab-emerald)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 4px auto', fontSize: '0.75rem', fontWeight: 'bold', color: 'var(--lab-emerald)'}}>
                             R{idx + 1}
  </div>
  <div style={{ fontSize: '0.7rem', fontWeight: '600'}}>Repeater {idx + 1}</div>
@@ -1619,15 +1759,15 @@ export default function CryptographyLabPage({ session }) {
                     ))}
 
                     {/* Final segment */}
- <div style={{ flex: 1, height: '2px', background: 'dashed 2px var(--lab-cyan)', margin: '0 8px', position: 'relative'}}>
- <span style={{ position: 'absolute', top: '-14px', left: '35%', fontSize: '0.6rem', color: 'var(--lab-text-muted)', fontFamily: 'var(--lab-font-mono)'}}>
+ <div style={{ flex: 1, height: '0px', borderTop: '2px dashed rgba(255, 255, 255, 0.35)', margin: '0 8px', position: 'relative'}}>
+ <span style={{ position: 'absolute', top: '-18px', left: '50%', transform: 'translateX(-50%)', fontSize: '0.62rem', color: '#a1a1aa', fontFamily: 'var(--lab-font-mono)', whiteSpace: 'nowrap'}}>
                         {repeaterResult.segmentDistanceKm} km
  </span>
  </div>
 
                     {/* Bob Node */}
  <div style={{ textAlign: 'center', zIndex: 2 }}>
- <div style={{ width: '42px', height: '42px', borderRadius: '50%', background: 'rgba(0, 229, 255, 0.2)', border: '2px solid var(--lab-cyan)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 4px auto', fontWeight: 'bold', color: 'var(--lab-cyan)'}}>
+ <div style={{ width: '42px', height: '42px', borderRadius: '50%', background: 'rgba(255, 255, 255, 0.08)', border: '2px solid rgba(255, 255, 255, 0.55)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 4px auto', fontWeight: 'bold', color: '#f4f4f5'}}>
                         B
  </div>
  <div style={{ fontSize: '0.72rem', fontWeight: '600'}}>Bob</div>

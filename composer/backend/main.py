@@ -346,6 +346,101 @@ async def chemistry_simulate(req: ChemistrySimRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"PySCF simulation failed: {e}")
 
+class TlsInspectRequest(BaseModel):
+    endpoint: str = "api.hdfcbank.com:443"
+
+@app.post("/api/pqc/inspect-tls")
+async def inspect_tls_endpoint(req: TlsInspectRequest):
+    """Perform a live TLS socket handshake and X.509 certificate inspection."""
+    import socket
+    import ssl
+    from cryptography import x509
+    from cryptography.hazmat.primitives.asymmetric import rsa, ec, ed25519, ed448, dsa
+
+    raw = (req.endpoint or "").strip()
+    if not raw:
+        raise HTTPException(status_code=400, detail="Endpoint host is required")
+    raw = raw.replace("https://", "").replace("http://", "").split("/")[0]
+    if ":" in raw:
+        host, port_str = raw.rsplit(":", 1)
+        try:
+            port = int(port_str)
+        except ValueError:
+            raise HTTPException(status_code=400, detail=f"Invalid port in endpoint: {raw}")
+    else:
+        host, port = raw, 443
+
+    try:
+        addr_info = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+        ip_address = addr_info[0][4][0] if addr_info else "unknown"
+
+        ctx = ssl.create_default_context()
+        with socket.create_connection((host, port), timeout=6.0) as sock:
+            with ctx.wrap_socket(sock, server_hostname=host) as ssock:
+                tls_version = ssock.version() or "Unknown TLS"
+                cipher_info = ssock.cipher() or ("Unknown", tls_version, 0)
+                cipher_suite = cipher_info[0]
+                key_bits = cipher_info[2] if len(cipher_info) > 2 else 0
+                der_cert = ssock.getpeercert(binary_form=True)
+
+        cert = x509.load_der_x509_certificate(der_cert)
+        pub = cert.public_key()
+        if isinstance(pub, rsa.RSAPublicKey):
+            cert_algo = f"RSA-{pub.key_size}"
+            kex_hint = f"ECDHE + RSA-{pub.key_size} Cert"
+        elif isinstance(pub, ec.EllipticCurvePublicKey):
+            curve_name = getattr(pub.curve, "name", "secp256r1")
+            cert_algo = f"ECDSA ({curve_name})"
+            kex_hint = f"ECDHE ({curve_name})"
+        elif isinstance(pub, ed25519.Ed25519PublicKey):
+            cert_algo = "Ed25519"
+            kex_hint = "X25519 / Ed25519"
+        elif isinstance(pub, ed448.Ed448PublicKey):
+            cert_algo = "Ed448"
+            kex_hint = "X448 / Ed448"
+        elif isinstance(pub, dsa.DSAPublicKey):
+            cert_algo = f"DSA-{pub.key_size}"
+            kex_hint = f"DH/DSA-{pub.key_size}"
+        else:
+            cert_algo = pub.__class__.__name__
+            kex_hint = "Asymmetric Public Key"
+
+        sig_hash = cert.signature_hash_algorithm.name.upper() if cert.signature_hash_algorithm else "UNKNOWN"
+        valid_until = getattr(cert, "not_valid_after_utc", None) or cert.not_valid_after
+        subject_str = cert.subject.rfc4514_string()
+        issuer_str = cert.issuer.rfc4514_string()
+
+        is_pqc = any(tok in cipher_suite.upper() for tok in ("MLKEM", "KYBER", "MLDSA"))
+        observed_config = "\n".join([
+            f"# Live TLS Handshake Telemetry for {host}:{port} ({ip_address})",
+            f"ssl_protocols {tls_version};",
+            f"ssl_ciphers '{cipher_suite}'; # {key_bits}-bit session cipher",
+            f"ssl_certificate CN={host}; # Leaf Key: {cert_algo} | Sig: {sig_hash}",
+            f"ssl_key_exchange '{kex_hint}';",
+        ])
+
+        return {
+            "live": True,
+            "endpoint": f"{host}:{port}",
+            "ipAddress": ip_address,
+            "tlsVersion": tls_version,
+            "cipherSuite": cipher_suite,
+            "keyBits": key_bits,
+            "keyExchange": kex_hint,
+            "certificateChain": {
+                "subject": subject_str,
+                "issuer": issuer_str,
+                "algorithm": cert_algo,
+                "signatureAlgorithm": f"{sig_hash}with{cert_algo.split()[0]}",
+                "validUntil": valid_until.isoformat(),
+                "pqcStatus": "Hybrid/PQC Negotiated" if is_pqc else "Vulnerable to Shor (0-bit PQ leaf key)",
+            },
+            "hndlExposure": "LOW (PQC KEM)" if is_pqc else "HIGH / CRITICAL (Classical asymmetric leaf/KEX exposed to HNDL)",
+            "observedConfig": observed_config,
+        }
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Live TLS handshake failed for {host}:{port}: {e}")
+
 class PackageModeAnalyzeRequest(BaseModel):
     Lx: float = 30.0
     Ly: float = 30.0

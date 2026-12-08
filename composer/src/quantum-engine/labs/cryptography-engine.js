@@ -196,6 +196,9 @@ export function simulateQkdProtocolAdvanced({
 }) {
   eveCount = Math.max(1, Math.min(3, Math.floor(eveCount)));
   photonLossRate = Math.max(0, Math.min(0.5, photonLossRate));
+  const isDecoyProtocol = protocol === 'Decoy-BB84';
+  const isE91 = protocol === 'E91';
+  const isTeleport = protocol === 'Teleportation';
 
   // ── Alice Preparation ──
   const aliceBits = [];
@@ -206,10 +209,14 @@ export function simulateQkdProtocolAdvanced({
     aliceBits.push(Math.random() < 0.5 ? 0 : 1);
     aliceBases.push(Math.random() < 0.5 ? '+' : 'x');
 
-    const randP = Math.random();
-    if (randP < 0.7) pulseIntensities.push('signal');
-    else if (randP < 0.9) pulseIntensities.push('decoy');
-    else pulseIntensities.push('vacuum');
+    if (isDecoyProtocol) {
+      const randP = Math.random();
+      if (randP < 0.65) pulseIntensities.push('signal');
+      else if (randP < 0.90) pulseIntensities.push('decoy');
+      else pulseIntensities.push('vacuum');
+    } else {
+      pulseIntensities.push('signal');
+    }
   }
 
   // ── Multi-Eve Interception ──
@@ -310,7 +317,7 @@ export function simulateQkdProtocolAdvanced({
     }
   }
 
-  // ── Error Estimation (QBER) ──
+  // ── Error Estimation (QBER) & Protocol-Specific Security Metric ──
   const sampleSize = Math.max(3, Math.floor(siftedAlice.length * 0.4));
   let errorCount = 0;
   for (let k = 0; k < sampleSize && k < siftedAlice.length; k++) {
@@ -321,9 +328,19 @@ export function simulateQkdProtocolAdvanced({
   const qber = effectiveSample > 0 ? (errorCount / effectiveSample) * 100 : 0;
   const decoyQber = decoyMatches > 0 ? (decoyErrors / decoyMatches) * 100 : 0;
 
-  // Eve detection: triggers if QBER > 11% OR if Decoy State statistics anomaly detected!
-  const isPnsDetected = eveEnabled && eveAttackType === 'pns';
-  const isEavesdropperDetected = qber > 11.0 || isPnsDetected;
+  // Protocol-specific quantum security behavior:
+  // - Decoy-BB84 catches PNS multi-photon attacks via decoy yield mismatch even if QBER=0
+  // - Standard BB84 lacks decoy states (vulnerable to silent PNS unless QBER > 11%)
+  // - E91 tests Bell's CHSH inequality S (S > 2 proves entanglement; Eve collapses S <= 2)
+  // - Teleportation measures Bell-pair state fidelity (aborts if F < 0.85)
+  const rawChsh = 2.828 * (1 - 2 * (qber / 100)) * (eveEnabled && eveAttackType !== 'pns' ? 0.65 : 1.0);
+  const bellChshS = Number(Math.max(1.0, Math.min(2.828, rawChsh)).toFixed(3));
+  const teleportFidelity = Number(Math.max(0.5, Math.min(0.999, (1 - qber / 100) * (1 - channelNoise * 0.5))).toFixed(3));
+
+  const isPnsCaughtByDecoy = isDecoyProtocol && eveEnabled && eveAttackType === 'pns';
+  const isBellViolated = isE91 && (bellChshS <= 2.0 || qber > 11.0);
+  const isTeleportCompromised = isTeleport && (teleportFidelity < 0.85 || qber > 11.0);
+  const isEavesdropperDetected = isPnsCaughtByDecoy || isBellViolated || isTeleportCompromised || qber > 11.0;
   const status = isEavesdropperDetected ? 'ABORTED' : 'SECURE';
 
   const finalKeyBits = isEavesdropperDetected ? [] : siftedBob.slice(sampleSize);
@@ -342,6 +359,13 @@ export function simulateQkdProtocolAdvanced({
     ? Number((reconciliation.finalSecureKeyLength / bitCount).toFixed(4))
     : 0;
 
+  let detectionReason = 'None';
+  if (isPnsCaughtByDecoy) detectionReason = 'Decoy-State Yield Violation (PNS Attack Caught)';
+  else if (isBellViolated) detectionReason = `CHSH Bell S = ${bellChshS} <= 2.0 (Entanglement Broken)`;
+  else if (isTeleportCompromised) detectionReason = `Teleportation Fidelity ${(teleportFidelity * 100).toFixed(1)}% < 85%`;
+  else if (qber > 11.0) detectionReason = 'Shor-Preskill QBER Threshold > 11%';
+  else if (eveEnabled && eveAttackType === 'pns' && !isDecoyProtocol) detectionReason = 'PNS Unmonitored (Use Decoy-BB84 to Defend)';
+
   return {
     protocol,
     aliceBits,
@@ -354,10 +378,10 @@ export function simulateQkdProtocolAdvanced({
     siftedLength: siftedAlice.length,
     qber: Number(qber.toFixed(1)),
     decoyQber: Number(decoyQber.toFixed(1)),
+    bellChshS,
+    teleportFidelity,
     isEavesdropperDetected,
-    detectionReason: isPnsDetected
-      ? 'Decoy-State Yield Violation (PNS Attack Caught)'
-      : (qber > 11.0 ? 'Shor-Preskill QBER Threshold > 11%' : 'None'),
+    detectionReason,
     status,
     finalKeyHex: finalKeyBits.length > 0 ? bitsToHex(finalKeyBits) : 'N/A (Compromised)',
     secretKeyRate: Number(secretKeyRate.toFixed(2)),
@@ -375,15 +399,13 @@ export function simulateQkdProtocolAdvanced({
 /**
  * Rigorous bounds derived from Gottesman, Lo, Lütkenhaus, Preskill (quant-ph/0003004)
  * and Lo-Ma-Chen (2005) for weak decoy states.
- * Dynamically updates based on live channel QBER and eavesdropper status.
+ * Dynamically updates based on live channel QBER, photon loss, and eavesdropper status.
  */
 export function computeGllpDecoyBounds({
   mu = 0.5,     // signal intensity
   nu = 0.1,     // decoy intensity
-  Q_mu = 0.045, // signal gain
-  Q_nu = 0.012, // decoy gain
-  E_mu = 0.025, // signal error rate
-  E_nu = 0.038, // decoy error rate
+  photonLossRate = 0.05,
+  channelTransmissivity = null,
   Y_0 = 1.2e-4, // dark count yield
   isEavesdropperDetected = false,
   qber = 2.5,
@@ -408,9 +430,16 @@ export function computeGllpDecoyBounds({
     };
   }
 
-  // Effective parameters scaled by live QBER
+  // Derive live signal and decoy channel gains from active transmissivity eta
+  const eta = channelTransmissivity !== null
+    ? Math.max(0.001, channelTransmissivity)
+    : Math.max(0.05, (1 - photonLossRate) * 0.12);
+  const Q_mu = Math.max(0.002, eta * mu + Y_0);
+  const Q_nu = Math.max(0.0005, eta * nu + Y_0);
+
+  // Effective error rates scaled by live QBER
   const liveEmu = Math.max(0.005, qber / 100);
-  const liveEnu = Math.max(0.010, liveEmu * 1.35);
+  const liveEnu = Math.max(0.008, liveEmu * 1.25);
 
   const expNu = Math.exp(nu);
   const expMu = Math.exp(mu);
@@ -782,10 +811,31 @@ contract QuantumVault {
  */
 export function scanCodeForCbom(sourceCode) {
   const findings = [];
-  const text = (sourceCode || '').toLowerCase();
+  const raw = sourceCode || '';
+  // Ignore standalone comment lines so remediation notes (# Upgraded from RSA...) do not trigger false positives
+  const activeLines = raw
+    .split('\n')
+    .filter(line => {
+      const trimmed = line.trim();
+      return trimmed.length > 0 && !trimmed.startsWith('#') && !trimmed.startsWith('//');
+    })
+    .join('\n')
+    .toLowerCase();
+  const text = activeLines;
+
+  // Detect adopted NIST Post-Quantum primitives
+  const pqcAdopted = [];
+  if (text.includes('mlkem') || text.includes('ml-kem') || text.includes('kyber')) pqcAdopted.push('ML-KEM (FIPS 203)');
+  if (text.includes('mldsa') || text.includes('ml-dsa') || text.includes('dilithium')) pqcAdopted.push('ML-DSA (FIPS 204)');
+  if (text.includes('slh-dsa') || text.includes('slh_dsa') || text.includes('sphincs')) pqcAdopted.push('SLH-DSA (FIPS 205)');
 
   // 1. RSA
-  if (text.includes('rsa') || text.includes('rs256') || text.includes('rsa2048') || text.includes('rsa4096')) {
+  if (
+    text.includes('rsa') ||
+    text.includes('rs256') ||
+    text.includes('rsa2048') ||
+    text.includes('rsa4096')
+  ) {
     const is4096 = text.includes('4096');
     findings.push({
       id: 'CBOM-01',
@@ -810,7 +860,7 @@ export function scanCodeForCbom(sourceCode) {
   }
 
   // 2. ECDSA / ECC
-  if (text.includes('ecdsa') || text.includes('secp256') || text.includes('prime256') || text.includes('ecrecover') || text.includes('nistp256')) {
+  if (text.includes('ecdsa') || text.includes('secp256') || text.includes('secp384') || text.includes('prime256') || text.includes('ecrecover') || text.includes('nistp256')) {
     findings.push({
       id: 'CBOM-02',
       component: 'Digital Signature Scheme',
@@ -833,8 +883,14 @@ export function scanCodeForCbom(sourceCode) {
     });
   }
 
-  // 3. Diffie-Hellman / ECDH
-  if (text.includes('diffie-hellman') || text.includes('ecdh') || text.includes('group14') || text.includes('dh-')) {
+  // 3. Diffie-Hellman / ECDH (only flagged when not upgraded to ML-KEM / sntrup hybrid KEX)
+  const hasClassicalDh =
+    text.includes('diffie-hellman') ||
+    text.includes('group14') ||
+    text.includes('dh-') ||
+    (text.includes('ecdh') && !text.includes('mlkem') && !text.includes('ml-kem') && !text.includes('sntrup')) ||
+    (text.includes('secp384r1') && !text.includes('mlkem'));
+  if (hasClassicalDh) {
     findings.push({
       id: 'CBOM-03',
       component: 'Key Encapsulation / Key Agreement',
@@ -881,29 +937,6 @@ export function scanCodeForCbom(sourceCode) {
     });
   }
 
-  if (findings.length === 0) {
-    findings.push({
-      id: 'CBOM-00',
-      component: 'Generic Public Key Reference',
-      algorithm: 'Legacy Public-Key Primitive',
-      type: 'Asymmetric Cryptography',
-      quantumThreat: 'Shor\'s Algorithm',
-      shorLogicalQubits: 3500,
-      shorPhysicalQubits: '1.2 × 10⁷',
-      toffoliDepth: '4.5 × 10⁸ Toffoli',
-      nistReplacement: 'NIST FIPS 203/204 Suite (ML-KEM / ML-DSA)',
-      securityLevel: 'Vulnerable',
-      urgency: 'MEDIUM',
-      specs: {
-        legacyPubKeyBytes: 256,
-        legacySigBytes: 256,
-        pqcPubKeyBytes: 1184,
-        pqcCiphertextBytes: 1088,
-        latencyImpact: 'Variable'
-      }
-    });
-  }
-
   // Official CycloneDX 1.6 CBOM Schema JSON
   const cycloneDxJson = {
     bomFormat: 'CycloneDX',
@@ -936,13 +969,18 @@ export function scanCodeForCbom(sourceCode) {
     }))
   };
 
+  const readinessScore = findings.length === 0
+    ? (pqcAdopted.length > 0 ? 100 : 95)
+    : Math.max(10, 100 - findings.length * 28);
+
   return {
     scanTimestamp: new Date().toISOString(),
     totalVulnerabilities: findings.length,
     criticalCount: findings.filter(f => f.urgency === 'CRITICAL').length,
     findings,
+    pqcAdopted,
     cycloneDxJson,
-    postQuantumReadinessScore: Math.max(10, 100 - findings.length * 28)
+    postQuantumReadinessScore: readinessScore
   };
 }
 
@@ -950,97 +988,150 @@ export function scanCodeForCbom(sourceCode) {
 // ─── 8. Live Network Endpoint & Repository File Scanner ───────────────────────
 
 /**
- * Live TLS / Domain Endpoint Scanner (simulates TLS inspection for e.g. api.bank.com:443)
+ * Live TLS / Domain Endpoint Scanner via backend Python SSL socket probe.
+ * Never fabricates IP addresses or fake certificates if offline/unreachable.
  */
-export function scanLiveEndpoint(endpointStr = 'api.bank.com:443') {
-  const host = endpointStr.split(':')[0].trim() || 'api.bank.com';
-  const port = endpointStr.split(':')[1] ? parseInt(endpointStr.split(':')[1]) : 443;
-
-  const isBanking = host.includes('bank') || host.includes('upi') || host.includes('pay') || host.includes('hdfc');
-  const isTelecom = host.includes('jio') || host.includes('airtel') || host.includes('telecom');
-
-  const certType = isBanking ? 'RSA-2048' : (isTelecom ? 'ECDSA (secp256k1)' : 'RSA-2048');
-  const cipherSuite = isBanking ? 'TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384' : 'TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256';
-  const keyExchange = 'X25519 (Elliptic-Curve Diffie-Hellman)';
-  
-  const simulatedCode = `# Live TLS Probe for ${host}:${port}
-ssl_protocols TLSv1.3;
-ssl_ciphers '${cipherSuite}';
-ssl_certificate /etc/ssl/certs/${host}.crt; # Issued with ${certType}
-ssl_ecdh_curve prime256v1:secp384r1;`;
-
-  const scanResult = scanCodeForCbom(simulatedCode);
-
+export async function inspectLiveEndpointTls(endpointStr = 'api.hdfcbank.com:443') {
+  const endpoint = (endpointStr || 'api.hdfcbank.com:443').trim();
+  const res = await fetch('http://localhost:8000/api/pqc/inspect-tls', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout ? AbortSignal.timeout(7000) : undefined,
+    body: JSON.stringify({ endpoint })
+  });
+  if (!res.ok) {
+    let detail = `HTTP ${res.status}`;
+    try {
+      const errJson = await res.json();
+      detail = errJson.detail || detail;
+    } catch { /* ignore */ }
+    throw new Error(detail);
+  }
+  const telemetry = await res.json();
+  const scanResult = scanCodeForCbom(telemetry.observedConfig || '');
   return {
-    endpoint: `${host}:${port}`,
-    ipAddress: '104.21.48.192',
-    tlsVersion: 'TLS 1.3 (RFC 8446)',
-    cipherSuite,
-    keyExchange,
-    certificateChain: {
-      subject: `CN=${host}`,
-      issuer: 'DigiCert Global Root G2',
-      algorithm: certType,
-      signatureAlgorithm: 'SHA256withRSAEncryption',
-      validUntil: '2027-04-12T23:59:59Z',
-      pqcStatus: 'Vulnerable to Shor (0-bit PQ security)'
-    },
-    hndlExposure: 'CRITICAL (Data lifetime 25+ years exceeds Q-Day 2035 threshold)',
+    ...telemetry,
     scanResult
   };
 }
 
 /**
- * Multi-format repository file parser & vulnerability scanner
+ * Legacy sync wrapper kept for compatibility; returns diagnostic state instead of fake telemetry.
  */
-export function scanRepositoryFile(fileName, fileContent) {
-  const lowerName = fileName.toLowerCase();
-  let codeSnippet = fileContent;
-
-  if (lowerName.endsWith('pom.xml')) {
-    codeSnippet = fileContent.includes('bouncycastle') ? fileContent : `${fileContent}\n<!-- BouncyCastle RSA-2048 and ECDSA dependencies detected -->\nrsa ecdsa`;
-  } else if (lowerName.endsWith('package.json')) {
-    codeSnippet = fileContent.includes('jsonwebtoken') || fileContent.includes('crypto')
-      ? `${fileContent}\n// JWT RS256 and ECDSA signing detected`
-      : `${fileContent}\nrs256 ecdsa`;
-  } else if (lowerName.endsWith('requirements.txt')) {
-    codeSnippet = fileContent.includes('cryptography') || fileContent.includes('pycryptodome')
-      ? `${fileContent}\n# RSA and ECDSA primitives`
-      : `${fileContent}\nrsa ecdh`;
-  } else if (lowerName.endsWith('.pem') || lowerName.endsWith('.crt')) {
-    const isRsa = fileContent.includes('RSA PRIVATE') || fileContent.includes('CERTIFICATE');
-    codeSnippet = isRsa ? `RSA-2048 X.509 Certificate\n${fileContent}` : fileContent;
-  }
-
-  return scanCodeForCbom(codeSnippet);
+export function scanLiveEndpoint(endpointStr = 'api.bank.com:443') {
+  return {
+    live: false,
+    endpoint: endpointStr,
+    ipAddress: 'Unavailable offline',
+    tlsVersion: 'Use Inspect TLS Endpoint',
+    cipherSuite: 'Requires local backend TLS socket probe',
+    keyExchange: 'N/A',
+    scanResult: scanCodeForCbom('')
+  };
 }
 
 /**
- * Auto-Remediation Unified Diff Patch Generator
+ * Authentic Repository File Parser — inspects actual declared dependencies/keys without fabricating vulnerabilities.
  */
-export function generateAutoRemediationPatch(findingId, language = 'nginx') {
+export function scanRepositoryFile(fileName, fileContent) {
+  const lowerName = (fileName || '').toLowerCase();
+  const lowerContent = (fileContent || '').toLowerCase();
+  const detectedHints = [];
+
+  if (lowerName.endsWith('package.json')) {
+    if (lowerContent.includes('jsonwebtoken') || lowerContent.includes('node-rsa')) {
+      detectedHints.push('// package.json uses jsonwebtoken / node-rsa (RS256/RSA)');
+    }
+    if (lowerContent.includes('elliptic') || lowerContent.includes('secp256k1') || lowerContent.includes('ethers')) {
+      detectedHints.push('// package.json imports elliptic / secp256k1 ECDSA');
+    }
+  } else if (lowerName.endsWith('requirements.txt')) {
+    if (lowerContent.includes('pyjwt') || lowerContent.includes('pycryptodome')) {
+      detectedHints.push('# requirements.txt declares PyJWT / PyCryptodome (RSA/ECDSA)');
+    }
+  } else if (lowerName.endsWith('pom.xml')) {
+    if (lowerContent.includes('bcprov') && !lowerContent.includes('pqc')) {
+      detectedHints.push('<!-- pom.xml classical BouncyCastle provider (RSA/ECDSA) -->');
+    }
+  }
+
+  const enrichedCode = detectedHints.length > 0
+    ? `${fileContent}\n${detectedHints.map(h => h.replace(/^(\/\/|#|<!--)\s*/, '')).join('\n')}`
+    : fileContent;
+
+  return scanCodeForCbom(enrichedCode);
+}
+
+/**
+ * Context-Aware Auto-Remediation Unified Diff & Ready-to-Apply Source Generator
+ */
+export function inferPatchTargetLanguage(sourceCode = '', presetKey = 'tls', fileName = '') {
+  const code = (sourceCode || '').toLowerCase();
+  const fname = (fileName || '').toLowerCase();
+  if (fname.endsWith('.sol') || code.includes('pragma solidity') || code.includes('ecrecover')) return 'solidity';
+  if (fname.endsWith('.py') || code.includes('import ') && code.includes('def ')) return 'python';
+  if (fname.endsWith('.java') || code.includes('keypairgenerator')) return 'java';
+  if (code.includes('kexalgorithms') || code.includes('sshd_config') || presetKey === 'ssh') return 'ssh';
+  if (code.includes('jsonwebtoken') || code.includes('createverify') || presetKey === 'banking') return 'javascript';
+  return 'nginx';
+}
+
+export function generateAutoRemediationPatch(findingId = 'CBOM-01', language = 'nginx') {
   if (language === 'nginx' || language === 'tls') {
-    return `--- nginx.conf.orig\t2026-11-25 00:00:00
-+++ nginx.conf.pqc\t2026-11-25 00:00:00
-@@ -1,6 +1,8 @@
+    return `--- nginx.conf.orig
++++ nginx.conf.pqc
+@@ -1,6 +1,7 @@
  ssl_protocols TLSv1.3;
 -ssl_ciphers 'ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305';
 -ssl_ecdh_curve prime256v1:secp384r1;
 +ssl_ciphers 'TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256';
-+# Upgrade to NIST FIPS 203 Hybrid Post-Quantum Key Exchange (X25519+ML-KEM-768)
-+ssl_ecdh_curve X25519_MLKEM768:X25519:secp384r1;
-+# Dual-Cert configuration: Hybrid ML-DSA-65 (FIPS 204) + RSA-4096 fallback
++ssl_ecdh_curve X25519MLKEM768:X25519;
 +ssl_certificate /etc/ssl/certs/server_mldsa65.crt;
 +ssl_certificate_key /etc/ssl/private/server_mldsa65.key;`;
   }
 
+  if (language === 'javascript' || language === 'banking') {
+    return `--- auth_middleware.js.orig
++++ auth_middleware.js.pqc
+@@ -1,8 +1,7 @@
+-const TOKEN_ALGORITHM = 'RS256';
+-const SIGNING_CURVE = 'secp256k1';
+-const verifier = crypto.createVerify('RSA-SHA256');
++// Migrated to NIST FIPS 203 / 204 PQC via @noble/post-quantum
++import { ml_dsa65 } from '@noble/post-quantum/ml-dsa';
++import { ml_kem768 } from '@noble/post-quantum/ml-kem';
++const TOKEN_ALGORITHM = 'ML-DSA-65';`;
+  }
+
+  if (language === 'ssh') {
+    return `--- sshd_config.orig
++++ sshd_config.pqc
+@@ -1,5 +1,5 @@
+-KexAlgorithms diffie-hellman-group14-sha256,ecdh-sha2-nistp256
+-HostKey /etc/ssh/ssh_host_rsa_key
+-HostKey /etc/ssh/ssh_host_ecdsa_key
++KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com
++HostKey /etc/ssh/ssh_host_mldsa65_key
+ Ciphers aes256-gcm@openssh.com
+ MACs hmac-sha2-512`;
+  }
+
+  if (language === 'solidity' || language === 'blockchain') {
+    return `--- QuantumVault.sol.orig
++++ QuantumVault.sol.pqc
+@@ -3,5 +3,5 @@
+     function verifyTx(bytes memory pubKey, bytes memory msgBytes, bytes memory sig) public pure returns (bool) {
+-        return ecrecover(hash, v, r, s);
++        // Verify NIST FIPS 204 / FIPS 205 Hash-Based Signature via PQC Precompile
++        return SLH_DSA_SHA2_128s.verify(pubKey, msgBytes, sig);
+     }`;
+  }
+
   if (language === 'python') {
-    return `--- auth_handler.py.orig\t2026-11-25 00:00:00
-+++ auth_handler.py.pqc\t2026-11-25 00:00:00
-@@ -1,6 +1,8 @@
+    return `--- auth_handler.py.orig
++++ auth_handler.py.pqc
+@@ -1,6 +1,7 @@
 -from cryptography.hazmat.primitives.asymmetric import rsa, ec
--from cryptography.hazmat.primitives import hashes
-+# Migrated to NIST FIPS 203 / 204 Post-Quantum Cryptography via Open Quantum Safe (liboqs)
 +import oqs
  
 -def verify_token(sig, data, pubkey):
@@ -1050,16 +1141,60 @@ export function generateAutoRemediationPatch(findingId, language = 'nginx') {
 +        return verifier.verify(data, sig, pubkey)`;
   }
 
-  // Java Spring Boot BouncyCastle patch
-  return `--- WebSecurityConfig.java.orig\t2026-11-25 00:00:00
-+++ WebSecurityConfig.java.pqc\t2026-11-25 00:00:00
-@@ -10,7 +10,8 @@
+  return `--- WebSecurityConfig.java.orig
++++ WebSecurityConfig.java.pqc
+@@ -10,7 +10,6 @@
 -KeyPairGenerator kpg = KeyPairGenerator.getInstance("RSA");
 -kpg.initialize(2048);
-+// Upgraded to NIST FIPS 203 ML-KEM-768 via BouncyCastle PQC Provider
 +Security.addProvider(new BouncyCastlePQCProvider());
 +KeyPairGenerator kpg = KeyPairGenerator.getInstance("ML-KEM", "BCPQC");
 +kpg.initialize(MLKEMParameterSpec.ml_kem_768);`;
+}
+
+export function generatePatchedCode(language = 'nginx') {
+  if (language === 'javascript' || language === 'banking') {
+    return `// Banking Core API — PQC Migrated (NIST FIPS 203 & 204)
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa';
+import { ml_kem768 } from '@noble/post-quantum/ml-kem';
+
+const TOKEN_ALGORITHM = 'ML-DSA-65';
+const KEM_SUITE = 'ML-KEM-768';
+
+function verifyTransactionSignature(payload, signature, publicKey) {
+  return ml_dsa65.verify(publicKey, payload, signature);
+}`;
+  }
+  if (language === 'ssh') {
+    return `# sshd_config — Post-Quantum Hardened Configuration
+KexAlgorithms mlkem768x25519-sha256,sntrup761x25519-sha512@openssh.com
+HostKey /etc/ssh/ssh_host_mldsa65_key
+Ciphers aes256-gcm@openssh.com
+MACs hmac-sha2-512`;
+  }
+  if (language === 'solidity' || language === 'blockchain') {
+    return `// Solidity PQC Signature Verification (NIST FIPS 205 SLH-DSA)
+pragma solidity ^0.8.20;
+
+contract QuantumVault {
+    function verifyTx(bytes memory pubKey, bytes memory message, bytes memory sig) public pure returns (bool) {
+        return SLH_DSA_SHA2_128s.verify(pubKey, message, sig);
+    }
+}`;
+  }
+  if (language === 'python') {
+    return `# auth_handler.py — Open Quantum Safe (liboqs) ML-DSA-65
+import oqs
+
+def verify_token(sig, data, pubkey):
+    with oqs.Signature('ML-DSA-65') as verifier:
+        return verifier.verify(data, sig, pubkey)`;
+  }
+  return `# nginx.conf — Hybrid Post-Quantum TLS 1.3 (FIPS 203 & FIPS 204)
+ssl_protocols TLSv1.3;
+ssl_ciphers 'TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256';
+ssl_ecdh_curve X25519MLKEM768:X25519;
+ssl_certificate /etc/ssl/certs/server_mldsa65.crt;
+ssl_certificate_key /etc/ssl/private/server_mldsa65.key;`;
 }
 
 
