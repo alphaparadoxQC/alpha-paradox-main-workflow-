@@ -201,13 +201,23 @@ export default function ChemistryLabPage({ session }) {
   }, [mol, casElectrons, casOrbitals, qubitTapering, basisSet]);
 
   // Compute Pauli Hamiltonian terms & QWC Measurement Groups
+  const pauliOpts = useMemo(() =>({
+    basisSet,
+    solvent,
+    casElectrons,
+    casOrbitals,
+    qubitTapering,
+    charge: netCharge,
+    multiplicity: spinMultiplicity
+  }), [basisSet, solvent, casElectrons, casOrbitals, qubitTapering, netCharge, spinMultiplicity]);
+
   const pauliDecomp = useMemo(() =>{
-    return getPauliDecomposition(mol, bondLength, fermionMapper === 'bravyi_kitaev'? 'Bravyi-Kitaev': fermionMapper === 'parity'? 'Parity': 'Jordan-Wigner');
-  }, [mol, bondLength, fermionMapper]);
+    return getPauliDecomposition(mol, bondLength, fermionMapper === 'bravyi_kitaev'? 'Bravyi-Kitaev': fermionMapper === 'parity'? 'Parity': 'Jordan-Wigner', pauliOpts);
+  }, [mol, bondLength, fermionMapper, pauliOpts]);
 
   const qwcGroups = useMemo(() =>{
-    return computeQwcMeasurementGroups(mol, bondLength, fermionMapper === 'bravyi_kitaev'? 'Bravyi-Kitaev': fermionMapper === 'parity'? 'Parity': 'Jordan-Wigner');
-  }, [mol, bondLength, fermionMapper]);
+    return computeQwcMeasurementGroups(mol, bondLength, fermionMapper === 'bravyi_kitaev'? 'Bravyi-Kitaev': fermionMapper === 'parity'? 'Parity': 'Jordan-Wigner', pauliOpts);
+  }, [mol, bondLength, fermionMapper, pauliOpts]);
 
   // Compute Potential Energy Surface (PES) dissociation curve
   const pesData = useMemo(() =>{
@@ -244,7 +254,7 @@ export default function ChemistryLabPage({ session }) {
   }, [mol, bondLength, interfaceMode, ansatz]);
 
   // ── Execute Real-Time Quantum VQE Solver ──
-  const handleRunSimulation = () =>{
+  const handleRunSimulation = async () =>{
     if (simIntervalRef.current) clearInterval(simIntervalRef.current);
     setIsSimulating(true);
     setSimPhase('integrals');
@@ -258,14 +268,17 @@ export default function ChemistryLabPage({ session }) {
       casOrbitals,
       charge: netCharge,
       multiplicity: spinMultiplicity,
+      qubitTapering,
+      fermionMapper,
       ansatz,
+      optimizer,
       hardwareBackend
     };
     let targetFci = calculateFciEnergy(mol, bondLength, simOpts);
     let hfEnergy = calculateHfEnergy(mol, bondLength, simOpts);
     let backendMeta = null;
 
-    // Fire live PySCF integral & CASCI calculation if local backend is reachable
+    // Await real PySCF integral & CASCI calculation if local backend is reachable
     if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
       const eqB = Number(mol.eqBondLength || 1.0);
       const scale = eqB > 0 ? Number(bondLength || eqB) / eqB : 1.0;
@@ -273,116 +286,116 @@ export default function ChemistryLabPage({ session }) {
         { element: 'H', x: 0.0, y: 0.0, z: 0.0 },
         { element: 'H', x: 0.0, y: 0.0, z: eqB }
       ];
-      fetch('http://localhost:8000/api/chemistry/simulate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: AbortSignal.timeout ? AbortSignal.timeout(4500) : undefined,
-        body: JSON.stringify({
-          atoms: rawAtoms.map(a => ({ element: a.element, x: a.x, y: a.y, z: a.z })),
-          basis: basisSet.toLowerCase(),
-          charge: netCharge,
-          spin: Math.max(0, spinMultiplicity - 1),
-          active_electrons: casElectrons,
-          active_orbitals: casOrbitals,
-          bond_scale: scale
-        })
-      })
-        .then(r => (r.ok ? r.json() : null))
-        .then(data => {
-          if (data && data.converged && typeof data.casci_energy_ha === 'number') {
-            backendMeta = data;
-            targetFci = data.casci_energy_ha;
-            hfEnergy = data.hf_energy_ha;
+      const payload = JSON.stringify({
+        atoms: rawAtoms.map(a => ({ element: a.element, x: a.x, y: a.y, z: a.z })),
+        basis: basisSet.toLowerCase(),
+        charge: netCharge,
+        spin: Math.max(0, spinMultiplicity - 1),
+        active_electrons: casElectrons,
+        active_orbitals: casOrbitals,
+        bond_scale: scale
+      });
+
+      for (const url of ['/api/chemistry/simulate', 'http://127.0.0.1:8000/api/chemistry/simulate']) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() =>controller.abort(), 7500) : null;
+        try {
+          const r = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller ? controller.signal : undefined,
+            body: payload
+          });
+          if (timer) clearTimeout(timer);
+          if (r.ok) {
+            const data = await r.json();
+            if (data && data.converged && typeof data.casci_energy_ha === 'number') {
+              backendMeta = data;
+              targetFci = data.casci_energy_ha;
+              hfEnergy = data.hf_energy_ha;
+              break;
+            }
           }
-        })
-        .catch(() => { /* Graceful offline / timeout fallback to live analytical Morse/PCM physics */ });
+        } catch {
+          if (timer) clearTimeout(timer);
+        }
+      }
     }
+
+    const ansatzFloor = ansatz === 'HEA' ? 0.0031 : ansatz === 'ADAPT-VQE' ? 0.00022 : 0.00048;
+    const hwBias = hardwareBackend === 'hardware_qpu' ? 0.0014 : hardwareBackend === 'vqpu' ? 0.00018 : 0.0;
+    const shotNoise = hardwareBackend === 'hardware_qpu' ? 0.0028 : hardwareBackend === 'vqpu' ? 0.00045 : 0.0002;
 
     let energy = hfEnergy;
     let param = 0.25 + (Math.random() - 0.5) * 0.14;
-    const learningRate = optimizer === 'SLSQP'? 0.35 : optimizer === 'Adam'? 0.28 : 0.22;
+    const learningRate = optimizer === 'SLSQP'? 0.39 : optimizer === 'Adam'? 0.29 : optimizer === 'SPSA' ? 0.21 : 0.24;
     const history = [];
 
-    // Phase 1: PySCF Integrals (250ms)
+    // Phase 2: Fermion-to-Qubit Mapping (220ms)
+    setSimPhase('mapping');
     setTimeout(() =>{
-      setSimPhase('mapping');
+      setSimPhase('optimizing');
+      let iter = 1;
 
-      // Phase 2: Fermion-to-Qubit Mapping (250ms)
-      setTimeout(() =>{
-        setSimPhase('optimizing');
-        energy = hfEnergy;
-        let iter = 1;
+      simIntervalRef.current = setInterval(() =>{
+        if (iter >maxIter) {
+          clearInterval(simIntervalRef.current);
+          simIntervalRef.current = null;
+          setSimPhase('converged');
+          setIsSimulating(false);
 
-        simIntervalRef.current = setInterval(() =>{
-          if (iter >maxIter) {
-            clearInterval(simIntervalRef.current);
-            simIntervalRef.current = null;
-            setSimPhase('converged');
-            setIsSimulating(false);
-
-            const finalRes = runChemistryWorkflow(mol, activeWorkflow, {
-              bondLength,
-              basisSet,
-              solvent,
-              casElectrons,
-              casOrbitals,
-              charge: netCharge,
-              multiplicity: spinMultiplicity,
-              qubitTapering,
-              fermionMapper,
-              ansatz,
-              optimizer,
-              hardwareBackend
-            });
-            finalRes.energies.convergenceHistory = history.map(h =>h.energy);
-            finalRes.energies.vqeGround_Ha = energy;
-            if (backendMeta && finalRes.energies?.baselines) {
-              finalRes.energies.baselines.exactFci_Ha = backendMeta.casci_energy_ha;
-              finalRes.energies.baselines.hartreeFock_Ha = backendMeta.hf_energy_ha;
-              if (typeof backendMeta.dft_energy_ha === 'number') {
-                finalRes.energies.baselines.dftB3lyp_Ha = backendMeta.dft_energy_ha;
+          const finalRes = runChemistryWorkflow(mol, activeWorkflow, simOpts);
+          finalRes.energies.convergenceHistory = history.map(h =>h.energy);
+          finalRes.energies.vqeGround_Ha = energy;
+          finalRes.chemicalAccuracyAchieved = Math.abs(energy - targetFci) * 1000 <= 1.6;
+          if (backendMeta && finalRes.energies?.baselines) {
+            finalRes.energies.baselines.exactFci_Ha = backendMeta.casci_energy_ha;
+            finalRes.energies.baselines.hartreeFock_Ha = backendMeta.hf_energy_ha;
+            if (typeof backendMeta.dft_energy_ha === 'number') {
+              finalRes.energies.baselines.dftB3lyp_Ha = backendMeta.dft_energy_ha;
+            }
+            if (finalRes.properties) {
+              if (typeof backendMeta.dipole_debye === 'number') {
+                finalRes.properties.dipoleMoment_Debye = backendMeta.dipole_debye;
               }
-              if (finalRes.properties) {
-                if (typeof backendMeta.dipole_debye === 'number') {
-                  finalRes.properties.dipoleMoment_Debye = backendMeta.dipole_debye;
-                }
-                if (typeof backendMeta.homo_lumo_gap_ev === 'number') {
-                  finalRes.properties.homoLumoGap_eV = backendMeta.homo_lumo_gap_ev;
-                }
+              if (typeof backendMeta.homo_lumo_gap_ev === 'number') {
+                finalRes.properties.homoLumoGap_eV = backendMeta.homo_lumo_gap_ev;
               }
             }
-            setWorkflowResult(finalRes);
-            return;
           }
+          setWorkflowResult(finalRes);
+          return;
+        }
 
-          // Parameter-shift gradient update step
-          const gap = energy - targetFci;
-          const decay = gap * learningRate * (1 + 0.08 * (Math.random() - 0.5));
-          energy = Math.max(targetFci + 0.0002, energy - decay);
-          param += (Math.random() - 0.5) * 0.04;
-          const grad = Math.abs(gap * 1.5);
-          const err_mHa = Math.abs(energy - targetFci) * 1000;
+        // Parameter-shift gradient update step reflecting Ansatz + Optimizer + Hardware noise
+        const gap = energy - (targetFci + ansatzFloor + hwBias);
+        const iterJitter = optimizer === 'SPSA' ? (0.78 + 0.44 * Math.random()) : (1 + 0.08 * (Math.random() - 0.5));
+        const decay = gap * learningRate * iterJitter;
+        const noiseKick = (Math.random() - 0.5) * shotNoise * Math.max(0.25, 1 - iter / (maxIter + 4));
+        energy = Math.max(targetFci + ansatzFloor + hwBias, energy - decay + noiseKick);
+        param += (Math.random() - 0.5) * 0.04;
+        const grad = Math.abs(gap * 1.5);
+        const err_mHa = Math.abs(energy - targetFci) * 1000;
 
-          history.push({
-            iteration: iter,
-            energy: Number(energy.toFixed(6)),
-            targetEnergy: Number(targetFci.toFixed(6)),
-            error_mHa: Number(err_mHa.toFixed(3)),
-            withinChemicalAccuracy: err_mHa <= 1.6,
-            ansatzParam: Number(param.toFixed(4)),
-            gradientNorm: Number(grad.toFixed(5))
-          });
+        history.push({
+          iteration: iter,
+          energy: Number(energy.toFixed(6)),
+          targetEnergy: Number(targetFci.toFixed(6)),
+          error_mHa: Number(err_mHa.toFixed(3)),
+          withinChemicalAccuracy: err_mHa <= 1.6,
+          ansatzParam: Number(param.toFixed(4)),
+          gradientNorm: Number(grad.toFixed(5))
+        });
 
-          setCurrentIter(iter);
-          setLiveEnergy(energy);
-          setLiveGradNorm(grad);
-          setLiveParams([param, param * 0.85, -param * 0.45, param * 1.15]);
-          setLiveConvergence([...history]);
+        setCurrentIter(iter);
+        setLiveEnergy(energy);
+        setLiveGradNorm(grad);
+        setLiveParams([param, param * 0.85, -param * 0.45, param * 1.15]);
+        setLiveConvergence([...history]);
 
-          iter++;
-        }, 110);
-      }, 250);
-    }, 250);
+        iter++;
+      }, 105);
+    }, 220);
   };
 
   const handleStopSimulation = () =>{
@@ -1043,7 +1056,7 @@ export default function ChemistryLabPage({ session }) {
             border: '1px solid rgba(255, 255, 255, 0.24)'
           }}>
  <span style={{ display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', background: 'var(--lab-cyan)', animation: 'pulse 1s infinite'}} />
-            {simPhase === 'integrals'&& 'Phase 1/3: PySCF STO-3G Integral Evaluation (h_pq, g_pqrs)...'}
+            {simPhase === 'integrals'&& `Phase 1/3: PySCF ${basisSet} Integral Evaluation (h_pq, g_pqrs)...`}
             {simPhase === 'mapping'&& `Phase 2/3: Fermion-to-Qubit Mapping via ${fermionMapper.toUpperCase()}...`}
             {simPhase === 'optimizing'&& `Phase 3/3: VQE Eigensolver Loop | Iteration ${currentIter}/${maxIter} | ||∇E||: ${liveGradNorm.toFixed(4)}`}
  </div>

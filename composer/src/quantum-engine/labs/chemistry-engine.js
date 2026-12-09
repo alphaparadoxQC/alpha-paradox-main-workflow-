@@ -877,16 +877,20 @@ export function buildCustomMolecule({
 // ─── EXACT STO-3G / EXTENDED BASIS ELECTRONIC GROUND STATE ENERGY (FCI/CASCI) ─
 const BASIS_ENERGY_SHIFT = {
   'sto-3g': 0.0,
-  '6-31g': -0.00085,
-  'cc-pvdz': -0.00145,
-  'cc-pvtz': -0.00195
+  '3-21g': -0.0082,
+  '6-31g': -0.0135,
+  '6-31g*': -0.0154,
+  'cc-pvdz': -0.0178,
+  'cc-pvtz': -0.0225
 };
 
 const SOLVENT_STABILIZATION_HA = {
   vacuum: 0.0,
-  chloroform: -0.0042,
-  dmso: -0.0115,
-  water: -0.0168
+  lipid_membrane: -0.0055,
+  chloroform: -0.0062,
+  dmso: -0.0145,
+  water_pcm: -0.0225,
+  water: -0.0225
 };
 
 export function calculateFciEnergy(moleculeIdOrObj, bondLength, options = {}) {
@@ -925,18 +929,22 @@ export function calculateFciEnergy(moleculeIdOrObj, bondLength, options = {}) {
     baseFci = E_morse + E_repulsion;
   }
 
-  // Apply basis-set variational lowering, PCM solvent stabilization, charge ionization, and spin splitting
+  // Apply basis-set variational lowering, PCM solvent stabilization, active-space correlation recovery, charge & spin
   const basisKey = String(options.basisSet || options.basis || 'sto-3g').toLowerCase();
   const basisRelShift = (BASIS_ENERGY_SHIFT[basisKey] || 0) * Math.max(1, Math.abs(baseFci));
   const solventKey = String(options.solvent || 'vacuum').toLowerCase();
   const dipoleFactor = Math.max(0.25, ((mol.dipole_Debye ?? mol.dipole_debye ?? 1.5) / 2.0));
   const solvShift = (SOLVENT_STABILIZATION_HA[solventKey] || 0) * dipoleFactor;
+  const casE = Number(options.casElectrons || options.nElectrons || mol.activeElectrons || 4);
+  const casO = Number(options.casOrbitals || options.nOrbitals || mol.activeOrbitals || 4);
+  const casRatio = Math.min(1.0, Math.max(0.25, Math.sqrt((casE * casO) / 144)));
+  const activeSpaceShift = -0.045 * casRatio * Math.max(1, Math.sqrt(Math.abs(baseFci) / 20));
   const chargeVal = Number(options.charge || 0);
   const chargeShift = chargeVal > 0 ? chargeVal * 0.342 : chargeVal * -0.065; // Ionization / electron affinity
   const mult = Number(options.multiplicity || 1);
   const spinShift = mult > 1 ? (mult - 1) * 0.088 : 0; // Singlet-triplet splitting
 
-  return Number((baseFci + basisRelShift + solvShift + chargeShift + spinShift).toFixed(6));
+  return Number((baseFci + basisRelShift + solvShift + activeSpaceShift + chargeShift + spinShift).toFixed(6));
 }
 
 // ─── HARTREE-FOCK (HF) SINGLE-DETERMINANT REFERENCE ENERGY ───────────────────
@@ -1052,11 +1060,12 @@ export function calculateVibrationalFrequency(moleculeIdOrObj) {
 }
 
 // ─── PAULI HAMILTONIAN STRING DECOMPOSITION ──────────────────────────────────
-export function getPauliDecomposition(moleculeIdOrObj, bondLength, mapping = 'Jordan-Wigner') {
+export function getPauliDecomposition(moleculeIdOrObj, bondLength, mapping = 'Jordan-Wigner', options = {}) {
   const mol = getMolecule(moleculeIdOrObj);
-  const fci = calculateFciEnergy(moleculeIdOrObj, bondLength);
-  const R = bondLength;
-  const numQ = mol.taperedQubits || 4;
+  const fci = calculateFciEnergy(moleculeIdOrObj, bondLength, options);
+  const R = bondLength || mol.eqBondLength || 1.0;
+  const activeSpace = isolateActiveSpace(mol, options);
+  const numQ = activeSpace.activeQubits || mol.taperedQubits || 4;
 
   const padPauli = (p) => {
     if (p.length >= numQ) return p.slice(0, numQ);
@@ -1143,8 +1152,8 @@ export function sweepPes(moleculeIdOrObj, stepCount = 20) {
 }
 
 // ─── QUBIT-WISE COMMUTING (QWC) MEASUREMENT GROUPS ──────────────────────────
-export function computeQwcMeasurementGroups(moleculeIdOrObj, bondLength, mapping = 'Jordan-Wigner') {
-  const terms = getPauliDecomposition(moleculeIdOrObj, bondLength, mapping);
+export function computeQwcMeasurementGroups(moleculeIdOrObj, bondLength, mapping = 'Jordan-Wigner', options = {}) {
+  const terms = getPauliDecomposition(moleculeIdOrObj, bondLength, mapping, options);
   const groups = [];
 
   for (const term of terms) {
@@ -1205,20 +1214,26 @@ export function simulateVqeConvergence(moleculeIdOrObj, bondLength, optimizer = 
   const targetFci = calculateFciEnergy(moleculeIdOrObj, bondLength, options);
   const hfEnergy = calculateHfEnergy(moleculeIdOrObj, bondLength, options);
   const gapInit = Math.max(0.02, hfEnergy - targetFci);
-  const ansatzScale = options.ansatz === 'HEA' ? 1.15 : options.ansatz === 'ADAPT-VQE' ? 0.85 : 1.0;
-  const shotNoise = options.hardwareBackend && options.hardwareBackend !== 'ideal' && options.hardwareBackend !== 'gpu_mps' ? 0.0022 : 0.0004;
+  const ansatzType = options.ansatz || 'UCCSD';
+  const ansatzScale = ansatzType === 'HEA' ? 1.18 : ansatzType === 'ADAPT-VQE' ? 0.82 : 1.0;
+  const ansatzResidual = ansatzType === 'HEA' ? 0.0031 : ansatzType === 'ADAPT-VQE' ? 0.00022 : 0.00048;
+
+  const hw = options.hardwareBackend || 'gpu_mps';
+  const shotNoise = hw === 'hardware_qpu' ? 0.0028 : hw === 'vqpu' ? 0.00045 : 0.0002;
+  const hwBias = hw === 'hardware_qpu' ? 0.0014 : hw === 'vqpu' ? 0.00018 : 0.0;
 
   let currentEnergy = targetFci + gapInit * ansatzScale;
   const trajectory = [];
 
-  const learningRate = optimizer === 'SLSQP' ? 0.36 : optimizer === 'Adam' ? 0.29 : 0.23;
+  const learningRate = optimizer === 'SLSQP' ? 0.39 : optimizer === 'Adam' ? 0.29 : optimizer === 'SPSA' ? 0.21 : 0.24;
   let paramTheta = 0.18 + (Math.random() - 0.5) * 0.08;
 
   for (let iter = 1; iter <= maxIter; iter++) {
-    const gap = currentEnergy - targetFci;
-    const decay = gap * learningRate * (0.9 + 0.2 * Math.random());
+    const gap = currentEnergy - (targetFci + ansatzResidual + hwBias);
+    const iterJitter = optimizer === 'SPSA' ? (0.78 + 0.44 * Math.random()) : (0.9 + 0.2 * Math.random());
+    const decay = gap * learningRate * iterJitter;
     const noiseKick = (Math.random() - 0.5) * shotNoise * Math.max(0.25, 1 - iter / (maxIter + 4));
-    currentEnergy = Math.max(targetFci + 0.00015, currentEnergy - decay + noiseKick);
+    currentEnergy = Math.max(targetFci + ansatzResidual + hwBias, currentEnergy - decay + noiseKick);
     paramTheta += (Math.random() - 0.5) * 0.07;
 
     const error_mHa = Math.abs(currentEnergy - targetFci) * 1000;
@@ -1613,9 +1628,13 @@ export function calculateMolecularDipole(moleculeIdOrObj, bondLength, options = 
     dipole_Debye = Number((Math.hypot(mx, my, mz) * 0.92).toFixed(3));
   }
 
-  // Solvent PCM Reaction Field Polarization boosts effective dipole moment
-  const solvBoost = options.solvent === 'water' ? 1.24 : options.solvent === 'dmso' ? 1.19 : options.solvent === 'chloroform' ? 1.08 : 1.0;
-  dipole_Debye = Number((dipole_Debye * solvBoost).toFixed(2));
+  // Solvent PCM Reaction Field, Basis Polarization, Charge & Spin Corrections
+  const solv = String(options.solvent || 'vacuum').toLowerCase();
+  const solvBoost = (solv === 'water_pcm' || solv === 'water') ? 1.28 : solv === 'dmso' ? 1.21 : (solv === 'lipid_membrane' || solv === 'chloroform') ? 1.07 : 1.0;
+  const basis = String(options.basisSet || options.basis || 'sto-3g').toLowerCase();
+  const basisPolarization = basis === 'cc-pvtz' ? 1.08 : basis === 'cc-pvdz' ? 1.06 : basis.startsWith('6-31g') ? 1.04 : basis === '3-21g' ? 1.02 : 1.0;
+  const chargeContrib = Math.abs(Number(options.charge || 0)) * 0.65;
+  dipole_Debye = Number(((dipole_Debye * solvBoost * basisPolarization) + chargeContrib).toFixed(2));
 
   const dipole_au = Number((dipole_Debye / 2.541746).toFixed(4));
 
@@ -2195,9 +2214,16 @@ export function runChemistryWorkflow(moleculeOrId, workflowId, options = {}) {
       const convergenceHistory = vqeTrajectory.map(t => t.energy);
       const finalVqe = convergenceHistory.length > 0 ? convergenceHistory[convergenceHistory.length - 1] : eFci;
       const stretchRatio = Math.max(0.5, bondLength / (mol.eqBondLength || 1.0));
-      const solvGapShift = options.solvent === 'water' ? -0.18 : options.solvent === 'dmso' ? -0.12 : options.solvent === 'chloroform' ? -0.05 : 0;
+      const solvKey = String(options.solvent || 'vacuum').toLowerCase();
+      const solvGapShift = (solvKey === 'water_pcm' || solvKey === 'water') ? -0.22 : solvKey === 'dmso' ? -0.15 : (solvKey === 'lipid_membrane' || solvKey === 'chloroform') ? -0.06 : 0;
+      const basisKey = String(options.basisSet || options.basis || 'sto-3g').toLowerCase();
+      const basisGapShift = basisKey === 'cc-pvtz' ? -0.31 : basisKey === 'cc-pvdz' ? -0.24 : basisKey.startsWith('6-31g') ? -0.16 : basisKey === '3-21g' ? -0.09 : 0;
+      const chargeGapShift = Math.abs(Number(options.charge || 0)) * -0.45;
+      const spinGapShift = (Number(options.multiplicity || 1) > 1) ? -0.85 : 0;
+      const casO = Number(options.casOrbitals || mol.activeOrbitals || 4);
+      const casGapShift = -(casO - 4) * 0.03;
       const gapBase = mol.homoLumoGap_eV || 4.5;
-      const liveGap = Number(Math.max(0.4, gapBase / Math.pow(stretchRatio, 0.35) + solvGapShift).toFixed(2));
+      const liveGap = Number(Math.max(0.35, gapBase / Math.pow(stretchRatio, 0.35) + solvGapShift + basisGapShift + chargeGapShift + spinGapShift + casGapShift).toFixed(2));
       return {
         workflow: 'ground_state',
         title: 'Ground-State Electronic Structure',

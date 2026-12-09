@@ -281,7 +281,7 @@ class ChemistrySimRequest(BaseModel):
     bond_scale: float = 1.0
 
 @app.post("/api/chemistry/simulate")
-async def chemistry_simulate(req: ChemistrySimRequest):
+def chemistry_simulate(req: ChemistrySimRequest):
     """Run live PySCF Hartree-Fock, CASCI, dipole moment, and MO gap calculation."""
     import numpy as np
     from pyscf import gto, scf, mcscf
@@ -304,20 +304,23 @@ async def chemistry_simulate(req: ChemistrySimRequest):
 
         mol = gto.Mole()
         mol.atom = "; ".join(atom_lines)
-        mol.basis = req.basis or "sto-3g"
+        mol.basis = (req.basis or "sto-3g").lower()
         mol.charge = int(req.charge or 0)
         mol.spin = max(0, int(req.spin or 0))
         mol.verbose = 0
         mol.build()
 
         mf = scf.RHF(mol) if mol.spin == 0 else scf.ROHF(mol)
+        if len(req.atoms) > 10 or mol.nao > 60:
+            mf = mf.density_fit()
         mf.max_cycle = 45
         mf.conv_tol = 1e-6
         e_hf = float(mf.kernel())
 
         n_orb_avail = int(mf.mo_coeff.shape[1])
-        n_cas = max(2, min(int(req.active_orbitals or 4), n_orb_avail))
-        n_elec = max(2, min(int(req.active_electrons or 4), int(mol.nelectron)))
+        # Cap exact CI determinant dimension safely to 6 orbitals / 6 electrons for fast responsive API execution
+        n_cas = max(2, min(int(req.active_orbitals or 4), n_orb_avail, 6))
+        n_elec = max(2, min(int(req.active_electrons or 4), int(mol.nelectron), 6))
         if (n_elec % 2) != (mol.spin % 2):
             n_elec = max(2, n_elec - 1) if n_elec > 2 else n_elec + 1
 
