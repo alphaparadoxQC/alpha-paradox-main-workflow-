@@ -9,6 +9,7 @@ import ChemistryExportModal from '../../components/labs/chemistry/ChemistryExpor
 import {
   MOLECULES,
   BENCHMARK_MOLECULES,
+  PERIODIC_MAP,
   CHEMISTRY_WORKFLOWS,
   BASIS_SETS,
   SOLVENT_ENVIRONMENTS,
@@ -127,10 +128,10 @@ export default function ChemistryLabPage({ session }) {
   // Reset per-molecule geometry & active-space defaults only when switching molecule
   useEffect(() =>{
     setBondLength(mol.eqBondLength || 1.36);
-    if (mol.activeSpace) {
-      setCasElectrons(mol.activeSpace.electrons || 4);
-      setCasOrbitals(mol.activeSpace.orbitals || 4);
-    }
+    setCasElectrons(mol.activeElectrons || mol.activeSpace?.electrons || 4);
+    setCasOrbitals(mol.activeOrbitals || mol.activeSpace?.orbitals || 4);
+    setActiveHighlightAtom(null);
+    setRelaxTrace(null);
     if (mol.smiles && !selectedMoleculeId.startsWith('custom')) {
       setSmilesInput(mol.smiles);
     }
@@ -445,15 +446,20 @@ export default function ChemistryLabPage({ session }) {
     if (!smilesInput || !smilesInput.trim()) return;
     try {
       setSmilesError(null);
-      const parsedMol = parseSmilesToMolecule(smilesInput.trim());
+      const parsedMol = parseSmilesToMolecule(smilesInput.trim(), { charge: netCharge });
       setCustomMolecule(parsedMol);
       setSelectedMoleculeId('custom');
+      setBondLength(parsedMol.eqBondLength || 1.40);
+      setActiveHighlightAtom(null);
+      setRelaxTrace(null);
       const res = runChemistryWorkflow(parsedMol, activeWorkflow, {
-        bondLength: parsedMol.eqBondLength,
-        basisSet,
-        solvent
+        ...simOptsMemo,
+        bondLength: parsedMol.eqBondLength || 1.40,
+        casElectrons: parsedMol.activeElectrons || casElectrons,
+        casOrbitals: parsedMol.activeOrbitals || casOrbitals
       });
       setWorkflowResult(res);
+      setLiveEnergy(res?.energies?.vqeGround_Ha ?? parsedMol.fciGroundEnergy_Ha);
     } catch (err) {
       setSmilesError(`Failed to parse SMILES: ${err.message}`);
     }
@@ -469,15 +475,83 @@ export default function ChemistryLabPage({ session }) {
         const text = event.target?.result;
         if (!text) return;
         let parsedMol;
-        if (file.name.endsWith('.xyz')) {
+        if (file.name.toLowerCase().endsWith('.xyz')) {
           parsedMol = parseXyzToMolecule(text);
         } else {
-          // Fallback parser for small SDF/MOL files
-          parsedMol = parseSmilesToMolecule('CC(=O)Oc1ccccc1C(=O)O', { name: file.name.replace(/\.[^/.]+$/, '') });
+          // Parse V2000 MDL .mol / .sdf counts + atom + bond blocks cleanly
+          const lines = text.split(/\r?\n/);
+          const countsLine = lines[3] || '';
+          const nAtoms = parseInt(countsLine.slice(0, 3).trim(), 10);
+          const nBonds = parseInt(countsLine.slice(3, 6).trim(), 10);
+          if (!Number.isNaN(nAtoms) && nAtoms > 0 && lines.length >= 4 + nAtoms) {
+            const parsedAtoms = [];
+            for (let i = 4; i < 4 + nAtoms; i++) {
+              const parts = (lines[i] || '').trim().split(/\s+/);
+              if (parts.length >= 4) {
+                const elem = parts[3].charAt(0).toUpperCase() + parts[3].slice(1).toLowerCase();
+                const pData = PERIODIC_MAP[elem] || PERIODIC_MAP.C;
+                parsedAtoms.push({
+                  element: elem,
+                  x: parseFloat(parts[0]) || 0,
+                  y: parseFloat(parts[1]) || 0,
+                  z: parseFloat(parts[2]) || 0,
+                  radius: elem === 'H' ? 6 : 10,
+                  color: pData.color || '#94a3b8'
+                });
+              }
+            }
+            const parsedBonds = [];
+            const parsedOrders = [];
+            const bCount = Number.isNaN(nBonds) ? 0 : nBonds;
+            for (let j = 4 + nAtoms; j < Math.min(lines.length, 4 + nAtoms + bCount); j++) {
+              const ln = lines[j] || '';
+              const a1 = parseInt(ln.slice(0, 3).trim(), 10) - 1;
+              const a2 = parseInt(ln.slice(3, 6).trim(), 10) - 1;
+              const ord = parseInt(ln.slice(6, 9).trim(), 10) || 1;
+              if (a1 >= 0 && a2 >= 0 && a1 < parsedAtoms.length && a2 < parsedAtoms.length) {
+                parsedBonds.push([a1, a2]);
+                parsedOrders.push(ord === 4 ? 1.5 : ord);
+              }
+            }
+            const cx = parsedAtoms.reduce((s, a) => s + a.x, 0) / Math.max(1, parsedAtoms.length);
+            const cy = parsedAtoms.reduce((s, a) => s + a.y, 0) / Math.max(1, parsedAtoms.length);
+            const cz = parsedAtoms.reduce((s, a) => s + a.z, 0) / Math.max(1, parsedAtoms.length);
+            parsedAtoms.forEach(a => {
+              a.x = Number((a.x - cx).toFixed(3));
+              a.y = Number((a.y - cy).toFixed(3));
+              a.z = Number((a.z - cz).toFixed(3));
+            });
+            const counts = {};
+            parsedAtoms.forEach(a => { counts[a.element] = (counts[a.element] || 0) + 1; });
+            const formula = Object.entries(counts).map(([el, c]) => `${el}${c > 1 ? c : ''}`).join('');
+            const totalZ = parsedAtoms.reduce((s, a) => s + (PERIODIC_MAP[a.element]?.z || 6), 0);
+            parsedMol = {
+              id: `custom-${Date.now().toString(36)}`,
+              name: file.name.replace(/\.[^/.]+$/, ''),
+              formula,
+              category: 'Uploaded Structure File',
+              molWeight: Number(parsedAtoms.reduce((s, a) => s + (PERIODIC_MAP[a.element]?.atomicMass || 12.01), 0).toFixed(2)),
+              electronCount: totalZ,
+              eqBondLength: 1.40,
+              activeSpace: 'CAS(4,4)',
+              activeElectrons: 4,
+              activeOrbitals: 4,
+              taperedQubits: 6,
+              fciGroundEnergy_Ha: Number((-0.45 * Math.pow(totalZ / Math.max(1, parsedAtoms.length), 2.3) * parsedAtoms.length).toFixed(4)),
+              homoLumoGap_eV: 4.8,
+              dipole_Debye: 1.9,
+              atoms: parsedAtoms,
+              bonds: parsedBonds,
+              bondOrders: parsedOrders,
+              isCustom: true
+            };
+          } else {
+            throw new Error('Unsupported or empty MOL/SDF file format.');
+          }
         }
         setCustomMolecule(parsedMol);
         setSelectedMoleculeId('custom');
-        const res = runChemistryWorkflow(parsedMol, activeWorkflow, { basisSet, solvent });
+        const res = runChemistryWorkflow(parsedMol, activeWorkflow, simOptsMemo);
         setWorkflowResult(res);
       } catch (err) {
         setSmilesError(`File parse error: ${err.message}`);
@@ -1120,6 +1194,7 @@ export default function ChemistryLabPage({ session }) {
                     type="text"
                     value={smilesInput}
                     onChange={(e) =>setSmilesInput(e.target.value)}
+                    onKeyDown={(e) =>{ if (e.key === 'Enter') handleParseSmiles(); }}
                     placeholder="e.g. CC(=O)Oc1ccccc1C(=O)O"
                     className="lab-select-field"
                     style={{ flex: 1, fontFamily: 'var(--lab-font-mono)', fontSize: '0.72rem'}}

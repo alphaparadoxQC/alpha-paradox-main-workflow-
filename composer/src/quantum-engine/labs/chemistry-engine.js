@@ -1874,119 +1874,742 @@ export const BENCHMARK_MOLECULES = {
 /**
  * Robust SMILES Parser: parses arbitrary 1D chemical string into atom graph and generates 3D coordinates.
  */
-export function parseSmilesToMolecule(smiles, options = {}) {
-  const cleanSmiles = (smiles || '').trim();
-  if (!cleanSmiles) {
-    throw new Error('Empty SMILES string provided.');
+const ATOMIC_ENERGY_HA = {
+  H: -0.4982, He: -2.855, Li: -7.432, Be: -14.573, B: -24.529,
+  C: -37.688, N: -54.401, O: -74.809, F: -99.409, Ne: -128.547,
+  Na: -161.859, Mg: -199.615, Al: -241.877, Si: -288.854, P: -340.719,
+  S: -397.505, Cl: -459.482, Ar: -526.817, K: -599.165, Ca: -676.758,
+  Fe: -1262.444, Cu: -1638.96, Zn: -1777.848, Br: -2572.441, I: -6917.90
+};
+
+const PAULING_EN = {
+  H: 2.20, Li: 0.98, Be: 1.57, B: 2.04, C: 2.55, N: 3.04, O: 3.44, F: 3.98,
+  Na: 0.93, Mg: 1.31, Al: 1.61, Si: 1.90, P: 2.19, S: 2.58, Cl: 3.16,
+  Fe: 1.83, Cu: 1.90, Zn: 1.65, Br: 2.96, I: 2.66
+};
+
+const VALENCE_OPTIONS = {
+  B: [3], C: [4], N: [3, 5], O: [2], P: [3, 5], S: [2, 4, 6],
+  F: [1], Cl: [1], Br: [1], I: [1], H: [1], Si: [4], Fe: [2, 3]
+};
+
+function targetBondLengthForPair(e1, e2, order) {
+  const pair = [e1, e2].sort().join('-');
+  if (order >= 2.9) {
+    if (pair === 'C-N') return 1.16;
+    if (pair === 'C-C') return 1.20;
+    return 1.18;
+  }
+  if (order >= 1.9) {
+    if (pair === 'C-O') return 1.23;
+    if (pair === 'C-N') return 1.28;
+    if (pair === 'N-O') return 1.22;
+    if (pair === 'C-C') return 1.34;
+    if (pair === 'O-S') return 1.44;
+    return 1.32;
+  }
+  if (order === 1.5) {
+    if (pair === 'C-N') return 1.34;
+    if (pair === 'C-O') return 1.35;
+    if (pair === 'C-S') return 1.71;
+    if (pair === 'C-C') return 1.39;
+    return 1.38;
+  }
+  if (e1 === 'H' || e2 === 'H') return 1.08;
+  if (pair === 'C-C') return 1.51;
+  if (pair === 'C-N') return 1.43;
+  if (pair === 'C-O') return 1.39;
+  if (pair === 'C-S') return 1.81;
+  if (pair === 'C-Cl') return 1.77;
+  if (pair === 'C-Br') return 1.94;
+  if (pair === 'C-F') return 1.35;
+  if (pair === 'Fe-S') return 2.25;
+  return 1.46;
+}
+
+function findShortestCycle(nAtoms, adj, start, target, blockedEdgeA, blockedEdgeB) {
+  const queue = [start];
+  const parent = new Array(nAtoms).fill(-1);
+  const visited = new Array(nAtoms).fill(false);
+  visited[start] = true;
+  while (queue.length > 0) {
+    const u = queue.shift();
+    if (u === target) break;
+    for (const edge of adj[u]) {
+      const v = edge.v;
+      if ((u === blockedEdgeA && v === blockedEdgeB) || (u === blockedEdgeB && v === blockedEdgeA)) continue;
+      if (!visited[v]) {
+        visited[v] = true;
+        parent[v] = u;
+        queue.push(v);
+      }
+    }
+  }
+  if (!visited[target]) return null;
+  const path = [];
+  let cur = target;
+  while (cur !== -1) {
+    path.push(cur);
+    cur = parent[cur];
+  }
+  return path.reverse();
+}
+
+function generate3DConformerFromGraph(atoms, bonds, bondOrders) {
+  const n = atoms.length;
+  if (n === 0) return;
+  if (n === 1) {
+    atoms[0].x = 0; atoms[0].y = 0; atoms[0].z = 0;
+    return;
   }
 
-  // Check if it matches a preset benchmark first for high accuracy
-  for (const [key, preset] of Object.entries(BENCHMARK_MOLECULES)) {
-    if (preset.smiles === cleanSmiles || key.toLowerCase() === cleanSmiles.toLowerCase()) {
-      return { ...preset, isCustom: true };
+  const adj = Array.from({ length: n }, () => []);
+  bonds.forEach(([u, v], idx) => {
+    const order = bondOrders[idx] || 1;
+    const len = targetBondLengthForPair(atoms[u].element, atoms[v].element, order);
+    adj[u].push({ v, order, len });
+    adj[v].push({ v: u, order, len });
+  });
+
+  // 1. Identify small cycles for planar ring placement
+  const cycles = [];
+  const atomCycleSize = new Array(n).fill(0);
+  const pairRingSize = new Map();
+  const seenCycleKeys = new Set();
+
+  for (let bIdx = 0; bIdx < bonds.length; bIdx++) {
+    const [u, v] = bonds[bIdx];
+    const cycle = findShortestCycle(n, adj, u, v, u, v);
+    if (cycle && cycle.length >= 3 && cycle.length <= 8) {
+      const key = [...cycle].sort((a, b) => a - b).join('-');
+      if (!seenCycleKeys.has(key)) {
+        seenCycleKeys.add(key);
+        cycles.push(cycle);
+        for (let ci = 0; ci < cycle.length; ci++) {
+          const a = cycle[ci];
+          const b = cycle[(ci + 1) % cycle.length];
+          const c = cycle[(ci + 2) % cycle.length];
+          if (!atomCycleSize[a] || cycle.length < atomCycleSize[a]) atomCycleSize[a] = cycle.length;
+          const pKey = a < c ? `${a}-${b}-${c}` : `${c}-${b}-${a}`;
+          const prev = pairRingSize.get(pKey);
+          if (!prev || cycle.length < prev) pairRingSize.set(pKey, cycle.length);
+        }
+      }
     }
   }
 
-  // Parse atoms from SMILES tokens
-  const regex = /\[([A-Z][a-z]?)(?:@+)?(?:\+|-)?\d*\]|Cl|Br|[B-Z][a-z]?|c|n|o|s|p/g;
-  const matches = cleanSmiles.match(regex) || [];
-  if (matches.length === 0) {
-    throw new Error(`Could not parse valid chemical elements from SMILES: "${cleanSmiles}"`);
+  // 2. Place initial coordinates (rings first as clean regular polygons, then substituents via BFS)
+  const placed = new Array(n).fill(false);
+  const pos = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0 }));
+
+  const placePolygon = (cycle) => {
+    const k = cycle.length;
+    const placedIndices = cycle.map((id, i) => (placed[id] ? i : -1)).filter(i => i >= 0);
+    const avgLen = cycle.reduce((s, a, i) => {
+      const b = cycle[(i + 1) % k];
+      const e = adj[a].find(x => x.v === b);
+      return s + (e ? e.len : 1.40);
+    }, 0) / k;
+    const R = avgLen / (2 * Math.sin(Math.PI / k));
+    const stepAngle = (2 * Math.PI) / k;
+
+    if (placedIndices.length === 0) {
+      for (let i = 0; i < k; i++) {
+        const angle = i * stepAngle;
+        pos[cycle[i]] = { x: R * Math.cos(angle), y: R * Math.sin(angle), z: 0 };
+        placed[cycle[i]] = true;
+      }
+      return true;
+    }
+
+    if (placedIndices.length === 2 && ((placedIndices[1] - placedIndices[0] + k) % k === 1 || (placedIndices[0] - placedIndices[1] + k) % k === 1)) {
+      const i0 = placedIndices[0];
+      const i1 = (i0 + 1) % k === placedIndices[1] ? placedIndices[1] : placedIndices[0];
+      const a0 = i0 === i1 ? placedIndices[1] : i0;
+      const a1 = (a0 + 1) % k;
+      const p0 = pos[cycle[a0]];
+      const p1 = pos[cycle[a1]];
+      const midX = (p0.x + p1.x) / 2;
+      const midY = (p0.y + p1.y) / 2;
+      const edgeX = p1.x - p0.x;
+      const edgeY = p1.y - p0.y;
+      const edgeLen = Math.hypot(edgeX, edgeY) || avgLen;
+      const apothem = (edgeLen / 2) / Math.tan(Math.PI / k);
+      let nx = -edgeY / edgeLen;
+      let ny = edgeX / edgeLen;
+      // Pick outward normal away from already-placed neighbors of p0/p1
+      let nbrSumX = 0, nbrSumY = 0;
+      [cycle[a0], cycle[a1]].forEach(cid => {
+        adj[cid].forEach(e => {
+          if (placed[e.v] && !cycle.includes(e.v)) {
+            nbrSumX += pos[e.v].x - midX;
+            nbrSumY += pos[e.v].y - midY;
+          }
+        });
+      });
+      if (nx * nbrSumX + ny * nbrSumY > 0) {
+        nx = -nx; ny = -ny;
+      }
+      const cx = midX + nx * apothem;
+      const cy = midY + ny * apothem;
+      const startAng = Math.atan2(p0.y - cy, p0.x - cx);
+      const nextAng = Math.atan2(p1.y - cy, p1.x - cx);
+      let dAng = nextAng - startAng;
+      while (dAng > Math.PI) dAng -= 2 * Math.PI;
+      while (dAng < -Math.PI) dAng += 2 * Math.PI;
+      const dir = dAng >= 0 ? 1 : -1;
+      for (let m = 0; m < k; m++) {
+        const idx = (a0 + m) % k;
+        if (!placed[cycle[idx]]) {
+          const ang = startAng + dir * m * stepAngle;
+          pos[cycle[idx]] = { x: cx + R * Math.cos(ang), y: cy + R * Math.sin(ang), z: 0 };
+          placed[cycle[idx]] = true;
+        }
+      }
+      return true;
+    }
+    return false;
+  };
+
+  // Seed rings iteratively (largest cycles first for clean cores)
+  const orderedCycles = [...cycles].sort((a, b) => b.length - a.length);
+  if (orderedCycles.length > 0) {
+    placePolygon(orderedCycles[0]);
+    let progress = true;
+    while (progress) {
+      progress = false;
+      for (const cyc of orderedCycles) {
+        if (cyc.some(id => !placed[id]) && cyc.some(id => placed[id])) {
+          if (placePolygon(cyc)) progress = true;
+        }
+      }
+    }
+  }
+
+  if (!placed.some(Boolean)) {
+    pos[0] = { x: 0, y: 0, z: 0 };
+    placed[0] = true;
+  }
+
+  // BFS placement for remaining unplaced atoms along VSEPR-like bond vectors
+  let guard = 0;
+  while (placed.some(p => !p) && guard < n * 4) {
+    guard++;
+    let placedSomething = false;
+    for (let u = 0; u < n; u++) {
+      if (!placed[u]) continue;
+      const unplacedEdges = adj[u].filter(e => !placed[e.v]);
+      if (unplacedEdges.length === 0) continue;
+
+      const placedNbrs = adj[u].filter(e => placed[e.v]);
+      let dirX = 1, dirY = 0, dirZ = 0;
+      if (placedNbrs.length > 0) {
+        let sx = 0, sy = 0, sz = 0;
+        placedNbrs.forEach(e => {
+          const dx = pos[e.v].x - pos[u].x;
+          const dy = pos[e.v].y - pos[u].y;
+          const dz = pos[e.v].z - pos[u].z;
+          const norm = Math.hypot(dx, dy, dz) || 1;
+          sx += dx / norm; sy += dy / norm; sz += dz / norm;
+        });
+        const sNorm = Math.hypot(sx, sy, sz);
+        if (sNorm > 0.05) {
+          dirX = -sx / sNorm; dirY = -sy / sNorm; dirZ = -sz / sNorm;
+        } else {
+          dirX = 0; dirY = 1; dirZ = 0.2;
+        }
+      }
+
+      const isPlanarCenter = atoms[u].aromatic || adj[u].some(e => e.order >= 1.4);
+      const count = unplacedEdges.length;
+      const baseAngle = Math.atan2(dirY, dirX);
+
+      unplacedEdges.forEach((edge, kIdx) => {
+        const spread = count === 1 ? 0 : (kIdx - (count - 1) / 2) * (isPlanarCenter ? 1.05 : 1.15);
+        let ang = baseAngle + spread;
+        if (count === 1 && placedNbrs.length === 1 && !adj[u].some(e => e.order >= 2.9)) {
+          // Slight zig-zag alternation for clean trans alkyl/amide chains
+          ang += (u % 2 === 0 ? 0.52 : -0.52);
+        }
+        const zTilt = isPlanarCenter
+          ? (u % 2 === 0 ? 0.04 : -0.04)
+          : ((u + kIdx) % 2 === 0 ? 0.42 : -0.42);
+        const vx = Math.cos(ang);
+        const vy = Math.sin(ang);
+        const vz = dirZ + zTilt;
+        const vNorm = Math.hypot(vx, vy, vz) || 1;
+
+        pos[edge.v] = {
+          x: pos[u].x + edge.len * (vx / vNorm),
+          y: pos[u].y + edge.len * (vy / vNorm),
+          z: pos[u].z + edge.len * (vz / vNorm)
+        };
+        placed[edge.v] = true;
+        placedSomething = true;
+      });
+    }
+    if (!placedSomething) {
+      const nextUnplaced = placed.findIndex(p => !p);
+      if (nextUnplaced >= 0) {
+        pos[nextUnplaced] = { x: nextUnplaced * 2.8, y: 0, z: 0 };
+        placed[nextUnplaced] = true;
+      }
+    }
+  }
+
+  // 3. Precompute 1-2 bonds, 1-3 angle distance targets, and non-bonded repulsion pairs
+  const bondSet = new Set();
+  const angleConstraints = [];
+  const bondedPairs = [];
+
+  for (let bIdx = 0; bIdx < bonds.length; bIdx++) {
+    const [u, v] = bonds[bIdx];
+    const order = bondOrders[bIdx] || 1;
+    const targetL = targetBondLengthForPair(atoms[u].element, atoms[v].element, order);
+    bondedPairs.push([u, v, targetL]);
+    bondSet.add(u < v ? `${u}-${v}` : `${v}-${u}`);
+  }
+
+  const anglePairSet = new Set();
+  for (let j = 0; j < n; j++) {
+    const nbrs = adj[j];
+    if (nbrs.length < 2) continue;
+    const isSp = nbrs.some(e => e.order >= 2.9) || nbrs.filter(e => e.order >= 1.9).length >= 2;
+    const isSp2 = !isSp && (atoms[j].aromatic || nbrs.some(e => e.order >= 1.4));
+    const defaultDeg = isSp ? 180 : isSp2 ? 120 : 109.47;
+
+    for (let a = 0; a < nbrs.length; a++) {
+      for (let b = a + 1; b < nbrs.length; b++) {
+        const i = nbrs[a].v;
+        const k = nbrs[b].v;
+        const pKey = i < k ? `${i}-${j}-${k}` : `${k}-${j}-${i}`;
+        const ringN = pairRingSize.get(pKey);
+        let thetaRad = (defaultDeg * Math.PI) / 180;
+        if (ringN === 3) thetaRad = Math.PI / 3;
+        else if (ringN === 4) thetaRad = Math.PI / 2;
+        else if (ringN === 5) thetaRad = (108 * Math.PI) / 180;
+        else if (ringN === 6 && isSp2) thetaRad = (120 * Math.PI) / 180;
+
+        const d1 = nbrs[a].len;
+        const d2 = nbrs[b].len;
+        const target13 = Math.sqrt(Math.max(0.4, d1 * d1 + d2 * d2 - 2 * d1 * d2 * Math.cos(thetaRad)));
+        angleConstraints.push([i, k, target13]);
+        anglePairSet.add(i < k ? `${i}-${k}` : `${k}-${i}`);
+      }
+    }
+  }
+
+  // 4. Run 240 iterations of damped 3D spring + angle + steric relaxation
+  const grad = Array.from({ length: n }, () => ({ x: 0, y: 0, z: 0 }));
+  for (let step = 0; step < 240; step++) {
+    for (let i = 0; i < n; i++) {
+      grad[i].x = 0; grad[i].y = 0; grad[i].z = 0;
+    }
+
+    // 1-2 Bond stretch
+    for (const [u, v, L] of bondedPairs) {
+      const dx = pos[v].x - pos[u].x;
+      const dy = pos[v].y - pos[u].y;
+      const dz = pos[v].z - pos[u].z;
+      const dist = Math.hypot(dx, dy, dz) || 1e-4;
+      const f = (1.15 * (dist - L)) / dist;
+      grad[u].x += f * dx; grad[u].y += f * dy; grad[u].z += f * dz;
+      grad[v].x -= f * dx; grad[v].y -= f * dy; grad[v].z -= f * dz;
+    }
+
+    // 1-3 Angle geometry enforcement
+    for (const [i, k, target13] of angleConstraints) {
+      const dx = pos[k].x - pos[i].x;
+      const dy = pos[k].y - pos[i].y;
+      const dz = pos[k].z - pos[i].z;
+      const dist = Math.hypot(dx, dy, dz) || 1e-4;
+      const f = (0.48 * (dist - target13)) / dist;
+      grad[i].x += f * dx; grad[i].y += f * dy; grad[i].z += f * dz;
+      grad[k].x -= f * dx; grad[k].y -= f * dy; grad[k].z -= f * dz;
+    }
+
+    // Non-bonded steric clash prevention (keep distance >= 2.65 Å)
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        const key = `${i}-${j}`;
+        if (bondSet.has(key) || anglePairSet.has(key)) continue;
+        const dx = pos[j].x - pos[i].x;
+        const dy = pos[j].y - pos[i].y;
+        const dz = pos[j].z - pos[i].z;
+        const dist = Math.hypot(dx, dy, dz) || 1e-4;
+        if (dist < 2.65) {
+          const push = (0.35 * (2.65 - dist)) / dist;
+          grad[i].x -= push * dx; grad[i].y -= push * dy; grad[i].z -= push * dz;
+          grad[j].x += push * dx; grad[j].y += push * dy; grad[j].z += push * dz;
+        }
+      }
+    }
+
+    // Gentle ring planarity for aromatic / sp2 rings
+    for (const cyc of cycles) {
+      const allPlanar = cyc.every(id => atoms[id].aromatic || adj[id].some(e => e.order >= 1.5));
+      if (!allPlanar) continue;
+      const meanZ = cyc.reduce((s, id) => s + pos[id].z, 0) / cyc.length;
+      for (const id of cyc) {
+        grad[id].z -= 0.25 * (pos[id].z - meanZ);
+      }
+    }
+
+    const lr = step < 120 ? 0.22 : 0.12;
+    for (let i = 0; i < n; i++) {
+      const gNorm = Math.hypot(grad[i].x, grad[i].y, grad[i].z);
+      const scale = gNorm > 1.5 ? (1.5 / gNorm) : 1.0;
+      pos[i].x += lr * scale * grad[i].x;
+      pos[i].y += lr * scale * grad[i].y;
+      pos[i].z += lr * scale * grad[i].z;
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    atoms[i].x = Number(pos[i].x.toFixed(3));
+    atoms[i].y = Number(pos[i].y.toFixed(3));
+    atoms[i].z = Number(pos[i].z.toFixed(3));
+  }
+}
+
+/**
+ * OpenSMILES Parser & 3D Conformer Builder: parses branches, rings (%NN / 1-9),
+ * bond orders (-, =, #, :), aromatic lowercase atoms, bracket charges/H, and builds relaxed 3D coordinates.
+ */
+export function parseSmilesToMolecule(smiles, options = {}) {
+  const rawInput = (smiles || '').trim();
+  if (!rawInput) {
+    throw new Error('Empty SMILES string provided.');
+  }
+
+  // Allow optional name suffix after whitespace (standard SMILES file convention)
+  const cleanSmiles = rawInput.split(/\s+/)[0];
+
+  // Match exact preset benchmark shortcut only if caller hasn't disabled it
+  if (!options.skipPresetLookup) {
+    for (const [key, preset] of Object.entries(BENCHMARK_MOLECULES)) {
+      if (preset.smiles === cleanSmiles || key.toLowerCase() === rawInput.toLowerCase()) {
+        return { ...preset, isCustom: true };
+      }
+    }
   }
 
   const atoms = [];
   const bonds = [];
-  let ringTracker = {};
+  const bondOrders = [];
+  const branchStack = [];
+  const openRings = new Map();
+  let currentAtomIdx = -1;
+  let pendingBondOrder = null;
+  let totalFormalCharge = Number(options.charge || 0);
 
-  matches.forEach((token, idx) => {
-    let elem = token.replace(/[^A-Za-z]/g, '');
-    elem = elem.charAt(0).toUpperCase() + elem.slice(1).toLowerCase();
-    if (elem === 'C' && token === 'c') elem = 'C';
-    if (elem === 'N' && token === 'n') elem = 'N';
-    if (elem === 'O' && token === 'o') elem = 'O';
-
+  const pushAtom = (elem, aromatic, explicitH = null, formalCharge = 0) => {
     const pData = PERIODIC_MAP[elem] || PERIODIC_MAP.C;
-    // Generate pseudo-3D coordinates using spiral-spherical geometry
-    const theta = idx * 2.39996; // Golden angle
-    const r = 1.35 * Math.sqrt(idx);
-    const x = Number((r * Math.cos(theta)).toFixed(3));
-    const y = Number((r * Math.sin(theta)).toFixed(3));
-    const z = Number(((idx % 3 - 1) * 0.45).toFixed(3));
-
+    const idx = atoms.length;
+    totalFormalCharge += formalCharge;
     atoms.push({
       element: elem,
-      x,
-      y,
-      z,
-      radius: elem === 'H' ? 6 : elem === 'C' ? 10 : elem === 'O' ? 9 : elem === 'N' ? 9 : 11,
+      aromatic: Boolean(aromatic),
+      explicitH,
+      formalCharge,
+      x: 0,
+      y: 0,
+      z: 0,
+      radius: elem === 'H' ? 6 : elem === 'C' ? 10 : (elem === 'O' || elem === 'N') ? 9 : 11,
       color: pData.color || '#94a3b8'
     });
 
-    // Linear chain connectivity
-    if (idx > 0) {
-      bonds.push([idx - 1, idx]);
+    if (currentAtomIdx >= 0) {
+      const prevAromatic = atoms[currentAtomIdx].aromatic;
+      const order = pendingBondOrder ?? (prevAromatic && aromatic ? 1.5 : 1);
+      bonds.push([currentAtomIdx, idx]);
+      bondOrders.push(order);
+    }
+    currentAtomIdx = idx;
+    pendingBondOrder = null;
+  };
+
+  let i = 0;
+  const len = cleanSmiles.length;
+  while (i < len) {
+    const ch = cleanSmiles[i];
+
+    if (ch === '(') {
+      if (currentAtomIdx < 0) throw new Error(`Unexpected '(' at position ${i + 1}`);
+      branchStack.push(currentAtomIdx);
+      pendingBondOrder = null;
+      i++;
+      continue;
+    }
+    if (ch === ')') {
+      if (branchStack.length === 0) throw new Error(`Unmatched ')' at position ${i + 1}`);
+      currentAtomIdx = branchStack.pop();
+      pendingBondOrder = null;
+      i++;
+      continue;
+    }
+    if (ch === '.') {
+      currentAtomIdx = -1;
+      pendingBondOrder = null;
+      i++;
+      continue;
+    }
+    if (ch === '-') { pendingBondOrder = 1; i++; continue; }
+    if (ch === '=') { pendingBondOrder = 2; i++; continue; }
+    if (ch === '#') { pendingBondOrder = 3; i++; continue; }
+    if (ch === '$') { pendingBondOrder = 4; i++; continue; }
+    if (ch === ':') { pendingBondOrder = 1.5; i++; continue; }
+    if (ch === '/' || ch === '\\') { pendingBondOrder = pendingBondOrder || 1; i++; continue; }
+
+    // Ring closure digit or %NN
+    if ((ch >= '0' && ch <= '9') || ch === '%') {
+      if (currentAtomIdx < 0) throw new Error(`Ring closure '${ch}' has no preceding atom at position ${i + 1}`);
+      let ringId;
+      if (ch === '%') {
+        ringId = cleanSmiles.slice(i + 1, i + 3);
+        if (!/^\d{2}$/.test(ringId)) throw new Error(`Invalid '%' ring closure at position ${i + 1}`);
+        i += 3;
+      } else {
+        ringId = ch;
+        i++;
+      }
+
+      if (openRings.has(ringId)) {
+        const opener = openRings.get(ringId);
+        openRings.delete(ringId);
+        if (opener.atomIdx !== currentAtomIdx) {
+          const bothArom = atoms[opener.atomIdx].aromatic && atoms[currentAtomIdx].aromatic;
+          const order = pendingBondOrder ?? opener.bondOrder ?? (bothArom ? 1.5 : 1);
+          bonds.push([opener.atomIdx, currentAtomIdx]);
+          bondOrders.push(order);
+        }
+      } else {
+        openRings.set(ringId, { atomIdx: currentAtomIdx, bondOrder: pendingBondOrder });
+      }
+      pendingBondOrder = null;
+      continue;
+    }
+
+    // Bracket atom e.g. [NH4+], [nH], [Fe+2], [C@@H], [O-]
+    if (ch === '[') {
+      const endBracket = cleanSmiles.indexOf(']', i + 1);
+      if (endBracket === -1) throw new Error(`Unclosed '[' bracket starting at position ${i + 1}`);
+      let inner = cleanSmiles.slice(i + 1, endBracket);
+      i = endBracket + 1;
+
+      inner = inner.replace(/^\d+/, ''); // strip isotope
+      let elem = 'C';
+      let aromatic = false;
+      const aromMatch = inner.match(/^(se|as|[bcnops])/);
+      if (aromMatch) {
+        const tok = aromMatch[1];
+        elem = tok.charAt(0).toUpperCase() + tok.slice(1).toLowerCase();
+        aromatic = true;
+        inner = inner.slice(tok.length);
+      } else {
+        const elemMatch = inner.match(/^([A-Z][a-z]?)/);
+        if (!elemMatch) throw new Error(`Invalid element inside '[${cleanSmiles.slice(i - 1, endBracket)}]'`);
+        elem = elemMatch[1];
+        inner = inner.slice(elem.length);
+      }
+      inner = inner.replace(/@+/g, ''); // strip chiral markers
+
+      let explicitH = 0;
+      const hMatch = inner.match(/H(\d*)/);
+      if (hMatch) {
+        explicitH = hMatch[1] ? parseInt(hMatch[1], 10) : 1;
+        inner = inner.replace(hMatch[0], '');
+      }
+
+      let fCharge = 0;
+      const chargeMatch = inner.match(/([+-])(\d*)/);
+      if (chargeMatch) {
+        const sign = chargeMatch[1] === '+' ? 1 : -1;
+        if (chargeMatch[2]) fCharge = sign * parseInt(chargeMatch[2], 10);
+        else {
+          const sameChars = inner.match(new RegExp(`\\${chargeMatch[1]}+`));
+          fCharge = sign * (sameChars ? sameChars[0].length : 1);
+        }
+      }
+      pushAtom(elem, aromatic, explicitH, fCharge);
+      continue;
+    }
+
+    // Organic subset: Cl, Br first
+    const two = cleanSmiles.slice(i, i + 2);
+    if (two === 'Cl' || two === 'Br') {
+      pushAtom(two, false, null, 0);
+      i += 2;
+      continue;
+    }
+
+    // Organic uppercase B, C, N, O, P, S, F, I, H or aromatic lowercase b, c, n, o, p, s
+    if ('BCNOPSFHI'.includes(ch)) {
+      pushAtom(ch, false, null, 0);
+      i++;
+      continue;
+    }
+    if ('bcnops'.includes(ch)) {
+      pushAtom(ch.toUpperCase(), true, null, 0);
+      i++;
+      continue;
+    }
+
+    throw new Error(`Invalid SMILES token '${ch}' at position ${i + 1}`);
+  }
+
+  if (openRings.size > 0) {
+    throw new Error(`Unclosed ring closure(s): ${Array.from(openRings.keys()).join(', ')}`);
+  }
+  if (atoms.length === 0) {
+    throw new Error(`Could not parse any valid atoms from SMILES: "${cleanSmiles}"`);
+  }
+
+  // Generate 3D conformer geometry using ring-aware embedding + 3D force relaxation
+  generate3DConformerFromGraph(atoms, bonds, bondOrders);
+
+  // Center coordinates around centroid (0, 0, 0)
+  const cx = atoms.reduce((s, a) => s + a.x, 0) / atoms.length;
+  const cy = atoms.reduce((s, a) => s + a.y, 0) / atoms.length;
+  const cz = atoms.reduce((s, a) => s + a.z, 0) / atoms.length;
+  atoms.forEach(a => {
+    a.x = Number((a.x - cx).toFixed(3));
+    a.y = Number((a.y - cy).toFixed(3));
+    a.z = Number((a.z - cz).toFixed(3));
+  });
+
+  // Compute bond-order valence sum per atom -> exact implicit hydrogens
+  const bondOrderSum = new Array(atoms.length).fill(0);
+  bonds.forEach(([u, v], bIdx) => {
+    const order = bondOrders[bIdx] || 1;
+    bondOrderSum[u] += order;
+    bondOrderSum[v] += order;
+  });
+
+  let implicitHCount = 0;
+  atoms.forEach((a, idx) => {
+    if (a.explicitH !== null) {
+      implicitHCount += a.explicitH;
+    } else if (a.element !== 'H') {
+      const valList = VALENCE_OPTIONS[a.element] || [2];
+      const used = Math.round(bondOrderSum[idx]);
+      const targetVal = valList.find(v => v >= used) ?? valList[valList.length - 1];
+      const hNeeded = Math.max(0, targetVal - used);
+      a.implicitH = hNeeded;
+      implicitHCount += hNeeded;
     }
   });
 
-  // Center SMILES coordinates around centroid (0, 0, 0)
-  if (atoms.length > 0) {
-    const cx = atoms.reduce((s, a) => s + a.x, 0) / atoms.length;
-    const cy = atoms.reduce((s, a) => s + a.y, 0) / atoms.length;
-    const cz = atoms.reduce((s, a) => s + a.z, 0) / atoms.length;
-    atoms.forEach(a => {
-      a.x = Number((a.x - cx).toFixed(3));
-      a.y = Number((a.y - cy).toFixed(3));
-      a.z = Number((a.z - cz).toFixed(3));
-    });
-  }
-
-  // Calculate formula and electron count
+  // Build Hill-system formula (C, then H, then alphabetical)
   const elementCounts = {};
   atoms.forEach(a => {
     elementCounts[a.element] = (elementCounts[a.element] || 0) + 1;
   });
+  if (implicitHCount > 0) {
+    elementCounts.H = (elementCounts.H || 0) + implicitHCount;
+  }
 
   const subscriptDigits = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
   const toSubscript = num => num > 1 ? String(num).split('').map(d => subscriptDigits[+d]).join('') : '';
-  const formula = Object.entries(elementCounts).map(([el, cnt]) => `${el}${toSubscript(cnt)}`).join('');
-  const totalZ = atoms.reduce((acc, a) => acc + (PERIODIC_MAP[a.element]?.z || 6), 0);
-  const charge = options.charge || 0;
-  const electronCount = Math.max(2, totalZ - charge);
+  const orderedElems = [];
+  if (elementCounts.C) orderedElems.push('C');
+  if (elementCounts.H) orderedElems.push('H');
+  Object.keys(elementCounts).sort().forEach(el => {
+    if (el !== 'C' && el !== 'H') orderedElems.push(el);
+  });
+  const formula = orderedElems.map(el => `${el}${toSubscript(elementCounts[el])}`).join('');
 
-  // Active space calculation: CAS(4,4) or CAS(2,2)
-  const activeElectrons = Math.min(8, Math.max(2, (electronCount % 4 === 0 ? 4 : 2)));
+  const heavyZ = atoms.reduce((acc, a) => acc + (PERIODIC_MAP[a.element]?.z || 6), 0);
+  const totalZ = heavyZ + implicitHCount;
+  const electronCount = Math.max(2, totalZ - totalFormalCharge);
+  const heavyMass = atoms.reduce((acc, a) => acc + (PERIODIC_MAP[a.element]?.atomicMass || 12.01), 0);
+  const molWeight = Number((heavyMass + implicitHCount * 1.008).toFixed(2));
+
+  // Equilibrium bond length average
+  let eqSum = 0;
+  bonds.forEach(([u, v], bIdx) => {
+    eqSum += targetBondLengthForPair(atoms[u].element, atoms[v].element, bondOrders[bIdx] || 1);
+  });
+  const eqBondLength = Number((bonds.length > 0 ? eqSum / bonds.length : 1.40).toFixed(2));
+
+  // Active space sizing scaled cleanly to molecular complexity
+  const hasConjugation = atoms.filter(a => a.aromatic).length + bondOrders.filter(o => o >= 1.5).length;
+  const activeElectrons = Math.min(8, Math.max(2, atoms.length >= 12 || hasConjugation >= 8 ? 6 : electronCount >= 16 ? 4 : 2));
   const activeOrbitals = activeElectrons;
   const taperedQubits = Math.max(2, 2 * activeOrbitals - 2);
 
-  // Estimated electronic energies
-  const estimatedHf = -0.55 * totalZ - 0.45;
-  const estimatedFci = estimatedHf - 0.082;
+  // Realistic total Hartree-Fock & FCI baseline energies (Ha) from atomic STO-3G/core baselines + bond stabilization
+  let atomicEnergySum = implicitHCount * ATOMIC_ENERGY_HA.H;
+  for (const a of atoms) {
+    const eAtom = ATOMIC_ENERGY_HA[a.element];
+    if (typeof eAtom === 'number') {
+      atomicEnergySum += eAtom;
+    } else {
+      const z = PERIODIC_MAP[a.element]?.z || 6;
+      atomicEnergySum += -0.39 * Math.pow(z, 2.42);
+    }
+  }
+  const totalBondOrder = bondOrders.reduce((s, o) => s + o, 0) + implicitHCount;
+  const bondStabilization = -0.145 * totalBondOrder;
+  const estimatedHf = Number((atomicEnergySum + bondStabilization + totalFormalCharge * 0.35).toFixed(4));
+  const estimatedCorr = 0.025 + atoms.length * 0.011 + hasConjugation * 0.008;
+  const estimatedFci = Number((estimatedHf - estimatedCorr).toFixed(4));
+
+  // Deterministic electronic HOMO-LUMO gap, 3D electronegativity dipole, & binding estimate
+  const piCount = bondOrders.filter(o => o >= 1.4).length;
+  const homoLumoGap_eV = Number(Math.max(1.8, Math.min(9.5, 6.8 - Math.min(3.4, piCount * 0.24) - (atoms.some(a => a.element === 'Fe' || a.element === 'S') ? 0.65 : 0))).toFixed(2));
+
+  let dx = 0, dy = 0, dz = 0;
+  atoms.forEach(a => {
+    const enShift = (PAULING_EN[a.element] || 2.55) - 2.55;
+    dx += enShift * a.x;
+    dy += enShift * a.y;
+    dz += enShift * a.z;
+  });
+  const dipole_Debye = Number(Math.min(9.5, Math.max(0.0, Math.hypot(dx, dy, dz) * 0.72)).toFixed(2));
+
+  const polarCount = atoms.filter(a => ['N', 'O', 'S', 'F', 'Cl', 'Br'].includes(a.element)).length;
+  const carbonCount = elementCounts.C || 0;
+  const bindingAffinity_kcal_mol = Number(Math.max(-14.5, Math.min(-1.5, -2.4 - polarCount * 0.85 - Math.min(12, carbonCount) * 0.34)).toFixed(2));
+  const bindingKd_nM = Math.max(1, Math.round(Math.exp((bindingAffinity_kcal_mol * 1000) / (1.987 * 298.15)) * 1e9));
+
+  // Strip helper-only keys if needed cleanly (keep aromatic boolean for downstream physics!)
+  const cleanAtoms = atoms.map(a => ({
+    element: a.element,
+    aromatic: a.aromatic,
+    x: a.x,
+    y: a.y,
+    z: a.z,
+    radius: a.radius,
+    color: a.color
+  }));
 
   return {
     id: `custom-${Date.now().toString(36)}`,
-    name: `Custom Molecule (${formula})`,
+    name: options.name || `Custom Molecule (${formula})`,
     formula,
     smiles: cleanSmiles,
     category: 'Custom User SMILES Input',
-    molWeight: Number(atoms.reduce((acc, a) => acc + (PERIODIC_MAP[a.element]?.atomicMass || 12.01), 0).toFixed(2)),
+    molWeight,
     electronCount,
-    eqBondLength: 1.40,
+    eqBondLength,
     activeSpace: `CAS(${activeElectrons},${activeOrbitals})`,
     activeElectrons,
     activeOrbitals,
     taperedQubits,
     qubits: activeOrbitals * 2,
-    hfState: '|' + '1'.repeat(activeElectrons) + '0'.repeat(taperedQubits - activeElectrons) + '⟩',
-    description: `Constructed from SMILES: ${cleanSmiles}. Active space isolated to ${activeElectrons} valence electrons in ${activeOrbitals} frontier orbitals.`,
-    homoLumoGap_eV: Number((4.1 + (Math.random() - 0.5) * 1.2).toFixed(2)),
-    dipole_Debye: Number((1.8 + (Math.random() - 0.5) * 1.5).toFixed(2)),
-    fciGroundEnergy_Ha: Number(estimatedFci.toFixed(4)),
-    hfEnergy_Ha: Number(estimatedHf.toFixed(4)),
-    p450SoftSpotAtom: atoms[0] ? `${atoms[0].element}1 (Calculated via Frontier Radical Density)` : 'C1',
-    bindingAffinity_kcal_mol: Number((-6.5 - (Math.random() * 4.0)).toFixed(2)),
-    bindingKd_nM: Math.round(150 + Math.random() * 5000),
-    atoms,
+    hfState: '|' + '1'.repeat(activeElectrons) + '0'.repeat(Math.max(0, taperedQubits - activeElectrons)) + '⟩',
+    description: `Constructed from SMILES: ${cleanSmiles} (${formula}, ${atoms.length} heavy atoms, ${implicitHCount} implicit H). Active space isolated to CAS(${activeElectrons},${activeOrbitals}).`,
+    homoLumoGap_eV,
+    dipole_Debye,
+    fciGroundEnergy_Ha: estimatedFci,
+    hfEnergy_Ha: estimatedHf,
+    p450SoftSpotAtom: cleanAtoms[0] ? `${cleanAtoms[0].element}1` : 'C1',
+    bindingAffinity_kcal_mol,
+    bindingKd_nM,
+    atoms: cleanAtoms,
     bonds,
+    bondOrders,
     isCustom: true
   };
 }
