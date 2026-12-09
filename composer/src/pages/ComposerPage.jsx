@@ -19,11 +19,9 @@ import useNotebookStore from '../stores/notebookStore';
 import { provider } from '../quantum-engine/backend-provider';
 import AlphaIR from '../quantum-engine/alpha-ir';
 import AlgorithmsModal from '../components/composer/AlgorithmsModal';
-import AIChatPanel from '../components/shared/AIChatPanel';
 import PulsePanel from '../components/composer/PulsePanel';
 import PhysicalHamiltonianView from '../components/composer/PhysicalHamiltonianView';
 import UnifiedNavbar from '../components/shared/UnifiedNavbar';
-import useAIChatStore from '../stores/aiChatStore';
 import { useEdaStore } from '../stores/edaStore';
 import CrossProductBridge from '../quantum-engine/cross-product-bridge';
 import '../styles/composer.css';
@@ -402,12 +400,6 @@ export default function ComposerPage({ session }) {
       {showAlgorithms && (
         <AlgorithmsModal onClose={() => setShowAlgorithms(false)} />
       )}
-
-      {/* AI Chat */}
-      <AIChatPanel />
-      <button className="chat-bubble-ai" onClick={() => useAIChatStore.getState().toggleChat()}>
-        <img src="/logo-2.jpg" alt="Alpha AI" className="chat-bubble-logo" />
-      </button>
     </div>
   );
 }

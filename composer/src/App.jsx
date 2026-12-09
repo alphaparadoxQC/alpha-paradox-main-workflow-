@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Routes, Route, useLocation } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { useJobStore } from './stores/jobStore';
+import useAIChatStore from './stores/aiChatStore';
 import ProtectedRoute from './components/shared/ProtectedRoute';
 import ErrorBoundary from './components/shared/ErrorBoundary';
+import AIChatPanel from './components/shared/AIChatPanel';
 
 // Pages
 import LandingScrollytellingPage from './pages/LandingScrollytellingPage';
@@ -24,6 +26,27 @@ import OptimizationLabPage from './pages/labs/OptimizationLabPage';
 import FinanceLabPage from './pages/labs/FinanceLabPage';
 import CryptographyLabPage from './pages/labs/CryptographyLabPage';
 import QecNoiseLabPage from './pages/labs/QecNoiseLabPage';
+
+function GlobalAlphaAI() {
+  const { pathname } = useLocation();
+  if (pathname === '/' || pathname === '/auth' || pathname === '/login') {
+    return null;
+  }
+  return (
+    <>
+      <AIChatPanel />
+      <button
+        type="button"
+        className="chat-bubble-ai"
+        onClick={() => useAIChatStore.getState().toggleChat()}
+        title="Alpha AI"
+        aria-label="Open Alpha AI"
+      >
+        <img src="/logo-2.jpg" alt="Alpha AI" className="chat-bubble-logo" />
+      </button>
+    </>
+  );
+}
 
 function App() {
   const [session, setSession] = useState(null);
@@ -131,6 +154,7 @@ function App() {
         <Route path="/labs/qec" element={<QecNoiseLabPage session={session} />} />
         <Route path="/labs/qec-noise" element={<QecNoiseLabPage session={session} />} />
       </Routes>
+      <GlobalAlphaAI />
     </ErrorBoundary>
   );
 }

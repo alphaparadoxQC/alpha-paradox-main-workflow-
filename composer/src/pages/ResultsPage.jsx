@@ -12,9 +12,7 @@ import {
 } from '../quantum-engine/transpiled-engine';
 import ProbabilityChart from '../components/composer/ProbabilityChart';
 import CircuitCanvas from '../components/composer/CircuitCanvas';
-import AIChatPanel from '../components/shared/AIChatPanel';
 import UnifiedNavbar from '../components/shared/UnifiedNavbar';
-import useAIChatStore from '../stores/aiChatStore';
 import '../styles/composer.css';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8000';
@@ -530,12 +528,6 @@ export default function ResultsPage({ session }) {
 
       {/* Unified Down Bar */}
       <UnifiedNavbar session={session} />
-
-      {/* AI Chat */}
-      <AIChatPanel />
-      <button className="chat-bubble-ai" onClick={() => useAIChatStore.getState().toggleChat()}>
-        <img src="/logo-2.jpg" alt="Alpha AI" className="chat-bubble-logo" />
-      </button>
     </div>
   );
 }

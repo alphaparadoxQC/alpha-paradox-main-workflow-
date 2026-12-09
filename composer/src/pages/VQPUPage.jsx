@@ -24,9 +24,7 @@ import '../styles/analog-composer.css';
 import useAnalogStore from '../stores/analogStore';
 import { useEdaStore } from '../stores/edaStore';
 import CrossProductBridge from '../quantum-engine/cross-product-bridge';
-import AIChatPanel from '../components/shared/AIChatPanel';
 import UnifiedNavbar from '../components/shared/UnifiedNavbar';
-import useAIChatStore from '../stores/aiChatStore';
 
 // Custom Nodes
 import SpatialDimensionNode from '../components/analog/nodes/SpatialDimensionNode';
@@ -425,12 +423,6 @@ export default function VQPUPage({ session }) {
           </ReactFlow>
         </div>
       </div>
-
-      {/* ── AI Chat ────────────────────────────────────────────── */}
-      <AIChatPanel />
-      <button className="chat-bubble-ai" onClick={() => useAIChatStore.getState().toggleChat()}>
-        <img src="/logo-2.jpg" alt="Alpha AI" className="chat-bubble-logo" />
-      </button>
 
       {/* Unified Down Bar */}
       <UnifiedNavbar session={session} />

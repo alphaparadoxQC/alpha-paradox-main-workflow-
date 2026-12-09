@@ -7,10 +7,8 @@ import RightDrawer from '../components/notebook/RightDrawer';
 import BottomStatusBar from '../components/notebook/BottomStatusBar';
 import CodeCell from '../components/notebook/CodeCell';
 import MarkdownCell from '../components/notebook/MarkdownCell';
-import AIChatPanel from '../components/shared/AIChatPanel';
 import CommandPalette from '../components/notebook/CommandPalette';
 import UnifiedNavbar from '../components/shared/UnifiedNavbar';
-import useAIChatStore from '../stores/aiChatStore';
 import '../styles/notebook.css';
 
 /**
@@ -161,12 +159,6 @@ export default function NotebookPage({ session }) {
           </div>
         }
       />
-
-      {/* AI Chat */}
-      <AIChatPanel />
-      <button className="chat-bubble-ai" onClick={() => useAIChatStore.getState().toggleChat()}>
-        <img src="/logo-2.jpg" alt="Alpha AI" className="chat-bubble-logo" />
-      </button>
 
       {/* Command Palette */}
       <CommandPalette />
