@@ -219,27 +219,34 @@ export default function ChemistryLabPage({ session }) {
     return computeQwcMeasurementGroups(mol, bondLength, fermionMapper === 'bravyi_kitaev'? 'Bravyi-Kitaev': fermionMapper === 'parity'? 'Parity': 'Jordan-Wigner', pauliOpts);
   }, [mol, bondLength, fermionMapper, pauliOpts]);
 
+  const simOptsMemo = useMemo(() => ({
+    ...pauliOpts,
+    ansatz,
+    optimizer,
+    hardwareBackend
+  }), [pauliOpts, ansatz, optimizer, hardwareBackend]);
+
   // Compute Potential Energy Surface (PES) dissociation curve
   const pesData = useMemo(() =>{
     if (activeWorkflow !== 'pes_dissociation') return [];
-    return sweepPes(mol, 24);
-  }, [mol, activeWorkflow]);
+    return sweepPes(mol, 24, simOptsMemo);
+  }, [mol, activeWorkflow, simOptsMemo]);
 
   const vibFreq = useMemo(() =>{
-    return calculateVibrationalFrequency(mol);
-  }, [mol]);
+    return calculateVibrationalFrequency(mol, simOptsMemo);
+  }, [mol, simOptsMemo]);
 
   // Compute VQD Excited States
   const excitedStatesData = useMemo(() =>{
     if (activeWorkflow !== 'excited_states') return null;
-    return calculateExcitedStatesVqd(mol, bondLength);
-  }, [mol, bondLength, activeWorkflow]);
+    return calculateExcitedStatesVqd(mol, bondLength, 2.5, simOptsMemo);
+  }, [mol, bondLength, activeWorkflow, simOptsMemo]);
 
   // Pro Mode: Molecular Integrals
   const integralsData = useMemo(() =>{
     if (interfaceMode !== 'pro') return null;
-    return computeMolecularIntegrals(mol, bondLength);
-  }, [mol, bondLength, interfaceMode]);
+    return computeMolecularIntegrals(mol, bondLength, simOptsMemo);
+  }, [mol, bondLength, interfaceMode, simOptsMemo]);
 
   // Pro Mode: Ansatz Architecture Benchmark
   const ansatzBenchmark = useMemo(() =>{
@@ -361,6 +368,10 @@ export default function ChemistryLabPage({ session }) {
               if (typeof backendMeta.homo_lumo_gap_ev === 'number') {
                 finalRes.properties.homoLumoGap_eV = backendMeta.homo_lumo_gap_ev;
               }
+            }
+            if (activeWorkflow === 'excited_states' && typeof finalRes.excitationEnergy_Ha === 'number') {
+              finalRes.groundState_Ha = Number(backendMeta.casci_energy_ha.toFixed(4));
+              finalRes.excitedState1_Ha = Number((backendMeta.casci_energy_ha + finalRes.excitationEnergy_Ha).toFixed(4));
             }
           }
           setWorkflowResult(finalRes);
@@ -1864,25 +1875,25 @@ export default function ChemistryLabPage({ session }) {
  <div style={{ background: 'var(--lab-bg-subpanel)', padding: '8px', borderRadius: '4px'}}>
  <div style={{ color: 'var(--lab-text-secondary)', fontSize: '0.64rem'}}>Equilibrium Bond Length (Re)</div>
  <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', fontWeight: '700', fontSize: '0.9rem'}}>
-                    {mol.eqBondLength || 1.36} Å
+                    {workflowResult?.equilibriumBondLength_A ?? mol.eqBondLength} Å
  </div>
  </div>
  <div style={{ background: 'var(--lab-bg-subpanel)', padding: '8px', borderRadius: '4px'}}>
  <div style={{ color: 'var(--lab-text-secondary)', fontSize: '0.64rem'}}>Dissociation Energy (De)</div>
  <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)', fontWeight: '700', fontSize: '0.9rem'}}>
-                    4.75 eV (109.5 kcal/mol)
+                    {workflowResult?.dissociationEnergy_eV ?? '—'} eV ({workflowResult?.dissociationEnergy_kcal ?? '—'} kcal/mol)
  </div>
  </div>
  <div style={{ background: 'var(--lab-bg-subpanel)', padding: '8px', borderRadius: '4px'}}>
  <div style={{ color: 'var(--lab-text-secondary)', fontSize: '0.64rem'}}>Harmonic Vibrational Frequency (ωe)</div>
  <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-amber)', fontWeight: '700', fontSize: '0.9rem'}}>
-                    {vibFreq.vibrationalFreq_cm1} cm⁻¹
+                    {workflowResult?.harmonicFrequency_cm1 ?? vibFreq.vibrationalFreq_cm1} cm⁻¹
  </div>
  </div>
  <div style={{ background: 'var(--lab-bg-subpanel)', padding: '8px', borderRadius: '4px'}}>
  <div style={{ color: 'var(--lab-text-secondary)', fontSize: '0.64rem'}}>Zero-Point Energy (ZPE)</div>
  <div style={{ fontFamily: 'var(--lab-font-mono)', color: '#fff', fontWeight: '700', fontSize: '0.9rem'}}>
-                    {vibFreq.zeroPointEnergy_kcal_mol} kcal/mol
+                    {workflowResult?.zeroPointEnergy_kcal ?? vibFreq.zeroPointEnergy_kcal_mol} kcal/mol
  </div>
  </div>
  </div>
@@ -1902,10 +1913,10 @@ export default function ChemistryLabPage({ session }) {
               }}>
  <div style={{ fontSize: '0.72rem', color: 'var(--lab-text-muted)'}}>BINDING FREE ENERGY (ΔG_bind)</div>
  <div style={{ fontSize: '1.4rem', fontWeight: '800', color: 'var(--lab-cyan)', margin: '4px 0'}}>
-                  {mol.bindingAffinity_kcal_mol || -8.45} kcal/mol
+                  {workflowResult?.deltaG_binding_kcal_mol ?? mol.bindingAffinity_kcal_mol ?? '—'} kcal/mol
  </div>
  <div style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)'}}>
-                  Dissociation Constant Kd: <strong style={{ color: 'var(--lab-emerald)'}}>{mol.bindingKd_nM || 620} nM</strong>(Sub-Micromolar Potency)
+                  Dissociation Constant Kd: <strong style={{ color: 'var(--lab-emerald)'}}>{workflowResult?.dissociationConstant_Kd ?? (mol.bindingKd_nM ? `${mol.bindingKd_nM} nM` : '—')}</strong> ({workflowResult?.potencyTier || 'Binding Profile'})
  </div>
  </div>
 
@@ -1914,21 +1925,21 @@ export default function ChemistryLabPage({ session }) {
  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '6px', fontSize: '0.72rem'}}>
  <div style={{ display: 'flex', justifyContent: 'space-between'}}>
  <span style={{ color: 'var(--lab-text-secondary)'}}>Electrostatic Interaction (ΔE_coulomb):</span>
- <strong style={{ color: 'var(--lab-cyan)'}}>-4.8 kcal/mol</strong>
+ <strong style={{ color: 'var(--lab-cyan)'}}>{workflowResult?.components?.electrostatic_kcal ?? '—'} kcal/mol</strong>
  </div>
  <div style={{ display: 'flex', justifyContent: 'space-between'}}>
  <span style={{ color: 'var(--lab-text-secondary)'}}>van der Waals Dispersion (ΔE_vdW):</span>
- <strong style={{ color: 'var(--lab-cyan)'}}>-6.2 kcal/mol</strong>
+ <strong style={{ color: 'var(--lab-cyan)'}}>{workflowResult?.components?.vdw_kcal ?? '—'} kcal/mol</strong>
  </div>
  <div style={{ display: 'flex', justifyContent: 'space-between'}}>
  <span style={{ color: 'var(--lab-text-secondary)'}}>Desolvation Penalty (ΔG_desolv):</span>
- <strong style={{ color: 'var(--lab-amber)'}}>+2.55 kcal/mol</strong>
+ <strong style={{ color: 'var(--lab-amber)'}}>+{workflowResult?.components?.desolvationPenalty_kcal ?? '—'} kcal/mol</strong>
  </div>
  </div>
  </div>
 
  <div style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', marginTop: '10px', lineHeight: '1.5'}}>
-                Key Target Residues: Arg120 (Salt Bridge), Tyr355 (H-Bond), Ser530 (Nucleophilic Ester Hydrolysis).
+                Key Pocket Interactions: {workflowResult?.targetResidues || 'Evaluating ligand functional groups...'}
  </div>
  </div>
           )}
@@ -1950,13 +1961,9 @@ export default function ChemistryLabPage({ session }) {
  </tr>
  </thead>
  <tbody>
-                  {[
-                    { atom: 'C4 (Aromatic 4-OH)', atomIdx: 3, barrier: 11.2, risk: 'HIGH'},
-                    { atom: 'C7 (Acetyl Ester C=O)', atomIdx: 7, barrier: 14.8, risk: 'MODERATE'},
-                    { atom: 'C9 (Methyl CH₃)', atomIdx: 9, barrier: 18.4, risk: 'LOW'}
-                  ].map((site, sIdx) =>(
+                  {(workflowResult?.atomScans || []).slice(0, 6).map((site, sIdx) =>(
  <tr
-                      key={sIdx}
+                      key={site.atomId || sIdx}
                       onClick={() =>setActiveHighlightAtom(activeHighlightAtom === site.atomIdx ? null : site.atomIdx)}
                       style={{
                         cursor: 'pointer',
@@ -1965,10 +1972,10 @@ export default function ChemistryLabPage({ session }) {
                       }}
                     >
  <td style={{ padding: '6px 4px', color: activeHighlightAtom === site.atomIdx ? '#38bdf8': '#fff'}}>
-                        {site.atom}
+                        {site.label || site.atomId}
  </td>
  <td style={{ textAlign: 'right', fontFamily: 'var(--lab-font-mono)', padding: '6px 4px'}}>
-                        {site.barrier}
+                        {site.barrier_kcal_mol}
  </td>
  <td style={{
                         textAlign: 'right',
@@ -1982,6 +1989,11 @@ export default function ChemistryLabPage({ session }) {
                   ))}
  </tbody>
  </table>
+              {workflowResult?.recommendedOptimization && (
+ <div style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)', marginTop: '10px', lineHeight: '1.45', padding: '6px 8px', borderRadius: '4px', background: 'var(--lab-bg-subpanel)'}}>
+                  {workflowResult.recommendedOptimization}
+ </div>
+              )}
  </div>
           )}
 
@@ -1995,31 +2007,39 @@ export default function ChemistryLabPage({ session }) {
  <div style={{ background: 'var(--lab-bg-subpanel)', padding: '6px 8px', borderRadius: '4px'}}>
  <div style={{ color: 'var(--lab-text-secondary)', fontSize: '0.64rem'}}>Ground State S₀</div>
  <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', fontWeight: '700', fontSize: '0.85rem'}}>
-                        {excitedStatesData.groundStateEnergy.toFixed(4)} Ha
+                        {(workflowResult?.workflow === 'excited_states' && typeof workflowResult?.groundState_Ha === 'number'
+                          ? workflowResult.groundState_Ha
+                          : excitedStatesData.groundStateEnergy).toFixed(4)} Ha
  </div>
  </div>
  <div style={{ background: 'var(--lab-bg-subpanel)', padding: '6px 8px', borderRadius: '4px'}}>
  <div style={{ color: 'var(--lab-text-secondary)', fontSize: '0.64rem'}}>Excited State S₁</div>
  <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-amber)', fontWeight: '700', fontSize: '0.85rem'}}>
-                        {excitedStatesData.excitedStateEnergy.toFixed(4)} Ha
+                        {(workflowResult?.workflow === 'excited_states' && typeof workflowResult?.excitedState1_Ha === 'number'
+                          ? workflowResult.excitedState1_Ha
+                          : excitedStatesData.excitedStateEnergy).toFixed(4)} Ha
  </div>
  </div>
  <div style={{ background: 'var(--lab-bg-subpanel)', padding: '6px 8px', borderRadius: '4px'}}>
  <div style={{ color: 'var(--lab-text-secondary)', fontSize: '0.64rem'}}>Excitation Gap ΔE</div>
  <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)', fontWeight: '700', fontSize: '0.85rem'}}>
-                        {excitedStatesData.deltaE_eV.toFixed(2)} eV
+                        {(workflowResult?.workflow === 'excited_states' && typeof workflowResult?.excitationEnergy_eV === 'number'
+                          ? workflowResult.excitationEnergy_eV
+                          : excitedStatesData.deltaE_eV).toFixed(2)} eV
  </div>
  </div>
  <div style={{ background: 'var(--lab-bg-subpanel)', padding: '6px 8px', borderRadius: '4px'}}>
  <div style={{ color: 'var(--lab-text-secondary)', fontSize: '0.64rem'}}>Absorption Peak λ</div>
  <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', fontWeight: '700', fontSize: '0.85rem'}}>
-                        {excitedStatesData.absorptionWavelength_nm} nm
+                        {workflowResult?.workflow === 'excited_states' && workflowResult?.absorptionPeak_nm
+                          ? workflowResult.absorptionPeak_nm
+                          : excitedStatesData.absorptionWavelength_nm} nm
  </div>
  </div>
  </div>
 
  <div style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', marginTop: '4px'}}>
-                    Region: <strong style={{ color: '#fff'}}>{excitedStatesData.spectralRegion}</strong> · Oscillator Strength f = {excitedStatesData.oscillatorStrength}
+                    Region: <strong style={{ color: '#fff'}}>{workflowResult?.spectralRegion || excitedStatesData.spectralRegion}</strong> · Oscillator Strength f = {workflowResult?.oscillatorStrength_f ?? excitedStatesData.oscillatorStrength}
  </div>
  </div>
               )}

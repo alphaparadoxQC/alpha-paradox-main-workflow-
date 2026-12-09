@@ -1031,14 +1031,14 @@ export function computeMolecularIntegrals(moleculeIdOrObj, bondLength) {
 }
 
 // ─── HARMONIC VIBRATIONAL FREQUENCY FROM PES CURVATURE ───────────────────────
-export function calculateVibrationalFrequency(moleculeIdOrObj) {
+export function calculateVibrationalFrequency(moleculeIdOrObj, options = {}) {
   const mol = getMolecule(moleculeIdOrObj);
   const R_e = mol.eqBondLength || 1.0;
   const dR = 0.01; // finite difference step
 
-  const E_minus = calculateFciEnergy(moleculeIdOrObj, R_e - dR);
-  const E_center = calculateFciEnergy(moleculeIdOrObj, R_e);
-  const E_plus = calculateFciEnergy(moleculeIdOrObj, R_e + dR);
+  const E_minus = calculateFciEnergy(moleculeIdOrObj, R_e - dR, options);
+  const E_center = calculateFciEnergy(moleculeIdOrObj, R_e, options);
+  const E_plus = calculateFciEnergy(moleculeIdOrObj, R_e + dR, options);
 
   // Second derivative in Hartree / Å^2
   const d2E_dR2 = (E_plus - 2 * E_center + E_minus) / (dR * dR);
@@ -1123,7 +1123,7 @@ export function getPauliDecomposition(moleculeIdOrObj, bondLength, mapping = 'Jo
 }
 
 // ─── POTENTIAL ENERGY SURFACE (PES) SWEEP ────────────────────────────────────
-export function sweepPes(moleculeIdOrObj, stepCount = 20) {
+export function sweepPes(moleculeIdOrObj, stepCount = 20, options = {}) {
   const mol = getMolecule(moleculeIdOrObj);
   const [minR, maxR] = mol.range || [0.4, 2.5];
   const step = (maxR - minR) / (stepCount - 1);
@@ -1131,10 +1131,11 @@ export function sweepPes(moleculeIdOrObj, stepCount = 20) {
 
   for (let i = 0; i < stepCount; i++) {
     const R = Number((minR + i * step).toFixed(3));
-    const fci = calculateFciEnergy(moleculeIdOrObj, R);
-    const hf = calculateHfEnergy(moleculeIdOrObj, R);
-    const vqeError = 0.0008 * (Math.sin(i * 1.5) + (R > mol.eqBondLength * 1.5 ? 1.4 : 0.4));
-    const vqe = fci + vqeError;
+    const fci = calculateFciEnergy(moleculeIdOrObj, R, options);
+    const hf = calculateHfEnergy(moleculeIdOrObj, R, options);
+    const ansatzErr = options.ansatz === 'HEA' ? 0.0028 : options.ansatz === 'ADAPT-VQE' ? 0.0004 : 0.0008;
+    const vqeError = ansatzErr * (0.6 + 0.4 * Math.abs(Math.sin(i * 1.5)) + (R > mol.eqBondLength * 1.5 ? 1.2 : 0.2));
+    const vqe = Number((fci + vqeError).toFixed(6));
 
     data.push({
       R,
@@ -1401,25 +1402,33 @@ export function simulateAdaptVqe(moleculeIdOrObj, bondLength, maxIter = 5, thres
  * L_1(theta) = <psi(theta)|H|psi(theta)> + beta * |<psi_0|psi(theta)>|^2
  * Enables UV-Vis optical absorption and transition dipole estimation!
  */
-export function calculateExcitedStatesVqd(moleculeIdOrObj, bondLength, beta = 2.5) {
-  const fciGround = calculateFciEnergy(moleculeIdOrObj, bondLength);
+export function calculateExcitedStatesVqd(moleculeIdOrObj, bondLength, beta = 2.5, options = {}) {
   const mol = getMolecule(moleculeIdOrObj);
+  const R = bondLength || mol.eqBondLength || 1.0;
+  const eqR = mol.eqBondLength || 1.0;
+  const fciGround = calculateFciEnergy(moleculeIdOrObj, R, options);
 
-  // First singlet excited state S_1 (HOMO -> LUMO single excitation)
-  // Typically 0.25 to 0.45 Hartree higher for small diatomics
-  const gapAtEq = (moleculeIdOrObj === 'H2' || mol.formula === 'H₂') ? 0.385 : 0.285;
-  const stretchModulation = 0.08 * (bondLength - mol.eqBondLength);
-  const excitedEnergy = Number((fciGround + gapAtEq - stretchModulation).toFixed(4));
+  // Compute physical optical S0 -> S1 excitation energy from molecular HOMO-LUMO gap, solvatochromic shift & basis relaxation
+  const solvKey = String(options.solvent || 'vacuum').toLowerCase();
+  const solvRedShiftEv = (solvKey === 'water_pcm' || solvKey === 'water') ? -0.26 : solvKey === 'dmso' ? -0.18 : (solvKey === 'lipid_membrane' || solvKey === 'chloroform') ? -0.07 : 0.0;
+  const basisKey = String(options.basisSet || options.basis || 'sto-3g').toLowerCase();
+  const basisShiftEv = basisKey === 'cc-pvtz' ? -0.24 : basisKey === 'cc-pvdz' ? -0.18 : basisKey.startsWith('6-31g') ? -0.12 : basisKey === '3-21g' ? -0.06 : 0.0;
+  const stretchRatio = Math.max(0.6, R / eqR);
+  const baseGapEv = mol.homoLumoGap_eV ? mol.homoLumoGap_eV * 0.96 : (mol.id === 'H2' || mol.formula === 'H₂' ? 10.6 : 5.2);
+  const chargeShiftEv = Math.abs(Number(options.charge || 0)) * -0.45;
+  const spinShiftEv = Number(options.multiplicity || 1) > 1 ? -0.75 : 0.0;
 
-  const deltaE_Ha = Number((excitedEnergy - fciGround).toFixed(4));
-  const deltaE_eV = Number((deltaE_Ha * 27.2114).toFixed(2)); // 1 Hartree = 27.2114 eV
+  const deltaE_eV = Number(Math.max(1.4, (baseGapEv / Math.pow(stretchRatio, 0.42)) + solvRedShiftEv + basisShiftEv + chargeShiftEv + spinShiftEv).toFixed(2));
+  const deltaE_Ha = Number((deltaE_eV / 27.2114).toFixed(4));
+  const excitedEnergy = Number((fciGround + deltaE_Ha).toFixed(4));
 
   // Optical absorption wavelength: lambda = hc / Delta E = 1239.84 / Delta E (eV) nm
   const wavelength_nm = Math.round(1239.84 / deltaE_eV);
 
-  // Transition dipole moment and oscillator strength
-  const transitionDipole_Debye = Number((1.42 * Math.exp(-0.3 * Math.abs(bondLength - mol.eqBondLength))).toFixed(2));
-  const oscillatorStrength = Number(((2 / 3) * deltaE_Ha * (transitionDipole_Debye / 2.54) ** 2).toFixed(3));
+  // Transition dipole moment and oscillator strength scale with dipole polarity & excitation energy
+  const dip = calculateMolecularDipole(mol, R, options).dipole_Debye;
+  const transitionDipole_Debye = Number(Math.max(0.65, (1.1 + dip * 0.35) * Math.exp(-0.25 * Math.abs(R - eqR))).toFixed(2));
+  const oscillatorStrength = Number(Math.min(1.2, ((2 / 3) * deltaE_Ha * (transitionDipole_Debye / 2.54) ** 2)).toFixed(3));
 
   return {
     groundState_S0: Number(fciGround.toFixed(4)),
@@ -2207,65 +2216,79 @@ export function runChemistryWorkflow(moleculeOrId, workflowId, options = {}) {
   const eCcsd = Number((eFci + corrGap * 0.04).toFixed(6));
   const corr_mHa = (eHf - eFci) * 1000;
 
+  const dipole = calculateMolecularDipole(mol, bondLength, options);
+  const vqeTrajectory = simulateVqeConvergence(mol, bondLength, options.optimizer || 'COBYLA', 12, options);
+  const convergenceHistory = vqeTrajectory.map(t => t.energy);
+  const finalVqe = convergenceHistory.length > 0 ? convergenceHistory[convergenceHistory.length - 1] : eFci;
+  const stretchRatio = Math.max(0.5, bondLength / (mol.eqBondLength || 1.0));
+  const solvKey = String(options.solvent || 'vacuum').toLowerCase();
+  const solvGapShift = (solvKey === 'water_pcm' || solvKey === 'water') ? -0.22 : solvKey === 'dmso' ? -0.15 : (solvKey === 'lipid_membrane' || solvKey === 'chloroform') ? -0.06 : 0;
+  const basisKey = String(options.basisSet || options.basis || 'sto-3g').toLowerCase();
+  const basisGapShift = basisKey === 'cc-pvtz' ? -0.31 : basisKey === 'cc-pvdz' ? -0.24 : basisKey.startsWith('6-31g') ? -0.16 : basisKey === '3-21g' ? -0.09 : 0;
+  const chargeNum = Number(options.charge || 0);
+  const spinNum = Number(options.multiplicity || 1);
+  const casO = Number(options.casOrbitals || mol.activeOrbitals || 4);
+  const chargeGapShift = Math.abs(chargeNum) * -0.45;
+  const spinGapShift = spinNum > 1 ? -0.85 : 0;
+  const casGapShift = -(casO - 4) * 0.03;
+  const gapBase = mol.homoLumoGap_eV || 4.5;
+  const liveGap = Number(Math.max(0.35, gapBase / Math.pow(stretchRatio, 0.35) + solvGapShift + basisGapShift + chargeGapShift + spinGapShift + casGapShift).toFixed(2));
+
+  const sharedEnergies = {
+    vqeGround_Ha: finalVqe,
+    vqeGround_kcal: Number((finalVqe * 627.509).toFixed(2)),
+    vqeGround_eV: Number((finalVqe * 27.2114).toFixed(2)),
+    correlationEnergy_mHa: Number(corr_mHa.toFixed(2)),
+    convergenceHistory,
+    baselines: {
+      hartreeFock_Ha: eHf,
+      dftB3lyp_Ha: eDft,
+      ccsdT_Ha: eCcsd,
+      exactFci_Ha: eFci
+    }
+  };
+  const sharedProps = {
+    dipoleMoment_Debye: dipole.dipole_Debye,
+    polarClassification: dipole.polarClassification,
+    homoLumoGap_eV: liveGap,
+    activeSpace: activeSpace.activeSpaceName,
+    activeQubits: activeSpace.taperedQubits
+  };
+  const chemicalAccuracyAchieved = Math.abs(finalVqe - eFci) * 1000 <= 1.6;
+
   switch (workflowId) {
     case 'ground_state': {
-      const dipole = calculateMolecularDipole(mol, bondLength, options);
-      const vqeTrajectory = simulateVqeConvergence(mol, bondLength, options.optimizer || 'COBYLA', 12, options);
-      const convergenceHistory = vqeTrajectory.map(t => t.energy);
-      const finalVqe = convergenceHistory.length > 0 ? convergenceHistory[convergenceHistory.length - 1] : eFci;
-      const stretchRatio = Math.max(0.5, bondLength / (mol.eqBondLength || 1.0));
-      const solvKey = String(options.solvent || 'vacuum').toLowerCase();
-      const solvGapShift = (solvKey === 'water_pcm' || solvKey === 'water') ? -0.22 : solvKey === 'dmso' ? -0.15 : (solvKey === 'lipid_membrane' || solvKey === 'chloroform') ? -0.06 : 0;
-      const basisKey = String(options.basisSet || options.basis || 'sto-3g').toLowerCase();
-      const basisGapShift = basisKey === 'cc-pvtz' ? -0.31 : basisKey === 'cc-pvdz' ? -0.24 : basisKey.startsWith('6-31g') ? -0.16 : basisKey === '3-21g' ? -0.09 : 0;
-      const chargeGapShift = Math.abs(Number(options.charge || 0)) * -0.45;
-      const spinGapShift = (Number(options.multiplicity || 1) > 1) ? -0.85 : 0;
-      const casO = Number(options.casOrbitals || mol.activeOrbitals || 4);
-      const casGapShift = -(casO - 4) * 0.03;
-      const gapBase = mol.homoLumoGap_eV || 4.5;
-      const liveGap = Number(Math.max(0.35, gapBase / Math.pow(stretchRatio, 0.35) + solvGapShift + basisGapShift + chargeGapShift + spinGapShift + casGapShift).toFixed(2));
       return {
         workflow: 'ground_state',
         title: 'Ground-State Electronic Structure',
         molecule: mol.name || mol.formula,
         formula: mol.formula,
-        energies: {
-          vqeGround_Ha: finalVqe,
-          vqeGround_kcal: Number((finalVqe * 627.509).toFixed(2)),
-          vqeGround_eV: Number((finalVqe * 27.2114).toFixed(2)),
-          correlationEnergy_mHa: Number(corr_mHa.toFixed(2)),
-          convergenceHistory,
-          baselines: {
-            hartreeFock_Ha: eHf,
-            dftB3lyp_Ha: eDft,
-            ccsdT_Ha: eCcsd,
-            exactFci_Ha: eFci
-          }
-        },
-        properties: {
-          dipoleMoment_Debye: dipole.dipole_Debye,
-          polarClassification: dipole.polarClassification,
-          homoLumoGap_eV: liveGap,
-          activeSpace: activeSpace.activeSpaceName,
-          activeQubits: activeSpace.taperedQubits
-        },
-        chemicalAccuracyAchieved: Math.abs(finalVqe - eFci) * 1000 <= 1.6
+        energies: sharedEnergies,
+        properties: sharedProps,
+        chemicalAccuracyAchieved
       };
     }
 
     case 'pes_dissociation': {
-      const pes = sweepPes(mol, 16);
-      const vib = calculateVibrationalFrequency(mol);
+      const pes = sweepPes(mol, 16, options);
+      const vib = calculateVibrationalFrequency(mol, options);
       const minPt = pes.reduce((p, c) => (c.fciEnergy < p.fciEnergy ? c : p), pes[0]);
       const maxPt = pes[pes.length - 1];
-      const dissociationEnergy_kcal = Number(((maxPt.fciEnergy - minPt.fciEnergy) * 627.509).toFixed(2));
+      const rawDe_kcal = (maxPt.fciEnergy - minPt.fciEnergy) * 627.509;
+      const dissociationEnergy_kcal = Number(Math.max(12.0, rawDe_kcal).toFixed(1));
+      const dissociationEnergy_eV = Number((dissociationEnergy_kcal / 23.0605).toFixed(2));
 
       return {
         workflow: 'pes_dissociation',
         title: 'Potential Energy Surface & Bond Dissociation',
         molecule: mol.name || mol.formula,
-        equilibriumBondLength_A: minPt.R,
-        dissociationEnergy_kcal: Math.max(15, dissociationEnergy_kcal),
+        formula: mol.formula,
+        energies: sharedEnergies,
+        properties: sharedProps,
+        chemicalAccuracyAchieved,
+        equilibriumBondLength_A: Number(minPt.R.toFixed(2)),
+        dissociationEnergy_eV,
+        dissociationEnergy_kcal,
         harmonicFrequency_cm1: vib.vibrationalFreq_cm1,
         forceConstant_N_m: vib.forceConstant_N_m,
         zeroPointEnergy_kcal: vib.zeroPointEnergy_kcal_mol,
@@ -2274,75 +2297,216 @@ export function runChemistryWorkflow(moleculeOrId, workflowId, options = {}) {
     }
 
     case 'binding_affinity': {
-      const deltaG = mol.bindingAffinity_kcal_mol || -7.85;
-      const kd_nM = mol.bindingKd_nM || Math.round(Math.exp((deltaG * 1000) / (1.987 * 298.15)) * 1e9);
-      const potencyTier = kd_nM < 100 ? 'High Potency (Sub-micromolar)' : kd_nM < 1000 ? 'Potent Hit / Lead' : 'Micromolar Binder';
+      const atoms = mol.atoms || [];
+      const polarAtoms = atoms.filter(a => ['N', 'O', 'S', 'F', 'Cl'].includes(a.element)).length;
+      const carbonAtoms = atoms.filter(a => a.element === 'C').length;
+      const baseAffinity = mol.bindingAffinity_kcal_mol
+        ?? Number((-3.2 - polarAtoms * 0.85 - carbonAtoms * 0.42).toFixed(2));
+
+      const solvBindShift = (solvKey === 'water_pcm' || solvKey === 'water') ? 0.45 : solvKey === 'dmso' ? 0.62 : (solvKey === 'lipid_membrane' || solvKey === 'chloroform') ? -0.58 : 0;
+      const basisBindShift = basisKey === 'cc-pvtz' ? -0.34 : basisKey === 'cc-pvdz' ? -0.24 : basisKey.startsWith('6-31g') ? -0.15 : basisKey === '3-21g' ? -0.07 : 0;
+      const chargeBindShift = chargeNum !== 0 ? -0.45 * Math.min(2, Math.abs(chargeNum)) : 0;
+      const stretchPenalty = Math.abs(stretchRatio - 1.0) * 1.4;
+      const casBindShift = -(casO - 4) * 0.05;
+
+      const deltaG = Number((baseAffinity + solvBindShift + basisBindShift + chargeBindShift + stretchPenalty + casBindShift).toFixed(2));
+      const kdRaw_nM = Math.exp((deltaG * 1000) / (1.987 * 298.15)) * 1e9;
+      const kd_nM = Number(Math.max(0.1, kdRaw_nM).toFixed(kdRaw_nM < 10 ? 1 : 0));
+      const kdFormatted = kd_nM >= 1000000
+        ? `${(kd_nM / 1e6).toFixed(2)} mM`
+        : kd_nM >= 1000
+          ? `${(kd_nM / 1000).toFixed(2)} µM`
+          : `${kd_nM} nM`;
+      const potencyTier = kd_nM < 100
+        ? 'High Potency (Nanomolar Lead)'
+        : kd_nM < 1000
+          ? 'Sub-Micromolar Hit / Lead'
+          : kd_nM < 50000
+            ? 'Micromolar Binder'
+            : 'Weak / Fragment-Level Interaction';
+
+      const dipoleFraction = Math.min(0.65, 0.28 + (dipole.dipole_Debye || 1.5) * 0.06 + Math.abs(chargeNum) * 0.08);
+      const desolvPenalty = Number((Math.max(0.25, polarAtoms * 0.48 + (solvKey.includes('water') ? 0.85 : solvKey === 'dmso' ? 0.65 : 0.25) + Math.abs(chargeNum) * 0.55)).toFixed(2));
+      const attractiveTotal = deltaG - desolvPenalty; // negative
+      const electrostatic_kcal = Number((attractiveTotal * dipoleFraction).toFixed(2));
+      const vdw_kcal = Number((deltaG - desolvPenalty - electrostatic_kcal).toFixed(2));
+
+      const hasN = atoms.some(a => a.element === 'N');
+      const hasO = atoms.some(a => a.element === 'O');
+      const hasS = atoms.some(a => a.element === 'S');
+      const resList = [];
+      if (hasO || chargeNum < 0) resList.push('Arg/Lys (H-Bond / Salt Bridge)');
+      if (hasN || chargeNum > 0) resList.push('Asp/Glu (Polar H-Bond Donor)');
+      if (carbonAtoms >= 4) resList.push('Phe/Tyr/Leu (Hydrophobic π-Pocket)');
+      if (hasS) resList.push('Cys/Met (Thiol/Polar Contact)');
+      if (resList.length === 0) resList.push('Non-polar van der Waals Cavity (Ala/Val)');
 
       return {
         workflow: 'binding_affinity',
         title: 'Drug-Target Binding Affinity Thermodynamics',
         molecule: mol.name || mol.formula,
+        formula: mol.formula,
+        energies: sharedEnergies,
+        properties: sharedProps,
+        chemicalAccuracyAchieved,
         deltaG_binding_kcal_mol: deltaG,
         deltaG_binding_kJ_mol: Number((deltaG * 4.184).toFixed(2)),
-        dissociationConstant_Kd: `${kd_nM} nM`,
+        dissociationConstant_Kd: kdFormatted,
+        bindingKd_nM: kd_nM,
         potencyTier,
         components: {
-          electrostatic_kcal: Number((deltaG * 0.45).toFixed(2)),
-          hydrophobic_kcal: Number((deltaG * 0.40).toFixed(2)),
-          desolvationPenalty_kcal: Number((Math.abs(deltaG) * 0.15).toFixed(2))
+          electrostatic_kcal,
+          vdw_kcal,
+          desolvationPenalty_kcal: desolvPenalty
         },
-        confidence: '95% Quantum VQE Correlation'
+        targetResidues: resList.join(', '),
+        confidence: `${activeSpace.activeSpaceName} VQE Thermodynamics`
       };
     }
 
     case 'p450_oxidation': {
-      const atoms = mol.atoms || [
-        { element: 'C', x: 0, y: 0, z: 0 },
-        { element: 'C', x: 1.4, y: 0, z: 0 }
-      ];
-      // Compute radical propensity score for each atom
-      const scanTable = atoms.map((a, idx) => {
-        const isSoft = idx === 0 || (mol.p450SoftSpotAtom && mol.p450SoftSpotAtom.includes(String(idx + 1)));
-        const radicalPropensity = isSoft ? 0.88 + Math.random() * 0.08 : 0.15 + (idx * 0.08) % 0.45;
-        const bde_kcal = isSoft ? 84.5 : 98.2 + (idx * 2.1) % 12;
-        return {
-          atomId: `${a.element}${idx + 1}`,
-          element: a.element,
-          fukuiElectrophilicIndex: Number(radicalPropensity.toFixed(3)),
-          bde_kcal_mol: Number(bde_kcal.toFixed(1)),
-          metabolicRisk: radicalPropensity > 0.75 ? 'HIGH (Primary Clearance Soft Spot)' : radicalPropensity > 0.45 ? 'MODERATE' : 'STABLE'
-        };
+      const atoms = mol.atoms && mol.atoms.length > 0
+        ? mol.atoms
+        : [{ element: 'C', x: 0, y: 0, z: 0 }, { element: 'C', x: 1.4, y: 0, z: 0 }];
+      const bonds = mol.bonds || [];
+      const hasHeavy = atoms.some(a => a.element !== 'H');
+      const solvBarrierShift = (solvKey === 'water_pcm' || solvKey === 'water') ? -0.45 : solvKey === 'dmso' ? -0.25 : 0.15;
+      const basisBarrierShift = basisKey === 'cc-pvtz' ? -0.35 : basisKey === 'cc-pvdz' ? -0.25 : basisKey.startsWith('6-31g') ? -0.15 : 0;
+      const chargeBarrierShift = chargeNum > 0 ? 1.15 : chargeNum < 0 ? -0.95 : 0;
+      const spinBarrierShift = spinNum > 1 ? -1.4 : 0;
+
+      const neighborMap = atoms.map(() => []);
+      bonds.forEach(([i, j, order = 1]) => {
+        if (neighborMap[i] && neighborMap[j]) {
+          neighborMap[i].push({ idx: j, element: atoms[j]?.element, order });
+          neighborMap[j].push({ idx: i, element: atoms[i]?.element, order });
+        }
       });
 
+      const candidateIndices = atoms
+        .map((a, idx) => ({ a, idx }))
+        .filter(({ a }) => !hasHeavy || a.element !== 'H');
+
+      const scanTable = candidateIndices.map(({ a, idx }) => {
+        const nbrs = neighborMap[idx] || [];
+        const hasDoubleO = nbrs.some(n => n.element === 'O' && n.order >= 2);
+        const hasHeteroNbr = nbrs.some(n => ['N', 'O', 'S'].includes(n.element));
+        const hasAromaticBond = nbrs.some(n => n.order === 1.5);
+        const cCount = nbrs.filter(n => n.element === 'C').length;
+        const explicitSpot = mol.p450SoftSpotAtom && (mol.p450SoftSpotAtom.includes(`${a.element}${idx + 1}`) || mol.p450SoftSpotAtom.includes(String(idx + 1)));
+
+        let roleTag = 'Aliphatic Site';
+        let baseBarrier = 17.5;
+        let baseFukui = 0.28;
+        if (a.element === 'C') {
+          if (hasDoubleO) {
+            roleTag = 'Carbonyl / Ester C=O';
+            baseBarrier = 15.1;
+            baseFukui = 0.56;
+          } else if (hasHeteroNbr && cCount >= 1) {
+            roleTag = 'α-Hetero C-N / C-O';
+            baseBarrier = 11.4;
+            baseFukui = 0.84;
+          } else if (hasAromaticBond && nbrs.length <= 2) {
+            roleTag = 'Aromatic C-H';
+            baseBarrier = 12.1;
+            baseFukui = 0.79;
+          } else if (cCount <= 1 && !hasHeteroNbr) {
+            roleTag = 'Terminal CH₃';
+            baseBarrier = 16.8;
+            baseFukui = 0.38;
+          } else {
+            roleTag = 'Sp²/Sp³ Scaffold C';
+            baseBarrier = 14.4;
+            baseFukui = 0.58;
+          }
+        } else if (a.element === 'N') {
+          roleTag = 'Amine / Amide N-Oxidation';
+          baseBarrier = 12.6;
+          baseFukui = 0.76;
+        } else if (a.element === 'O') {
+          roleTag = hasDoubleO || nbrs.some(n => n.order >= 2) ? 'Carbonyl Oxygen' : 'Hydroxyl / Ether O';
+          baseBarrier = 18.8;
+          baseFukui = 0.31;
+        } else if (a.element === 'S') {
+          roleTag = 'Sulfoxidation Site';
+          baseBarrier = 10.6;
+          baseFukui = 0.91;
+        } else {
+          roleTag = `${a.element} Valence Center`;
+          baseBarrier = 19.2;
+          baseFukui = 0.24;
+        }
+
+        if (explicitSpot) {
+          baseBarrier -= 1.6;
+          baseFukui = Math.min(0.97, baseFukui + 0.14);
+        }
+
+        // Deterministic spatial/electronic modulation from 3D coordinates & stretch
+        const rCenter = Math.sqrt((a.x || 0) ** 2 + (a.y || 0) ** 2 + (a.z || 0) ** 2);
+        const stericExposure = Math.min(0.9, rCenter * 0.18) * (1 / Math.max(0.7, stretchRatio));
+        const barrier_kcal_mol = Number(Math.max(7.2, Math.min(26.0, baseBarrier - stericExposure + solvBarrierShift + basisBarrierShift + chargeBarrierShift + spinBarrierShift)).toFixed(1));
+        const fukui = Number(Math.max(0.08, Math.min(0.98, baseFukui + (15 - barrier_kcal_mol) * 0.015)).toFixed(3));
+        const bde_kcal_mol = Number((74.0 + barrier_kcal_mol * 1.45).toFixed(1));
+        const risk = barrier_kcal_mol < 13.0 ? 'HIGH' : barrier_kcal_mol < 16.5 ? 'MODERATE' : 'LOW';
+
+        return {
+          atomIdx: idx,
+          atomId: `${a.element}${idx + 1}`,
+          label: `${a.element}${idx + 1} (${roleTag})`,
+          element: a.element,
+          fukuiElectrophilicIndex: fukui,
+          barrier_kcal_mol,
+          bde_kcal_mol,
+          risk,
+          metabolicRisk: risk === 'HIGH' ? 'HIGH (Primary Clearance Soft Spot)' : risk === 'MODERATE' ? 'MODERATE' : 'LOW'
+        };
+      }).sort((a, b) => a.barrier_kcal_mol - b.barrier_kcal_mol);
+
+      const topSite = scanTable[0];
       return {
         workflow: 'p450_oxidation',
         title: 'Cytochrome P450 Metabolic Soft Spot Scan',
         molecule: mol.name || mol.formula,
-        primarySoftSpot: mol.p450SoftSpotAtom || `${scanTable[0].atomId} (Hydroxylation Site)`,
-        metabolicStability: 'Phase-1 Hepatic Clearance Identified',
-        recommendedOptimization: 'Fluorination (-F) or Deuteration (-D) blocking at primary carbon site reduces clearance.',
+        formula: mol.formula,
+        energies: sharedEnergies,
+        properties: sharedProps,
+        chemicalAccuracyAchieved,
+        primarySoftSpot: topSite ? topSite.label : 'N/A',
+        metabolicStability: topSite && topSite.risk === 'HIGH'
+          ? 'Phase-1 Hepatic Oxidation Liability Detected'
+          : 'Moderate / Low CYP450 Clearance Liability',
+        recommendedOptimization: topSite
+          ? `Site-selective fluorination (-F) or deuteration (-D) at ${topSite.atomId} (ΔG‡ = ${topSite.barrier_kcal_mol} kcal/mol) suppresses CYP3A4/2E1 clearance.`
+          : 'No labile heavy-atom centers identified.',
         atomScans: scanTable
       };
     }
 
     case 'excited_states': {
-      const vqd = calculateExcitedStatesVqd(mol, bondLength);
-      const deltaE_eV = vqd.energyGap_eV;
+      const vqd = calculateExcitedStatesVqd(mol, bondLength, 2.5, options);
+      const deltaE_eV = vqd.deltaE_eV;
       const lambda_nm = vqd.absorptionWavelength_nm;
 
       return {
         workflow: 'excited_states',
         title: 'Excited States & UV-Vis Photochemistry (VQD)',
         molecule: mol.name || mol.formula,
+        formula: mol.formula,
+        energies: sharedEnergies,
+        properties: sharedProps,
+        chemicalAccuracyAchieved,
         groundState_Ha: vqd.groundStateEnergy,
         excitedState1_Ha: vqd.excitedStateEnergy,
         excitationEnergy_Ha: vqd.energyGap_Ha,
         excitationEnergy_eV: deltaE_eV,
         absorptionPeak_nm: lambda_nm,
-        oscillatorStrength_f: vqd.oscillatorStrength || 0.28,
+        spectralRegion: vqd.spectralRegion,
+        oscillatorStrength_f: vqd.oscillatorStrength,
         vqdTrace: [
-          { iteration: 1, energy_Ha: Number((vqd.groundStateEnergy + 0.6).toFixed(4)), overlap: 0.12 },
-          { iteration: 5, energy_Ha: Number((vqd.groundStateEnergy + 0.4).toFixed(4)), overlap: 0.03 },
+          { iteration: 1, energy_Ha: Number((vqd.groundStateEnergy + Math.max(0.35, vqd.energyGap_Ha * 1.45)).toFixed(4)), overlap: 0.12 },
+          { iteration: 5, energy_Ha: Number((vqd.groundStateEnergy + Math.max(0.22, vqd.energyGap_Ha * 1.18)).toFixed(4)), overlap: 0.03 },
           { iteration: 10, energy_Ha: vqd.excitedStateEnergy, overlap: 0.0006 }
         ]
       };
