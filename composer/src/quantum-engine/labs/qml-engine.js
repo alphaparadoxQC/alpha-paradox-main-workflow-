@@ -1585,11 +1585,12 @@ export function applyQuanvolutionFilter(image2D, stride = 1, entanglerType = 'cn
       // Diagonal spatial correlation
       const expDiag = Math.cos((p0 - p3) * Math.PI) * 0.85 + 0.15 * Math.sin((p1 + p2) * Math.PI);
 
-      // Map from [-1, 1] to [0, 1] for visualization
-      ch0[r][c] = Number(((expZ0 + 1) / 2).toFixed(3));
-      ch1[r][c] = Number(((expZ3 + 1) / 2).toFixed(3));
-      ch2[r][c] = Number(((expParity + 1) / 2).toFixed(3));
-      ch3[r][c] = Number(((expDiag + 1) / 2).toFixed(3));
+      // Map expectation values to quantum excitation / odd-parity probabilities P(|1⟩) = (1 - ⟨Z⟩) / 2 in [0, 1]
+      // Active features and diagonal edges glow brightly against dark background
+      ch0[r][c] = Number(((1 - expZ0) / 2).toFixed(3));
+      ch1[r][c] = Number(((1 - expZ3) / 2).toFixed(3));
+      ch2[r][c] = Number(((1 - expParity) / 2).toFixed(3));
+      ch3[r][c] = Number(((1 - expDiag) / 2).toFixed(3));
     }
   }
 

@@ -59,6 +59,7 @@ import ExportModelModal from '../../components/labs/qml/ExportModelModal';
 import EvaluationMetricsCard from '../../components/labs/qml/EvaluationMetricsCard';
 import InferencePanel from '../../components/labs/qml/InferencePanel';
 import QcnnClassificationSection from '../../components/labs/qml/QcnnClassificationSection';
+import QuantumMatrixCanvas from '../../components/labs/qml/QuantumMatrixCanvas';
 import QclTabularSection from '../../components/labs/qml/QclTabularSection';
 import '../../styles/labs.css';
 
@@ -123,7 +124,7 @@ export default function QmlLabPage({ session }) {
   const [qcnnModelResult, setQcnnModelResult] = useState(null);
   const [isTrainingQcnn, setIsTrainingQcnn] = useState(false);
   const [customUploadTick, setCustomUploadTick] = useState(0);
-  const [quanvUploadRes, setQuanvUploadRes] = useState(16);
+  const [quanvUploadRes, setQuanvUploadRes] = useState(64);
 
   // ── TFQ & Tabular Regression (QCL) State ──
   const [qclPresetId, setQclPresetId] = useState('housing');
@@ -713,11 +714,11 @@ export default function QmlLabPage({ session }) {
   const currentLoss = lossHistory[lossHistory.length - 1] || 0.69;
   const generalizationGap = Math.abs(currentTrainAcc - currentTestAcc).toFixed(1);
 
-  // Toggle a pixel in Quanvolution custom draw
-  const handleTogglePixel = (r, c) =>{
+  // Toggle or paint a pixel in Quanvolution custom draw
+  const handleTogglePixel = (r, c, isDrag = false) =>{
     setQuanvImage(prev =>{
       const next = prev.map(row =>[...row]);
-      next[r][c] = next[r][c] >0.5 ? 0 : 0.95;
+      next[r][c] = isDrag ? 0.95 : (next[r][c] >0.5 ? 0 : 0.95);
       return next;
     });
   };
@@ -1150,8 +1151,11 @@ export default function QmlLabPage({ session }) {
                     value={quanvUploadRes}
                     onChange={(e) =>setQuanvUploadRes(Number(e.target.value))}
                   >
- <option value={16}>16×16 (High Detail Upload)</option>
- <option value={8}>8×8 (Compact Benchmark Grid)</option>
+ <option value={64}>64×64 (Ultra-HD Photo Matrix)</option>
+ <option value={32}>32×32 (HD Quantum Feature Matrix)</option>
+ <option value={28}>28×28 (Standard MNIST Native)</option>
+ <option value={16}>16×16 (Medium Detail)</option>
+ <option value={8}>8×8 (Compact Pixel Grid)</option>
  </select>
  </div>
 
@@ -1302,7 +1306,7 @@ export default function QmlLabPage({ session }) {
                   </>
                 ) : activeTab === 'quanvolution' ? (
                   <>
- <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Left & Grid):</strong> Pick a digit/cross preset, click any cell in the 8×8 grid to paint pixels, or upload real PNG/JPG images below.</div>
+ <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Left &amp; Grid):</strong> Pick a digit/cross preset, paint directly on the input matrix (up to 64×64 Ultra-HD), or upload real PNG/JPG images below.</div>
  <div><strong style={{ color: '#f4f4f5' }}>2. 4-Qubit Filter:</strong> Slides a 2×2 window across pixels via Ry(π·pᵢ) encoding + CNOT ring entangling gates to measure 4 Pauli observables.</div>
  <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Right & Below):</strong> 4 feature channels (⟨Z₀⟩, ⟨Z₂⟩, ⟨Z₀Z₁Z₂Z₃⟩ parity, ⟨Z₀Z₃⟩ diagonal) feed 2×2 max-pooling & the dense digit classifier.</div>
                   </>
@@ -1655,46 +1659,26 @@ export default function QmlLabPage({ session }) {
 
               {/* Main Quanvolution Studio Layout */}
  <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: '1.25rem'}}>
-                {/* Left: Input Pixel Grid (8x8 or 16x16) */}
+                {/* Left: Input Pixel Matrix (8x8 to 64x64 HD Canvas) */}
  <div className="lab-card">
  <div className="lab-card-header">
  <span className="lab-card-title">
  <span>Input Image Matrix ({quanvImage.length}×{quanvImage[0]?.length || quanvImage.length})</span>
  </span>
  <span style={{ fontSize: '0.65rem', color: 'var(--lab-text-muted)'}}>
-                      Click to Paint
+                      Click / Drag to Paint
  </span>
  </div>
 
  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center'}}>
-                    {(() => {
-                      const dim = quanvImage.length || 8;
-                      const cellPx = dim >= 16 ? 12 : 24;
-                      return (
- <div
-                          className="quanv-pixel-grid"
-                          style={{
-                            gridTemplateColumns: `repeat(${dim}, ${cellPx}px)`,
-                            gridTemplateRows: `repeat(${dim}, ${cellPx}px)`,
-                            gap: dim >= 16 ? '1px' : '2px'
-                          }}
-                        >
-                          {quanvImage.map((row, r) =>
-                            row.map((val, c) =>(
- <div
-                                key={`${r}-${c}`}
-                                className="quanv-pixel-cell"
-                                style={{
-                                  background: `rgb(${Math.round(val * 255)}, ${Math.round(val * 255)}, ${Math.round(val * 255)})`
-                                }}
-                                onClick={() =>handleTogglePixel(r, c)}
-                                title={`Pixel (${r},${c}): ${val.toFixed(2)}`}
-                              />
-                            ))
-                          )}
- </div>
-                      );
-                    })()}
+ <QuantumMatrixCanvas
+                      matrix={quanvImage}
+                      palette="grayscale"
+                      size={220}
+                      interactive
+                      onTogglePixel={handleTogglePixel}
+                      labelPrefix="Pixel"
+                    />
 
  <div style={{ fontSize: '0.68rem', color: 'var(--lab-text-muted)', textAlign: 'center', marginTop: '4px'}}>
                       2×2 patch maps to 4 qubits: |ψ⟩ = ⨂ Ry(π · pᵢ)|0⟩
@@ -1714,41 +1698,23 @@ export default function QmlLabPage({ session }) {
  </div>
 
  <div className="quanv-channels-grid">
-                    {quanvResult.channels.map(ch =>(
+                    {quanvResult.channels.map(ch =>{
+                      const palette = ch.id === 2 ? 'emerald' : ch.id === 1 ? 'amber' : ch.id === 3 ? 'cyan' : 'pearl';
+                      return (
  <div key={ch.id} className="quanv-channel-card">
  <div style={{ fontSize: '0.7rem', fontWeight: '600', color: 'var(--lab-cyan)'}}>
-                          {ch.name}
+                            {ch.name}
  </div>
- <div
-                          style={{
-                            display: 'grid',
-                            gridTemplateColumns: `repeat(${quanvResult.outWidth}, 1fr)`,
-                            gap: '2px',
-                            background: 'var(--lab-border)',
-                            padding: '2px',
-                            borderRadius: '3px',
-                            height: '110px'
-                          }}
-                        >
-                        {ch.matrix.map((row, r) =>
-                          row.map((v, c) =>(
- <div
-                              key={`${r}-${c}`}
-                              style={{
-                                background: ch.id === 2
-                                  ? `rgba(16, 185, 129, ${v})`
-                                  : ch.id === 1
-                                  ? `rgba(245, 158, 11, ${v})`
-                                  : `rgba(244, 244, 245, ${0.12 + v * 0.85})`,
-                                borderRadius: '1px'
-                              }}
-                              title={`Channel ${ch.id} (${r},${c}) = ${v}`}
-                            />
-                          ))
-                        )}
+ <QuantumMatrixCanvas
+                            matrix={ch.matrix}
+                            palette={palette}
+                            size={160}
+                            responsive
+                            labelPrefix={`Ch ${ch.id + 1}`}
+                          />
  </div>
- </div>
-                    ))}
+                      );
+                    })}
  </div>
 
  <div style={{ marginTop: '12px', background: 'var(--lab-bg-subpanel)', padding: '8px 12px', borderRadius: '4px', fontSize: '0.7rem', display: 'flex', justifyContent: 'space-between', color: 'var(--lab-text-secondary)'}}>

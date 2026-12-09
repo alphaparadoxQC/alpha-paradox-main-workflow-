@@ -1,112 +1,109 @@
-import React, { useState, useRef, useMemo } from 'react';
+import React, { useState, useRef, useMemo, useEffect } from 'react';
 import {
   QUANVOLUTION_IMAGE_DATASETS,
   createCustomImageDataset,
   applyQcnnPooling
 } from '../../../quantum-engine/labs/qml-engine';
+import QuantumMatrixCanvas from './QuantumMatrixCanvas';
 
-async function downsampleImageToMatrix(file, size = 16) {
+async function downsampleFromDataUrl(dataUrl, size = 64, fileName = 'Uploaded Image') {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const workSize = Math.max(128, size * 4);
+      const canvas = document.createElement('canvas');
+      canvas.width = workSize;
+      canvas.height = workSize;
+      const ctx = canvas.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+
+      ctx.clearRect(0, 0, workSize, workSize);
+      const scale = Math.max(workSize / img.width, workSize / img.height);
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const offX = (workSize - drawW) / 2;
+      const offY = (workSize - drawH) / 2;
+      ctx.drawImage(img, offX, offY, drawW, drawH);
+
+      const previewCanvas = document.createElement('canvas');
+      previewCanvas.width = 48;
+      previewCanvas.height = 48;
+      const pCtx = previewCanvas.getContext('2d');
+      pCtx.fillStyle = '#09090b';
+      pCtx.fillRect(0, 0, 48, 48);
+      pCtx.drawImage(img, offX * (48 / workSize), offY * (48 / workSize), drawW * (48 / workSize), drawH * (48 / workSize));
+      const previewUrl = previewCanvas.toDataURL('image/png');
+
+      const raw = ctx.getImageData(0, 0, workSize, workSize).data;
+
+      let transparentPx = 0;
+      let visibleLumaSum = 0;
+      let visibleCount = 0;
+      for (let p = 0; p < raw.length; p += 4) {
+        const alpha = raw[p + 3] / 255;
+        if (alpha < 0.2) {
+          transparentPx++;
+        } else {
+          visibleLumaSum += (0.299 * raw[p] + 0.587 * raw[p + 1] + 0.114 * raw[p + 2]) / 255;
+          visibleCount++;
+        }
+      }
+      const useWhiteAlphaFallback = transparentPx > (workSize * workSize * 0.25) &&
+        visibleCount > 0 && (visibleLumaSum / visibleCount) < 0.4;
+
+      const blockW = workSize / size;
+      const blockH = workSize / size;
+      const rawMatrix = [];
+      let minVal = Infinity;
+      let maxVal = -Infinity;
+
+      for (let r = 0; r < size; r++) {
+        const row = [];
+        const yStart = Math.floor(r * blockH);
+        const yEnd = Math.min(workSize, Math.floor((r + 1) * blockH));
+        for (let c = 0; c < size; c++) {
+          const xStart = Math.floor(c * blockW);
+          const xEnd = Math.min(workSize, Math.floor((c + 1) * blockW));
+          let acc = 0;
+          let cnt = 0;
+          for (let py = yStart; py < yEnd; py++) {
+            for (let px = xStart; px < xEnd; px++) {
+              const idx = (py * workSize + px) * 4;
+              const a = raw[idx + 3] / 255;
+              let lum = (0.299 * raw[idx] + 0.587 * raw[idx + 1] + 0.114 * raw[idx + 2]) / 255;
+              lum = useWhiteAlphaFallback ? a * (1 - lum) : a * lum;
+              acc += lum;
+              cnt++;
+            }
+          }
+          const avg = cnt > 0 ? acc / cnt : 0;
+          if (avg < minVal) minVal = avg;
+          if (avg > maxVal) maxVal = avg;
+          row.push(avg);
+        }
+        rawMatrix.push(row);
+      }
+
+      const span = maxVal - minVal;
+      const matrix = rawMatrix.map(row =>
+        row.map(v => {
+          const norm = span > 0.015 ? (v - minVal) / span : v;
+          return Number(Math.max(0, Math.min(1, norm)).toFixed(3));
+        })
+      );
+
+      resolve({ matrix, previewUrl, sourceDataUrl: dataUrl, fileName });
+    };
+    img.onerror = () => reject(new Error('Failed to load image file'));
+    img.src = dataUrl;
+  });
+}
+
+async function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = (e) => {
-      const img = new Image();
-      img.onload = () => {
-        const workSize = 128;
-        const canvas = document.createElement('canvas');
-        canvas.width = workSize;
-        canvas.height = workSize;
-        const ctx = canvas.getContext('2d');
-        ctx.imageSmoothingEnabled = true;
-        ctx.imageSmoothingQuality = 'high';
-
-        // Composite image onto canvas preserving aspect ratio (cover fill)
-        ctx.clearRect(0, 0, workSize, workSize);
-        const scale = Math.max(workSize / img.width, workSize / img.height);
-        const drawW = img.width * scale;
-        const drawH = img.height * scale;
-        const offX = (workSize - drawW) / 2;
-        const offY = (workSize - drawH) / 2;
-        ctx.drawImage(img, offX, offY, drawW, drawH);
-
-        const previewCanvas = document.createElement('canvas');
-        previewCanvas.width = 48;
-        previewCanvas.height = 48;
-        const pCtx = previewCanvas.getContext('2d');
-        pCtx.fillStyle = '#09090b';
-        pCtx.fillRect(0, 0, 48, 48);
-        pCtx.drawImage(img, 0, 0, 48, 48);
-        const previewUrl = previewCanvas.toDataURL('image/png');
-
-        const raw = ctx.getImageData(0, 0, workSize, workSize).data;
-
-        // Detect transparent dark-stroke images (e.g., handwritten PNGs on transparent alpha)
-        let transparentPx = 0;
-        let visibleLumaSum = 0;
-        let visibleCount = 0;
-        for (let p = 0; p < raw.length; p += 4) {
-          const alpha = raw[p + 3] / 255;
-          if (alpha < 0.2) {
-            transparentPx++;
-          } else {
-            visibleLumaSum += (0.299 * raw[p] + 0.587 * raw[p + 1] + 0.114 * raw[p + 2]) / 255;
-            visibleCount++;
-          }
-        }
-        const useWhiteAlphaFallback = transparentPx > (workSize * workSize * 0.25) &&
-          visibleCount > 0 && (visibleLumaSum / visibleCount) < 0.4;
-
-        // Exact box-area downsampling across workSize x workSize -> size x size
-        const blockW = workSize / size;
-        const blockH = workSize / size;
-        const rawMatrix = [];
-        let minVal = Infinity;
-        let maxVal = -Infinity;
-
-        for (let r = 0; r < size; r++) {
-          const row = [];
-          const yStart = Math.floor(r * blockH);
-          const yEnd = Math.min(workSize, Math.floor((r + 1) * blockH));
-          for (let c = 0; c < size; c++) {
-            const xStart = Math.floor(c * blockW);
-            const xEnd = Math.min(workSize, Math.floor((c + 1) * blockW));
-            let acc = 0;
-            let cnt = 0;
-            for (let py = yStart; py < yEnd; py++) {
-              for (let px = xStart; px < xEnd; px++) {
-                const idx = (py * workSize + px) * 4;
-                const a = raw[idx + 3] / 255;
-                let lum = (0.299 * raw[idx] + 0.587 * raw[idx + 1] + 0.114 * raw[idx + 2]) / 255;
-                if (useWhiteAlphaFallback) {
-                  lum = a * (1 - lum);
-                } else {
-                  lum = a * lum;
-                }
-                acc += lum;
-                cnt++;
-              }
-            }
-            const avg = cnt > 0 ? acc / cnt : 0;
-            if (avg < minVal) minVal = avg;
-            if (avg > maxVal) maxVal = avg;
-            row.push(avg);
-          }
-          rawMatrix.push(row);
-        }
-
-        // Min-max contrast normalization so uploaded photos retain sharp dynamic contrast
-        const span = maxVal - minVal;
-        const matrix = rawMatrix.map(row =>
-          row.map(v => {
-            const norm = span > 0.015 ? (v - minVal) / span : v;
-            return Number(Math.max(0, Math.min(1, norm)).toFixed(3));
-          })
-        );
-
-        resolve({ matrix, previewUrl, fileName: file.name });
-      };
-      img.onerror = () => reject(new Error('Failed to load image file'));
-      img.src = e.target.result;
-    };
+    reader.onload = (e) => resolve(e.target.result);
     reader.onerror = () => reject(new Error('Failed to read file'));
     reader.readAsDataURL(file);
   });
@@ -121,7 +118,7 @@ export default function QcnnClassificationSection({
   onTrainQcnn,
   isTrainingQcnn,
   quanvResult,
-  uploadResolution = 16,
+  uploadResolution = 64,
   onCustomDatasetLoaded,
   onClearQcnnResult
 }) {
@@ -132,6 +129,36 @@ export default function QcnnClassificationSection({
 
   const currentDataset = QUANVOLUTION_IMAGE_DATASETS[qcnnDatasetId] || QUANVOLUTION_IMAGE_DATASETS.mnist_01;
   const currentSample = currentDataset.samples[qcnnBatchIndex] || currentDataset.samples[0];
+
+  // Auto re-sample previously uploaded photos whenever user changes Upload Matrix Resolution
+  useEffect(() => {
+    const customDs = QUANVOLUTION_IMAGE_DATASETS.custom_upload;
+    if (qcnnDatasetId !== 'custom_upload' || !customDs?.samples?.length) return;
+    if (!customDs.samples[0].sourceDataUrl) return;
+    if (customDs.samples[0].data.length === uploadResolution) return;
+
+    let cancelled = false;
+    (async () => {
+      const rebuilt = await Promise.all(
+        customDs.samples.map(s => downsampleFromDataUrl(s.sourceDataUrl, uploadResolution, s.fileName))
+      );
+      if (cancelled) return;
+      const nextDs = createCustomImageDataset(
+        rebuilt.map(x => x.matrix),
+        customDs.samples.map(s => s.label),
+        customDs.name
+      );
+      nextDs.samples.forEach((s, idx) => {
+        s.previewUrl = rebuilt[idx].previewUrl;
+        s.sourceDataUrl = rebuilt[idx].sourceDataUrl;
+        s.fileName = rebuilt[idx].fileName;
+      });
+      QUANVOLUTION_IMAGE_DATASETS.custom_upload = nextDs;
+      onCustomDatasetLoaded?.(nextDs);
+    })();
+
+    return () => { cancelled = true; };
+  }, [uploadResolution, qcnnDatasetId]);
 
   const pooledResult = useMemo(() => {
     if (!quanvResult?.channels?.length) return null;
@@ -154,17 +181,20 @@ export default function QcnnClassificationSection({
     const files = Array.from(e.target.files || []);
     if (!files.length) return;
     setIsProcessingImages(true);
-    setUploadStatus(`Extracting ${uploadResolution}×${uploadResolution} contrast-normalized matrices from ${files.length} image(s)...`);
+    setUploadStatus(`Extracting ${uploadResolution}×${uploadResolution} high-detail quantum matrices from ${files.length} image(s)...`);
     try {
       const matrices = [];
       const previews = [];
+      const sourceUrls = [];
       const fileNames = [];
       const labels = [];
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        const { matrix, previewUrl, fileName } = await downsampleImageToMatrix(file, uploadResolution);
+        const dataUrl = await readFileAsDataUrl(file);
+        const { matrix, previewUrl, sourceDataUrl, fileName } = await downsampleFromDataUrl(dataUrl, uploadResolution, file.name);
         matrices.push(matrix);
         previews.push(previewUrl);
+        sourceUrls.push(sourceDataUrl);
         fileNames.push(fileName);
         const name = file.name.toLowerCase();
         const hasPosHint = name.includes('1') || name.includes('pos') || name.includes('defect') || name.includes('pneumonia') || name.includes('malignant') || name.includes('tumor');
@@ -174,6 +204,7 @@ export default function QcnnClassificationSection({
       const customDataset = createCustomImageDataset(matrices, labels, `User Upload (${matrices.length} img${matrices.length > 1 ? 's' : ''})`);
       customDataset.samples.forEach((s, idx) => {
         s.previewUrl = previews[idx];
+        s.sourceDataUrl = sourceUrls[idx];
         s.fileName = fileNames[idx];
       });
       QUANVOLUTION_IMAGE_DATASETS.custom_upload = customDataset;
@@ -181,7 +212,7 @@ export default function QcnnClassificationSection({
       setQcnnBatchIndex(0);
       setLabelVersion(v => v + 1);
       onCustomDatasetLoaded?.(customDataset);
-      setUploadStatus(`Loaded ${matrices.length} image(s) into ${uploadResolution}×${uploadResolution} quantum feature pipeline.`);
+      setUploadStatus(`Loaded ${matrices.length} image(s) at ${uploadResolution}×${uploadResolution} resolution (${(uploadResolution - 1) ** 2} quantum kernel patches).`);
       setTimeout(() => setUploadStatus(null), 4000);
     } catch (err) {
       setUploadStatus(`Error: Image Processing Failed: ${err.message}`);
@@ -283,69 +314,48 @@ export default function QcnnClassificationSection({
         </div>
 
         <div style={{ display: 'flex', gap: '8px', overflowX: 'auto', paddingBottom: '4px' }}>
-          {currentDataset.samples.map((s, idx) => {
-            const gridDim = s.data.length || 8;
-            const pxSize = gridDim >= 16 ? 2 : 3;
-            return (
-              <div
-                key={`${s.id}-${s.fileName || idx}`}
-                onClick={() => setQcnnBatchIndex(idx)}
+          {currentDataset.samples.map((s, idx) => (
+            <div
+              key={`${s.id}-${s.fileName || idx}`}
+              onClick={() => setQcnnBatchIndex(idx)}
+              style={{
+                cursor: 'pointer',
+                padding: '4px',
+                borderRadius: '4px',
+                background: idx === qcnnBatchIndex ? 'rgba(0, 229, 255, 0.15)' : 'rgba(255, 255, 255, 0.03)',
+                border: idx === qcnnBatchIndex ? '2px solid #00E5FF' : '1px solid var(--lab-border)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '3px',
+                minWidth: '46px'
+              }}
+            >
+              {s.previewUrl ? (
+                <img
+                  src={s.previewUrl}
+                  alt={s.fileName || `Sample ${idx + 1}`}
+                  style={{ width: '32px', height: '32px', objectFit: 'cover', borderRadius: '2px', border: '1px solid rgba(255,255,255,0.12)' }}
+                />
+              ) : (
+                <QuantumMatrixCanvas matrix={s.data} palette="grayscale" size={28} />
+              )}
+              <span
+                onClick={qcnnDatasetId === 'custom_upload' ? (e) => handleToggleSampleLabel(e, idx) : undefined}
+                title={qcnnDatasetId === 'custom_upload' ? 'Click to toggle target label (Class 0 / Class 1)' : ''}
                 style={{
-                  cursor: 'pointer',
-                  padding: '4px',
-                  borderRadius: '4px',
-                  background: idx === qcnnBatchIndex ? 'rgba(0, 229, 255, 0.15)' : 'rgba(255, 255, 255, 0.03)',
-                  border: idx === qcnnBatchIndex ? '2px solid #00E5FF' : '1px solid var(--lab-border)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  gap: '3px',
-                  minWidth: '46px'
+                  fontSize: '0.6rem',
+                  color: idx === qcnnBatchIndex ? '#00E5FF' : '#8b949e',
+                  fontWeight: '600',
+                  padding: '1px 4px',
+                  borderRadius: '3px',
+                  background: qcnnDatasetId === 'custom_upload' ? 'rgba(255,255,255,0.06)' : 'transparent'
                 }}
               >
-                {s.previewUrl ? (
-                  <img
-                    src={s.previewUrl}
-                    alt={s.fileName || `Sample ${idx + 1}`}
-                    style={{ width: '32px', height: '32px', objectFit: 'cover', borderRadius: '2px', border: '1px solid rgba(255,255,255,0.12)' }}
-                  />
-                ) : (
-                  <div style={{
-                    display: 'grid',
-                    gridTemplateColumns: `repeat(${gridDim}, ${pxSize}px)`,
-                    gridTemplateRows: `repeat(${gridDim}, ${pxSize}px)`,
-                    background: '#000',
-                    padding: '1px'
-                  }}>
-                    {s.data.map((row, rIdx) =>
-                      row.map((val, c) => (
-                        <div
-                          key={`${rIdx}-${c}`}
-                          style={{
-                            background: `rgb(${Math.round(val * 255)}, ${Math.round(val * 255)}, ${Math.round(val * 255)})`
-                          }}
-                        />
-                      ))
-                    )}
-                  </div>
-                )}
-                <span
-                  onClick={qcnnDatasetId === 'custom_upload' ? (e) => handleToggleSampleLabel(e, idx) : undefined}
-                  title={qcnnDatasetId === 'custom_upload' ? 'Click to toggle target label (Class 0 / Class 1)' : ''}
-                  style={{
-                    fontSize: '0.6rem',
-                    color: idx === qcnnBatchIndex ? '#00E5FF' : '#8b949e',
-                    fontWeight: '600',
-                    padding: '1px 4px',
-                    borderRadius: '3px',
-                    background: qcnnDatasetId === 'custom_upload' ? 'rgba(255,255,255,0.06)' : 'transparent'
-                  }}
-                >
-                  {currentDataset.classes[s.label]}
-                </span>
-              </div>
-            );
-          })}
+                {currentDataset.classes[s.label]}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -373,8 +383,8 @@ export default function QcnnClassificationSection({
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '6px' }}>
             {quanvResult.channels.map((ch, chIdx) => {
-              const poolMat = pooledResult?.pooledChannels?.[chIdx] || [];
-              const pW = pooledResult?.pooledW || 3;
+              const poolMat = (pooledResult?.pooledChannels?.[chIdx] || []).map(row => Array.from(row));
+              const palette = ch.id === 2 ? 'emerald' : ch.id === 1 ? 'amber' : 'cyan';
               return (
                 <div key={ch.id} style={{
                   background: 'rgba(0, 0, 0, 0.4)',
@@ -386,29 +396,13 @@ export default function QcnnClassificationSection({
                   <div style={{ fontSize: '0.62rem', color: 'var(--lab-text-muted)', marginBottom: '4px' }}>
                     Pool Ch.{ch.id + 1}
                   </div>
-                  <div style={{
-                    display: 'grid',
-                    gridTemplateColumns: `repeat(${pW}, 1fr)`,
-                    gap: '1.5px',
-                    height: '58px'
-                  }}>
-                    {poolMat.flatMap((row, rIdx) =>
-                      Array.from(row).map((val, cIdx) => (
-                        <div
-                          key={`${rIdx}-${cIdx}`}
-                          title={`Pooled (${rIdx},${cIdx}): ${val.toFixed(3)}`}
-                          style={{
-                            background: ch.id === 2
-                              ? `rgba(16, 185, 129, ${(0.15 + val * 0.85).toFixed(2)})`
-                              : ch.id === 1
-                              ? `rgba(245, 158, 11, ${(0.15 + val * 0.85).toFixed(2)})`
-                              : `rgba(56, 189, 248, ${(0.15 + val * 0.85).toFixed(2)})`,
-                            borderRadius: '1px'
-                          }}
-                        />
-                      ))
-                    )}
-                  </div>
+                  <QuantumMatrixCanvas
+                    matrix={poolMat}
+                    palette={palette}
+                    size={96}
+                    responsive
+                    labelPrefix={`Pool Ch.${ch.id + 1}`}
+                  />
                 </div>
               );
             })}
