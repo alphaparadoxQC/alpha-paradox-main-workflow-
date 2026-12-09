@@ -122,6 +122,8 @@ export default function QmlLabPage({ session }) {
   const [qcnnBatchIndex, setQcnnBatchIndex] = useState(0);
   const [qcnnModelResult, setQcnnModelResult] = useState(null);
   const [isTrainingQcnn, setIsTrainingQcnn] = useState(false);
+  const [customUploadTick, setCustomUploadTick] = useState(0);
+  const [quanvUploadRes, setQuanvUploadRes] = useState(16);
 
   // ── TFQ & Tabular Regression (QCL) State ──
   const [qclPresetId, setQclPresetId] = useState('housing');
@@ -348,26 +350,27 @@ export default function QmlLabPage({ session }) {
     navigate('/lab');
   };
 
-  // Handle QCNN batch dataset change
+  // Handle QCNN batch dataset or custom upload change
   useEffect(() =>{
     const ds = QUANVOLUTION_IMAGE_DATASETS[qcnnDatasetId];
     if (ds && ds.samples.length >0) {
       const idx = Math.min(qcnnBatchIndex, ds.samples.length - 1);
       setQuanvImage(ds.samples[idx].data.map(r =>[...r]));
     }
-  }, [qcnnDatasetId, qcnnBatchIndex]);
+  }, [qcnnDatasetId, qcnnBatchIndex, customUploadTick]);
 
   const handleTrainQcnn = () =>{
     setIsTrainingQcnn(true);
     setTimeout(() =>{
       const res = trainQcnnClassification(qcnnDatasetId, {
-        epochs: 15,
-        learningRate: 0.08,
-        batchSize: 4
+        epochs: 18,
+        lr: 0.08,
+        stride: quanvStride,
+        entanglerType: quanvEntangler
       });
       setQcnnModelResult(res);
       setIsTrainingQcnn(false);
-    }, 350);
+    }, 300);
   };
 
   // Handle Tabular QCL simulation
@@ -1141,14 +1144,29 @@ export default function QmlLabPage({ session }) {
  </div>
 
  <div className="lab-form-group"style={{ marginBottom: '10px'}}>
+ <label className="lab-label">Upload Image Matrix Size</label>
+ <select
+                    className="lab-select"
+                    value={quanvUploadRes}
+                    onChange={(e) =>setQuanvUploadRes(Number(e.target.value))}
+                  >
+ <option value={16}>16×16 (High Detail Upload)</option>
+ <option value={8}>8×8 (Compact Benchmark Grid)</option>
+ </select>
+ </div>
+
+ <div className="lab-form-group"style={{ marginBottom: '10px'}}>
  <label className="lab-label">Stride</label>
  <select
                     className="lab-select"
                     value={quanvStride}
-                    onChange={(e) =>setQuanvStride(Number(e.target.value))}
+                    onChange={(e) =>{
+                      setQuanvStride(Number(e.target.value));
+                      setQcnnModelResult(null);
+                    }}
                   >
- <option value={1}>Stride = 1 (7x7 Output)</option>
- <option value={2}>Stride = 2 (4x4 Output Downsampled)</option>
+ <option value={1}>Stride = 1 (Full Feature Map)</option>
+ <option value={2}>Stride = 2 (Downsampled Map)</option>
  </select>
  </div>
 
@@ -1157,7 +1175,10 @@ export default function QmlLabPage({ session }) {
  <select
                     className="lab-select"
                     value={quanvEntangler}
-                    onChange={(e) =>setQuanvEntangler(e.target.value)}
+                    onChange={(e) =>{
+                      setQuanvEntangler(e.target.value);
+                      setQcnnModelResult(null);
+                    }}
                   >
  <option value="cnot-ring">CNOT Ring (Cyclic Entanglement)</option>
  <option value="separable">Separable (Single Qubit Ry Only)</option>
@@ -1634,11 +1655,11 @@ export default function QmlLabPage({ session }) {
 
               {/* Main Quanvolution Studio Layout */}
  <div style={{ display: 'grid', gridTemplateColumns: '260px 1fr', gap: '1.25rem'}}>
-                {/* Left: Input Pixel Grid (8x8) */}
+                {/* Left: Input Pixel Grid (8x8 or 16x16) */}
  <div className="lab-card">
  <div className="lab-card-header">
  <span className="lab-card-title">
- <span>Input Image Matrix (8×8)</span>
+ <span>Input Image Matrix ({quanvImage.length}×{quanvImage[0]?.length || quanvImage.length})</span>
  </span>
  <span style={{ fontSize: '0.65rem', color: 'var(--lab-text-muted)'}}>
                       Click to Paint
@@ -1646,27 +1667,34 @@ export default function QmlLabPage({ session }) {
  </div>
 
  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', alignItems: 'center'}}>
+                    {(() => {
+                      const dim = quanvImage.length || 8;
+                      const cellPx = dim >= 16 ? 12 : 24;
+                      return (
  <div
-                      className="quanv-pixel-grid"
-                      style={{
-                        gridTemplateColumns: `repeat(${quanvImage.length}, 24px)`,
-                        gridTemplateRows: `repeat(${quanvImage.length}, 24px)`
-                      }}
-                    >
-                      {quanvImage.map((row, r) =>
-                        row.map((val, c) =>(
+                          className="quanv-pixel-grid"
+                          style={{
+                            gridTemplateColumns: `repeat(${dim}, ${cellPx}px)`,
+                            gridTemplateRows: `repeat(${dim}, ${cellPx}px)`,
+                            gap: dim >= 16 ? '1px' : '2px'
+                          }}
+                        >
+                          {quanvImage.map((row, r) =>
+                            row.map((val, c) =>(
  <div
-                            key={`${r}-${c}`}
-                            className="quanv-pixel-cell"
-                            style={{
-                              background: `rgb(${Math.round(val * 255)}, ${Math.round(val * 255)}, ${Math.round(val * 255)})`
-                            }}
-                            onClick={() =>handleTogglePixel(r, c)}
-                            title={`Pixel (${r},${c}): ${val.toFixed(2)}`}
-                          />
-                        ))
-                      )}
+                                key={`${r}-${c}`}
+                                className="quanv-pixel-cell"
+                                style={{
+                                  background: `rgb(${Math.round(val * 255)}, ${Math.round(val * 255)}, ${Math.round(val * 255)})`
+                                }}
+                                onClick={() =>handleTogglePixel(r, c)}
+                                title={`Pixel (${r},${c}): ${val.toFixed(2)}`}
+                              />
+                            ))
+                          )}
  </div>
+                      );
+                    })()}
 
  <div style={{ fontSize: '0.68rem', color: 'var(--lab-text-muted)', textAlign: 'center', marginTop: '4px'}}>
                       2×2 patch maps to 4 qubits: |ψ⟩ = ⨂ Ry(π · pᵢ)|0⟩
@@ -1740,6 +1768,15 @@ export default function QmlLabPage({ session }) {
                 onTrainQcnn={handleTrainQcnn}
                 isTrainingQcnn={isTrainingQcnn}
                 quanvResult={quanvResult}
+                uploadResolution={quanvUploadRes}
+                onCustomDatasetLoaded={(ds) =>{
+                  setQcnnModelResult(null);
+                  setCustomUploadTick(t => t + 1);
+                  if (ds?.samples?.[0]?.data) {
+                    setQuanvImage(ds.samples[0].data.map(r =>[...r]));
+                  }
+                }}
+                onClearQcnnResult={() =>setQcnnModelResult(null)}
               />
  </div>
           )}
