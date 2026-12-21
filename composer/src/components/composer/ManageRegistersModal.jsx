@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useCircuitStore } from '../../stores/circuitStore';
 
 export default function ManageRegistersModal({ onClose }) {
@@ -7,6 +7,11 @@ export default function ManageRegistersModal({ onClose }) {
   
   const [numQubits, setNumQubits] = useState(circuit.numQubits);
   const [numClbits, setNumClbits] = useState(circuit.numClbits);
+
+  useEffect(() => {
+    setNumQubits(circuit.numQubits);
+    setNumClbits(circuit.numClbits);
+  }, [circuit.numQubits, circuit.numClbits]);
 
   const handleSave = () => {
     setRegisters(numQubits, numClbits);

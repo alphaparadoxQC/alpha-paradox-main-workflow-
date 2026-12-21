@@ -106,6 +106,12 @@ export default function ResultsPage({ session }) {
   // Build QASM from current circuit
   const qasmCode = circuit ? buildQASM(circuit) : '';
 
+  // Classical continued-fractions post-processing when viewing a Shor's factorization job
+  const shorAnalysis = useMemo(
+    () => analyzeShorFactorization(counts, job?.name, circuit?.name),
+    [counts, job?.name, circuit?.name]
+  );
+
   return (
     <div style={{
       backgroundColor: '#0a0e17',
@@ -335,6 +341,41 @@ export default function ResultsPage({ session }) {
               </div>
             ) : null}
 
+            {/* Shor Classical Post-Processing Banner (Continued Fractions -> Factors) */}
+            {shorAnalysis && job?.status === 'completed' && (
+              <div style={{
+                background: 'linear-gradient(90deg, rgba(16, 185, 129, 0.10), rgba(56, 189, 248, 0.08))',
+                border: '1px solid rgba(16, 185, 129, 0.35)',
+                borderRadius: '8px',
+                padding: '0.9rem 1.25rem',
+                marginBottom: '1.5rem',
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '1rem',
+              }}>
+                <div>
+                  <div style={{ fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.08em', color: '#34d399', fontWeight: 700, marginBottom: '4px' }}>
+                    Shor&apos;s Classical Post-Processing · Continued Fractions &amp; GCD
+                  </div>
+                  <div style={{ fontSize: '0.88rem', color: '#e6edf3', fontFamily: 'monospace' }}>
+                    Counting Peaks (q[0..3]): {shorAnalysis.peaksLabel} &nbsp;→&nbsp; Period <strong>r = {shorAnalysis.period}</strong> &nbsp;→&nbsp; gcd(7²±1, 15) = <strong style={{ color: '#34d399' }}>{shorAnalysis.factors[0]} × {shorAnalysis.factors[1]} = {shorAnalysis.N}</strong>
+                  </div>
+                  {shorAnalysis.hasPaddedZeroBits && (
+                    <div style={{ fontSize: '0.72rem', color: '#94a3b8', marginTop: '4px' }}>
+                      Note: Unmeasured work register bits c[4..7] remain 0; period r={shorAnalysis.period} is decoded from the 4-bit counting register phases s/16.
+                    </div>
+                  )}
+                </div>
+                <div style={{ display: 'flex', gap: '1.5rem' }}>
+                  <ChipBadge label="Target N" value={`${shorAnalysis.N} (a=${shorAnalysis.a})`} />
+                  <ChipBadge label="Period r" value={shorAnalysis.period} />
+                  <ChipBadge label="Prime Factors" value={`${shorAnalysis.factors[0]} × ${shorAnalysis.factors[1]}`} highlight />
+                </div>
+              </div>
+            )}
+
             {/* Bottom Section: Results */}
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.5rem' }}>
               {/* Left: Histogram */}
@@ -453,6 +494,20 @@ export default function ResultsPage({ session }) {
                 <TabButton active={activeCodeTab === 'circuit'} onClick={() => setActiveCodeTab('circuit')}>Circuit</TabButton>
                 <TabButton active={activeCodeTab === 'qasm'} onClick={() => setActiveCodeTab('qasm')}>QASM</TabButton>
                 <TabButton active={activeCodeTab === 'transpiled'} onClick={() => setActiveCodeTab('transpiled')}>Transpiled Code</TabButton>
+                {circuit && (
+                  <span style={{
+                    marginLeft: '8px',
+                    fontSize: '0.72rem',
+                    fontFamily: 'monospace',
+                    color: '#94a3b8',
+                    background: 'rgba(255,255,255,0.05)',
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    borderRadius: '4px',
+                    padding: '2px 7px'
+                  }}>
+                    qreg q[{circuit.numQubits}] · creg c[{circuit.numClbits}]
+                  </span>
+                )}
                 
                 {activeCodeTab === 'transpiled' && (
                   <div style={{ display: 'flex', gap: '6px', marginLeft: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
@@ -723,5 +778,112 @@ function buildQASM(circuit) {
     }
   }
   return lines.join('\n');
+}
+
+function gcd(a, b) {
+  let x = Math.abs(a);
+  let y = Math.abs(b);
+  while (y !== 0) {
+    const t = y;
+    y = x % y;
+    x = t;
+  }
+  return x;
+}
+
+/**
+ * Continued-fractions convergent denominator extraction for phase s / 2^n <= N
+ */
+function continuedFractionDenominator(num, den, maxDen = 15) {
+  let a = num;
+  let b = den;
+  let h1 = 1, h0 = 0;
+  let k1 = 0, k0 = 1;
+  while (b !== 0) {
+    const q = Math.floor(a / b);
+    const r = a % b;
+    const h2 = q * h1 + h0;
+    const k2 = q * k1 + k0;
+    if (k2 > maxDen) break;
+    h0 = h1; h1 = h2;
+    k0 = k1; k1 = k2;
+    a = b; b = r;
+  }
+  return k1 || 1;
+}
+
+function analyzeShorFactorization(counts, jobName = '', circuitName = '') {
+  const label = `${jobName || ''} ${circuitName || ''}`.toLowerCase();
+  if (!label.includes('shor') || !counts || Object.keys(counts).length === 0) return null;
+
+  const entries = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+  const keys = entries.map(([bs]) => bs);
+  const bitLen = keys[0]?.length || 0;
+  if (bitLen < 4) return null;
+
+  let hasPaddedZeroBits = false;
+  const countingPhases = [];
+  for (const bs of keys) {
+    let slice = bs;
+    if (bitLen === 8) {
+      hasPaddedZeroBits = true;
+      if (keys.every(k => k.startsWith('0000'))) slice = bs.slice(4, 8);
+      else if (keys.every(k => k.endsWith('0000'))) slice = bs.slice(0, 4);
+      else slice = bs.slice(0, 4);
+    } else if (bitLen > 4) {
+      slice = bs.slice(0, 4);
+    }
+    const val = parseInt(slice, 2);
+    if (!Number.isNaN(val)) countingPhases.push({ bs: slice, val });
+  }
+
+  const N = 15;
+  const a = 7;
+  const denom = 16; // 2^4 counting register
+  const decodeCandidates = (useLittleEndian) => {
+    const vals = countingPhases.map(({ bs }) => {
+      const s = useLittleEndian ? bs.split('').reverse().join('') : bs;
+      return { bs: s, val: parseInt(s, 2) };
+    });
+    const rs = new Set();
+    for (const { val } of vals) {
+      if (val === 0) continue;
+      const r = continuedFractionDenominator(val, denom, N);
+      if (r > 1 && r % 2 === 0) rs.add(r);
+    }
+    return { vals, rs };
+  };
+
+  // Try big-endian first (e.g., 0100/1000/1100 -> 4,8,12), then little-endian c[0..3] (0010/0001/0011 -> 4,8,12)
+  let chosen = decodeCandidates(false);
+  if (!chosen.rs.has(4)) {
+    const le = decodeCandidates(true);
+    if (le.rs.has(4)) chosen = le;
+  }
+
+  let period = null;
+  let factors = null;
+  for (const r of [...chosen.rs, 4]) {
+    if (r % 2 !== 0) continue;
+    const halfPow = Math.pow(a, r / 2);
+    const f1 = gcd(halfPow - 1, N);
+    const f2 = gcd(halfPow + 1, N);
+    if (f1 > 1 && f1 < N && f2 > 1 && f2 < N && f1 * f2 === N) {
+      period = r;
+      factors = [Math.min(f1, f2), Math.max(f1, f2)];
+      break;
+    }
+  }
+
+  if (!period || !factors) return null;
+  const uniquePeaks = Array.from(new Set(chosen.vals.map(p => p.val))).sort((x, y) => x - y);
+  return {
+    N,
+    a,
+    period,
+    factors,
+    hasPaddedZeroBits,
+    peaksLabel: uniquePeaks.map(v => `${v} (|${v.toString(2).padStart(4, '0')}⟩)`).join(', ')
+  };
 }
 

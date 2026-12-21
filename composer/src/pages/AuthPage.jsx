@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { supabase } from '../supabaseClient';
-import { Country, State } from 'country-state-city';
+import { getAllCountries, getStatesOfCountry } from '../data/countryStateData';
 import { useNavigate } from 'react-router-dom';
 import Navbar from '../components/shared/Navbar';
 import '../App.css';
@@ -148,9 +148,9 @@ export default function AuthPage({ session }) {
     }
   };
 
-  const countries = useMemo(() => Country.getAllCountries(), []);
+  const countries = useMemo(() => getAllCountries(), []);
   const availableStates = useMemo(() => {
-    return formData.country ? State.getStatesOfCountry(formData.country) : [];
+    return formData.country ? getStatesOfCountry(formData.country) : [];
   }, [formData.country]);
 
   const handleAuth = async (e) => {
@@ -287,15 +287,27 @@ export default function AuthPage({ session }) {
                         </select>
                       </div>
                       <div className="form-group">
-                        <label className="form-label">State</label>
-                        <select name="state" value={formData.state} onChange={handleInputChange} className="form-input" required disabled={!formData.country || availableStates.length === 0}>
-                          <option value="" disabled>Select State</option>
-                          {availableStates.map((state) => (
-                            <option key={state.isoCode} value={state.isoCode}>
-                              {state.name}
-                            </option>
-                          ))}
-                        </select>
+                        <label className="form-label">State / Region</label>
+                        {availableStates.length > 0 || !formData.country ? (
+                          <select name="state" value={formData.state} onChange={handleInputChange} className="form-input" required disabled={!formData.country}>
+                            <option value="" disabled>Select State</option>
+                            {availableStates.map((state) => (
+                              <option key={state.isoCode} value={state.isoCode}>
+                                {state.name}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            name="state"
+                            value={formData.state}
+                            onChange={handleInputChange}
+                            className="form-input"
+                            placeholder="Enter state or region"
+                            required
+                          />
+                        )}
                       </div>
                     </div>
                   </>

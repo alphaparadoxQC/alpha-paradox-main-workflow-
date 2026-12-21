@@ -1,6 +1,7 @@
-# This code is part of Alpha.
+# Derived from Qiskit Metal (originally part of Qiskit).
 #
-# (C) Copyright Alpha 2017, 2021.
+# (C) Copyright IBM 2017, 2021.
+# Modified by Alpha Paradox (adapted for alpha_metal).
 #
 # This code is licensed under the Apache License, Version 2.0. You may
 # obtain a copy of this license in the LICENSE.txt file in the root directory

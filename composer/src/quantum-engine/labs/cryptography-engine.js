@@ -127,13 +127,17 @@ export function simulateQkdProtocol({
   }
 
   // Error Estimation (QBER)
-  const sampleSize = Math.max(3, Math.floor(siftedAlice.length * 0.4));
+  const sampleSize = Math.min(siftedAlice.length, Math.max(3, Math.floor(siftedAlice.length * 0.4)));
   let errorCount = 0;
   for (let k = 0; k < sampleSize; k++) {
     if (siftedAlice[k] !== siftedBob[k]) errorCount++;
   }
+  let totalSiftedErrors = 0;
+  for (let k = 0; k < siftedAlice.length; k++) {
+    if (siftedAlice[k] !== siftedBob[k]) totalSiftedErrors++;
+  }
 
-  const qber = siftedAlice.length > 0 ? (errorCount / sampleSize) * 100 : 0;
+  const qber = sampleSize > 0 ? (errorCount / sampleSize) * 100 : 0;
   const decoyQber = decoyMatches > 0 ? (decoyErrors / decoyMatches) * 100 : 0;
 
   // Eve detection: triggers if QBER > 11% OR if Decoy State statistics anomaly detected!
@@ -154,6 +158,10 @@ export function simulateQkdProtocol({
     bobMeasurements,
     siftedIndices,
     siftedLength: siftedAlice.length,
+    qberSampleSize: sampleSize,
+    qberErrorCount: errorCount,
+    totalSiftedErrors,
+    qberSampleIndices: siftedIndices.slice(0, sampleSize),
     qber: Number(qber.toFixed(1)),
     decoyQber: Number(decoyQber.toFixed(1)),
     isEavesdropperDetected,
@@ -318,13 +326,17 @@ export function simulateQkdProtocolAdvanced({
   }
 
   // ── Error Estimation (QBER) & Protocol-Specific Security Metric ──
-  const sampleSize = Math.max(3, Math.floor(siftedAlice.length * 0.4));
+  const sampleSize = Math.min(siftedAlice.length, Math.max(3, Math.floor(siftedAlice.length * 0.4)));
   let errorCount = 0;
-  for (let k = 0; k < sampleSize && k < siftedAlice.length; k++) {
+  for (let k = 0; k < sampleSize; k++) {
     if (siftedAlice[k] !== siftedBob[k]) errorCount++;
   }
+  let totalSiftedErrors = 0;
+  for (let k = 0; k < siftedAlice.length; k++) {
+    if (siftedAlice[k] !== siftedBob[k]) totalSiftedErrors++;
+  }
 
-  const effectiveSample = Math.min(sampleSize, siftedAlice.length);
+  const effectiveSample = sampleSize;
   const qber = effectiveSample > 0 ? (errorCount / effectiveSample) * 100 : 0;
   const decoyQber = decoyMatches > 0 ? (decoyErrors / decoyMatches) * 100 : 0;
 
@@ -376,6 +388,10 @@ export function simulateQkdProtocolAdvanced({
     bobMeasurements,
     siftedIndices,
     siftedLength: siftedAlice.length,
+    qberSampleSize: effectiveSample,
+    qberErrorCount: errorCount,
+    totalSiftedErrors,
+    qberSampleIndices: siftedIndices.slice(0, effectiveSample),
     qber: Number(qber.toFixed(1)),
     decoyQber: Number(decoyQber.toFixed(1)),
     bellChshS,

@@ -228,8 +228,8 @@ export default function VQPUPage({ session }) {
 
   const [feedback, setFeedback] = useState(null);
 
-  const handleLoadFromCircuit = () => {
-    const res = CrossProductBridge.bridgeComposerToAnalog(null);
+  const handleLoadFromCircuit = async () => {
+    const res = await CrossProductBridge.bridgeComposerToAnalog(null);
     if (res) {
       setFeedback(`Loaded circuit "${res.circuitName}" (${res.qubitCount}Q, ${res.gateCount} Gates) — State: ${res.stateSummary}`);
     } else {

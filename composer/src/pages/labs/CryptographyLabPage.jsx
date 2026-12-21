@@ -845,7 +845,11 @@ export default function CryptographyLabPage({ session }) {
  <MetricKpiCard
                       label="Quantum Channel QBER"
                       value={`${qkdResult.qber}%`}
-                      subtext={qkdResult.qber >11 ? 'EXCEEDS 11.0% SHOR THRESHOLD': 'Normal Operating Regime'}
+                      subtext={
+                        qkdResult.qberSampleSize
+                          ? `${qkdResult.qberErrorCount}/${qkdResult.qberSampleSize} sampled · ${qkdResult.qber >11 ? 'EXCEEDS 11% SHOR LIMIT': 'Normal Regime'}`
+                          : (qkdResult.qber >11 ? 'EXCEEDS 11.0% SHOR THRESHOLD': 'Normal Operating Regime')
+                      }
                       highlight={qkdResult.qber >11 ? 'red': 'emerald'}
                     />
  <MetricKpiCard
@@ -899,7 +903,7 @@ export default function CryptographyLabPage({ session }) {
  </span>
  </div>
 
- <div style={{ maxHeight: '185px', overflowY: 'auto'}}>
+ <div style={{ maxHeight: '220px', overflowY: 'auto'}}>
  <table className="lab-table">
  <thead>
  <tr>
@@ -914,10 +918,11 @@ export default function CryptographyLabPage({ session }) {
  </tr>
  </thead>
  <tbody>
-                          {qkdResult.aliceBits.slice(0, 16).map((bit, idx) =>{
+                          {qkdResult.aliceBits.map((bit, idx) =>{
                             const match = qkdResult.aliceBases[idx] === qkdResult.bobBases[idx];
                             const err = match && bit !== qkdResult.bobMeasurements[idx];
                             const isLost = qkdResult.bobMeasurements[idx] === null;
+                            const isSampledForQber = qkdResult.qberSampleIndices?.includes(idx);
                             const pulseType = qkdResult.pulseIntensities?.[idx] || 'signal';
                             return (
  <tr key={idx} style={{ background: isLost ? 'rgba(100, 116, 139, 0.15)': err ? 'rgba(239, 68, 68, 0.12)': ''}}>
@@ -933,7 +938,7 @@ export default function CryptographyLabPage({ session }) {
                                   {isLost ? '∅ Lost': qkdResult.bobMeasurements[idx]}
  </td>
  <td style={{ fontFamily: 'var(--lab-font-mono)', color: isLost ? 'var(--lab-text-muted)': match ? (err ? 'var(--lab-red)' : 'var(--lab-emerald)') : 'var(--lab-text-muted)'}}>
-                                  {isLost ? '— Photon Lost': match ? (err ? 'ERR (Eve / Noise)': 'SIFTED') : '— Discarded'}
+                                  {isLost ? '— Photon Lost': match ? `${err ? 'ERR (Eve / Noise)': 'SIFTED'}${isSampledForQber ? ' [QBER Sample]' : ''}` : '— Discarded'}
  </td>
  </tr>
                             );

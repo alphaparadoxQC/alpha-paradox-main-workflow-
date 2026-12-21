@@ -1,0 +1,13 @@
+Alpha Metal (backend/alpha_metal)
+Copyright (c) 2017-2022 IBM and its contributors
+Modifications by Alpha Paradox
+
+This package is a derivative work of Qiskit Metal
+(https://github.com/qiskit-community/qiskit-metal), licensed under the
+Apache License, Version 2.0.
+
+In accordance with Section 4 of the Apache License, Version 2.0:
+- Original IBM copyright and license notices have been retained.
+- Modified files carry notices stating that they were altered from the originals
+  (adapted/renamed for the Alpha Paradox Q-EDA backend).
+- See LICENSE.txt in this directory for the full Apache License, Version 2.0 text.

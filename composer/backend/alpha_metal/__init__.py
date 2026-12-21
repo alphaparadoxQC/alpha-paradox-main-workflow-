@@ -1,6 +1,7 @@
-# This code is part of Alpha.
+# Derived from Qiskit Metal (originally part of Qiskit).
 #
-# (C) Copyright Alpha 2017, 2021.
+# (C) Copyright IBM 2017, 2021.
+# Modified by Alpha Paradox (adapted for alpha_metal).
 #
 # This code is licensed under the Apache License, Version 2.0. You may
 # obtain a copy of this license in the LICENSE.txt file in the root directory
@@ -16,11 +17,11 @@ from importlib.metadata import metadata, version
 
 metal_metadata = {"Version": "0.1.0"}
 
-"""Alpha Paradox"""
+"""Alpha Metal (derived from Qiskit Metal)"""
 __version__ = metal_metadata["Version"]
 __license__ = "Apache 2.0"
-__author__ = "Alpha"
-__copyright__ = "Copyright Alpha 2019-2020"
+__author__ = "Qiskit Metal Development Team; adapted by Alpha Paradox"
+__copyright__ = "Copyright IBM 2017-2021; modifications by Alpha Paradox"
 __status__ = "Development"
 
 ###########################################################################

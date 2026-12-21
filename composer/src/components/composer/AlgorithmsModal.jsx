@@ -271,8 +271,9 @@ export default function AlgorithmsModal({ onClose }) {
 
       // ── Shor's Factorization ───────────────────────────────
       case 'shor': {
-        // Simplified demonstration for N=15
-        qc = new QuantumCircuit(8, 8);
+        // N=15, a=7: 4 counting qubits (q0..q3) + 4 work qubits (q4..q7), 4 classical readout bits
+        qc = new QuantumCircuit(8, 4);
+        qc.name = "Shor's Algorithm - Factorization (N=15, a=7)";
         // Counting register
         for (let i = 0; i < 4; i++) qc.h(i);
         qc.x(4); // work register starts at |1⟩

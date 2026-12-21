@@ -796,6 +796,149 @@ export function computeQuantumGramMatrix(X, featureMap = 'zz') {
   return matrix;
 }
 
+/**
+ * Solve symmetric linear system A * x = b using Gaussian elimination with partial pivoting
+ */
+function solveLinearSystem(A, b) {
+  const n = A.length;
+  const M = A.map((row, i) => [...row, b[i]]);
+  for (let col = 0; col < n; col++) {
+    let pivotRow = col;
+    let maxVal = Math.abs(M[col][col]);
+    for (let r = col + 1; r < n; r++) {
+      if (Math.abs(M[r][col]) > maxVal) {
+        maxVal = Math.abs(M[r][col]);
+        pivotRow = r;
+      }
+    }
+    if (pivotRow !== col) {
+      [M[col], M[pivotRow]] = [M[pivotRow], M[col]];
+    }
+    const diag = Math.abs(M[col][col]) < 1e-10 ? 1e-10 : M[col][col];
+    for (let j = col; j <= n; j++) M[col][j] /= diag;
+    for (let r = 0; r < n; r++) {
+      if (r === col) continue;
+      const factor = M[r][col];
+      for (let j = col; j <= n; j++) {
+        M[r][j] -= factor * M[col][j];
+      }
+    }
+  }
+  return M.map(row => row[n]);
+}
+
+/**
+ * Train & evaluate a Kernel Ridge / Quantum Kernel Classifier for Google PQK or QSVC
+ */
+export function evaluateQuantumKernelClassifier(
+  X_train,
+  y_train,
+  X_test,
+  y_test,
+  featureMap = 'zz',
+  mode = 'pqk',
+  gamma = 1.4,
+  noise = 0,
+  lambdaReg = 0.05
+) {
+  if (!X_train || X_train.length === 0) {
+    return { trainAcc: 50.0, testAcc: 50.0, trainLoss: 0.693, y_pred: [], y_scores: [], alpha: [] };
+  }
+
+  const nTr = X_train.length;
+  const trainStates = X_train.map(x => encodeFeatures(x, featureMap));
+  const testStates = (X_test || []).map(x => encodeFeatures(x, featureMap));
+
+  const kernelPair = (sA, sB, rdmA = null, rdmB = null) => {
+    if (mode === 'pqk') {
+      const d0 = rdmDistSq(rdmA[0], rdmB[0]);
+      const d1 = rdmDistSq(rdmA[1], rdmB[1]);
+      const raw = Math.exp(-gamma * (d0 + d1));
+      return noise > 0 ? raw * (1 - noise * 0.4) : raw;
+    }
+    let re = 0, im = 0;
+    for (let k = 0; k < 4; k++) {
+      re += sA[k].re * sB[k].re + sA[k].im * sB[k].im;
+      im += sA[k].re * sB[k].im - sA[k].im * sB[k].re;
+    }
+    const fid = re * re + im * im;
+    return noise > 0 ? fid * (1 - noise * 0.4) : fid;
+  };
+
+  const trainRdms = mode === 'pqk'
+    ? trainStates.map(s => [computeReducedDensityMatrix1Q(s, 0), computeReducedDensityMatrix1Q(s, 1)])
+    : null;
+  const testRdms = mode === 'pqk'
+    ? testStates.map(s => [computeReducedDensityMatrix1Q(s, 0), computeReducedDensityMatrix1Q(s, 1)])
+    : null;
+
+  const K_reg = Array.from({ length: nTr }, () => new Array(nTr).fill(0));
+  for (let i = 0; i < nTr; i++) {
+    K_reg[i][i] = 1.0 + lambdaReg;
+    for (let j = i + 1; j < nTr; j++) {
+      const kVal = kernelPair(
+        trainStates[i],
+        trainStates[j],
+        trainRdms ? trainRdms[i] : null,
+        trainRdms ? trainRdms[j] : null
+      );
+      K_reg[i][j] = kVal;
+      K_reg[j][i] = kVal;
+    }
+  }
+
+  const ySigned = y_train.map(y => (y === 1 ? 1.0 : -1.0));
+  const alpha = solveLinearSystem(K_reg, ySigned);
+
+  let trainCorrect = 0;
+  let totalLoss = 0;
+  for (let i = 0; i < nTr; i++) {
+    let predVal = 0;
+    for (let j = 0; j < nTr; j++) {
+      const kVal = i === j ? 1.0 : K_reg[i][j];
+      predVal += alpha[j] * kVal;
+    }
+    const prob = Math.max(1e-6, Math.min(1 - 1e-6, 1 / (1 + Math.exp(-3.5 * predVal))));
+    const target = y_train[i] === 1 ? 1 : 0;
+    totalLoss += -(target * Math.log(prob) + (1 - target) * Math.log(1 - prob));
+    if ((predVal >= 0 ? 1 : 0) === target) trainCorrect++;
+  }
+
+  const y_pred = [];
+  const y_scores = [];
+  let testCorrect = 0;
+  const nTe = (X_test || []).length;
+  for (let i = 0; i < nTe; i++) {
+    let predVal = 0;
+    for (let j = 0; j < nTr; j++) {
+      const kVal = kernelPair(
+        testStates[i],
+        trainStates[j],
+        testRdms ? testRdms[i] : null,
+        trainRdms ? trainRdms[j] : null
+      );
+      predVal += alpha[j] * kVal;
+    }
+    const prob = Math.max(1e-6, Math.min(1 - 1e-6, 1 / (1 + Math.exp(-3.5 * predVal))));
+    const cls = predVal >= 0 ? 1 : 0;
+    y_pred.push(cls);
+    y_scores.push(prob);
+    if (cls === (y_test[i] === 1 ? 1 : 0)) testCorrect++;
+  }
+
+  return {
+    trainAcc: Number(((trainCorrect / nTr) * 100).toFixed(1)),
+    testAcc: nTe > 0 ? Number(((testCorrect / nTe) * 100).toFixed(1)) : Number(((trainCorrect / nTr) * 100).toFixed(1)),
+    trainLoss: Number((totalLoss / nTr).toFixed(4)),
+    y_pred,
+    y_scores,
+    alpha,
+    X_train,
+    trainStates,
+    trainRdms
+  };
+}
+
 export function computeBarrenPlateauVariance(numTrials = 30, featureMap = 'zz', entanglement = 'linear') {
   const depths = [1, 2, 3, 4, 5];
   const results = [];

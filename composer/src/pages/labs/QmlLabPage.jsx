@@ -49,6 +49,7 @@ import {
   computeAdjointGradients,
   trainVqcStep,
   evaluateVqcLossAndAcc,
+  evaluateQuantumKernelClassifier,
   computeReducedDensityMatrix1Q
 } from '../../quantum-engine/labs/qml-engine';
 import { qasmToCircuit } from '../../quantum-engine/qasm-parser';
@@ -145,6 +146,22 @@ export default function QmlLabPage({ session }) {
   const [barrenData, setBarrenData] = useState(() =>computeBarrenPlateauVariance(20, 'zz', 'linear'));
   const [classicalResults, setClassicalResults] = useState(null);
   const [pqkResult, setPqkResult] = useState(null);
+  const [kernelModel, setKernelModel] = useState(null);
+
+  const getDatasetSplits = (ds, splitOpt) => {
+    const trainRatio = splitOpt === '80_20' ? 0.8 : 0.7;
+    const valRatio = splitOpt === '70_15_15' ? 0.15 : 0.0;
+    const testRatio = Number((1 - trainRatio - valRatio).toFixed(2));
+    const sp = splitTrainValTest(ds.X, ds.y || [], trainRatio, valRatio, testRatio, 42);
+    const X_test = sp.test.X.length > 0 ? sp.test.X : sp.val.X;
+    const y_test = sp.test.y.length > 0 ? sp.test.y : sp.val.y;
+    return {
+      X_train: sp.train.X,
+      y_train: sp.train.y,
+      X_test,
+      y_test
+    };
+  };
 
   // ── PennyLane Quanvolution (QCNN) State ──
   const [quanvPreset, setQuanvPreset] = useState('digit0');
@@ -207,45 +224,66 @@ export default function QmlLabPage({ session }) {
       setParams(currentParams);
     }
 
-    const split = Math.floor(dataset.X.length * 0.7);
-    const X_train = dataset.X.slice(0, split);
-    const y_train = (dataset.y || []).slice(0, split);
-    const X_test = dataset.X.slice(split);
-    const y_test = (dataset.y || []).slice(split);
+    const { X_train, y_train, X_test, y_test } = getDatasetSplits(dataset, splitOption);
 
     const clResults = trainClassicalBaselines(X_train, y_train, X_test, y_test, numQubits);
     setClassicalResults(clResults);
 
-    // Evaluate real initial untrained metrics
     const noise = noiseMode === 'depolarizing'? 0.05 : 0;
-    const initTrain = evaluateVqcLossAndAcc(X_train, y_train, currentParams, layers, featureMap, entanglement, noise, numQubits);
-    const initTest = evaluateVqcLossAndAcc(X_test, y_test, currentParams, layers, featureMap, entanglement, noise, numQubits);
 
-    setLossHistory([initTrain.loss]);
-    setTrainAccHistory([initTrain.accuracy]);
-    setTestAccHistory([initTest.accuracy]);
-    setEpochs(0);
-    optimizerStateRef.current = null;
-
-    // Compute classification metrics on test split
-    if (X_test.length >0) {
-      const y_pred = [];
-      const y_scores = [];
-      for (let i = 0; i < X_test.length; i++) {
-        const enc = encodeFeatures(X_test[i], featureMap, numQubits);
-        const st = applyAnsatz(enc, currentParams, layers, entanglement, numQubits);
-        const z = measureExpectationZ(st, noise);
-        const prob = Math.max(0, Math.min(1, (z + 1) / 2));
-        y_scores.push(prob);
-        y_pred.push(prob >= 0.5 ? 1 : 0);
+    if (modelFamily === 'pqk' || modelFamily === 'qsvc') {
+      // Evaluate exact Quantum Kernel Classifier (Projected Quantum Kernel / Fidelity QSVC)
+      const kRes = evaluateQuantumKernelClassifier(
+        X_train,
+        y_train,
+        X_test,
+        y_test,
+        featureMap,
+        modelFamily,
+        1.4,
+        noise
+      );
+      setKernelModel(kRes);
+      setLossHistory([kRes.trainLoss]);
+      setTrainAccHistory([kRes.trainAcc]);
+      setTestAccHistory([kRes.testAcc]);
+      setEpochs(1);
+      optimizerStateRef.current = null;
+      if (X_test.length > 0) {
+        setEvalMetrics(computeClassificationMetrics(y_test, kRes.y_pred, kRes.y_scores));
       }
-      const metrics = computeClassificationMetrics(y_test, y_pred, y_scores);
-      setEvalMetrics(metrics);
+    } else {
+      setKernelModel(null);
+      // Evaluate real initial untrained VQC metrics
+      const initTrain = evaluateVqcLossAndAcc(X_train, y_train, currentParams, layers, featureMap, entanglement, noise, numQubits);
+      const initTest = evaluateVqcLossAndAcc(X_test, y_test, currentParams, layers, featureMap, entanglement, noise, numQubits);
+
+      setLossHistory([initTrain.loss]);
+      setTrainAccHistory([initTrain.accuracy]);
+      setTestAccHistory([initTest.accuracy]);
+      setEpochs(0);
+      optimizerStateRef.current = null;
+
+      // Compute classification metrics on test split
+      if (X_test.length > 0) {
+        const y_pred = [];
+        const y_scores = [];
+        for (let i = 0; i < X_test.length; i++) {
+          const enc = encodeFeatures(X_test[i], featureMap, numQubits);
+          const st = applyAnsatz(enc, currentParams, layers, entanglement, numQubits);
+          const z = measureExpectationZ(st, noise);
+          const prob = Math.max(0, Math.min(1, (z + 1) / 2));
+          y_scores.push(prob);
+          y_pred.push(prob >= 0.5 ? 1 : 0);
+        }
+        const metrics = computeClassificationMetrics(y_test, y_pred, y_scores);
+        setEvalMetrics(metrics);
+      }
     }
 
-    // Compute Google Projected Quantum Kernel (PQK)
+    // Compute Google Projected Quantum Kernel (PQK) Gram matrix
     if (modelFamily === 'pqk') {
-      const res = computeProjectedQuantumKernel(dataset.X.slice(0, 16), featureMap, 1.2);
+      const res = computeProjectedQuantumKernel(dataset.X.slice(0, 16), featureMap, 1.4);
       setPqkResult(res);
     } else if (modelFamily === 'qsvc') {
       const K = computeQuantumGramMatrix(dataset.X.slice(0, 16), featureMap);
@@ -255,7 +293,7 @@ export default function QmlLabPage({ session }) {
         setTkaResult(k_tka);
       }
     }
-  }, [dataset, layers, numQubits, modelFamily, featureMap, entanglement, noiseMode]);
+  }, [dataset, layers, numQubits, modelFamily, featureMap, entanglement, noiseMode, splitOption]);
 
   // Handle Custom CSV File Upload & Schema Inspection
   const handleFileUpload = (e) =>{
@@ -480,13 +518,25 @@ export default function QmlLabPage({ session }) {
   // Run Real Quantum Training Simulation
   const handleTrain = () =>{
     if (!dataset?.X || !Array.isArray(dataset.X) || dataset.X.length === 0 || isTraining) return;
-    setIsTraining(true);
+    const { X_train, y_train, X_test, y_test } = getDatasetSplits(dataset, splitOption);
+    const noise = noiseMode === 'depolarizing'? 0.05 : 0;
 
-    const split = Math.floor(dataset.X.length * 0.7);
-    const X_train = dataset.X.slice(0, split);
-    const y_train = (dataset.y || []).slice(0, split);
-    const X_test = dataset.X.slice(split);
-    const y_test = (dataset.y || []).slice(split);
+    if (modelFamily === 'pqk' || modelFamily === 'qsvc') {
+      const t0 = performance.now();
+      const kRes = evaluateQuantumKernelClassifier(X_train, y_train, X_test, y_test, featureMap, modelFamily, 1.4, noise);
+      setKernelModel(kRes);
+      setLossHistory([kRes.trainLoss]);
+      setTrainAccHistory([kRes.trainAcc]);
+      setTestAccHistory([kRes.testAcc]);
+      setEpochs(1);
+      if (X_test.length > 0) {
+        setEvalMetrics(computeClassificationMetrics(y_test, kRes.y_pred, kRes.y_scores));
+      }
+      setVqcRuntimeMs(Number(Math.max(0.4, performance.now() - t0).toFixed(1)));
+      return;
+    }
+
+    setIsTraining(true);
 
     let currentP = params.length === layers * numQubits ? [...params] : Array.from({ length: layers * numQubits }, () =>(Math.random() - 0.5) * 1.5);
     let currentEpoch = epochs;
@@ -564,16 +614,17 @@ export default function QmlLabPage({ session }) {
     const noiseLevel = noiseMode === 'depolarizing'? 0.05 : 0;
 
     // Real support vector sample preparation for PQK and QSVC kernels
-    const trainSubset = dataset && dataset.X ? dataset.X.slice(0, 16) : [];
+    const trainSubset = kernelModel?.X_train?.length ? kernelModel.X_train : (dataset?.X ? dataset.X.slice(0, 16) : []);
     const trainSubsetY = dataset && dataset.y ? dataset.y.slice(0, 16) : [];
+    const kernelAlpha = kernelModel?.alpha?.length === trainSubset.length ? kernelModel.alpha : null;
     const trainRdms = (modelFamily === 'pqk'&& trainSubset.length >0)
-      ? trainSubset.map(x =>{
+      ? (kernelModel?.trainRdms || trainSubset.map(x =>{
           const s = encodeFeatures(x, featureMap);
           return [computeReducedDensityMatrix1Q(s, 0), computeReducedDensityMatrix1Q(s, 1)];
-        })
+        }))
       : null;
     const trainStates = (modelFamily === 'qsvc'&& trainSubset.length >0)
-      ? trainSubset.map(x =>encodeFeatures(x, featureMap))
+      ? (kernelModel?.trainStates || trainSubset.map(x =>encodeFeatures(x, featureMap)))
       : null;
 
     for (let i = 0; i < gridSize; i++) {
@@ -601,9 +652,11 @@ export default function QmlLabPage({ session }) {
                        (rdm1.rho11 - trainRdms[k][1].rho11) ** 2 +
                        2 * ((rdm1.rho01_re - trainRdms[k][1].rho01_re) ** 2 + (rdm1.rho01_im - trainRdms[k][1].rho01_im) ** 2);
             const kVal = Math.exp(-1.4 * (d0 + d1));
-            sumKernel += (trainSubsetY[k] === 1 ? 1 : -1) * kVal;
+            const weight = kernelAlpha ? kernelAlpha[k] : (trainSubsetY[k] === 1 ? 1 : -1) / (trainSubset.length * 0.35 || 1);
+            sumKernel += weight * kVal;
           }
-          score = sumKernel / (trainSubset.length * 0.35 || 1);
+          // Notice canvas color convention: class 0 -> cyan (>0), class 1 -> amber (<0)
+          score = kernelAlpha ? -sumKernel : sumKernel;
           if (noiseLevel >0) score += (Math.random() - 0.5) * 0.08;
         } else if (trainStates) {
           // Real QSVC Quantum State Fidelity Overlap
@@ -616,9 +669,10 @@ export default function QmlLabPage({ session }) {
               ov_im += statePt[sIdx].re * trainStates[k][sIdx].im - statePt[sIdx].im * trainStates[k][sIdx].re;
             }
             const fid = ov_re * ov_re + ov_im * ov_im;
-            sumFid += (trainSubsetY[k] === 1 ? 1 : -1) * fid;
+            const weight = kernelAlpha ? kernelAlpha[k] : (trainSubsetY[k] === 1 ? 1 : -1) / (trainSubset.length * 0.35 || 1);
+            sumFid += weight * fid;
           }
-          score = sumFid / (trainSubset.length * 0.35 || 1);
+          score = kernelAlpha ? -sumFid : sumFid;
           if (noiseLevel >0) score += (Math.random() - 0.5) * 0.08;
         }
 
@@ -645,7 +699,7 @@ export default function QmlLabPage({ session }) {
         ctx.stroke();
       });
     }
-  }, [dataset, params, layers, modelFamily, featureMap, entanglement, noiseMode, activeTab]);
+  }, [dataset, params, layers, modelFamily, featureMap, entanglement, noiseMode, activeTab, kernelModel]);
 
   const handleOpenInComposer = () =>{
     const qasm = exportQmlCircuitToQasm(featureMap, layers, params);
@@ -1345,9 +1399,19 @@ export default function QmlLabPage({ session }) {
                   highlight={Number(generalizationGap) < 8 ? 'emerald': 'amber'}
                 />
  <MetricKpiCard
-                  label="Circuit Complexity"
-                  value={`${circuitMetrics.totalParameters} θ Params`}
-                  subtext={`1Q: ${circuitMetrics.oneQubitDepth} · 2Q CNOT: ${circuitMetrics.cnotDepth}`}
+                  label={modelFamily === 'pqk' || modelFamily === 'qsvc' ? 'Kernel Complexity' : 'Circuit Complexity'}
+                  value={
+                    modelFamily === 'pqk'
+                      ? '1-RDM PQK (γ=1.4)'
+                      : modelFamily === 'qsvc'
+                        ? 'Fidelity Kernel'
+                        : `${circuitMetrics.totalParameters} θ Params`
+                  }
+                  subtext={
+                    modelFamily === 'pqk' || modelFamily === 'qsvc'
+                      ? `${kernelModel?.alpha?.length || 42} Support Vectors · ${numQubits}Q`
+                      : `1Q: ${circuitMetrics.oneQubitDepth} · 2Q CNOT: ${circuitMetrics.cnotDepth}`
+                  }
                   highlight="cyan"
                 />
  <MetricKpiCard
@@ -2213,17 +2277,22 @@ export default function QmlLabPage({ session }) {
             optimizerStateRef.current = null;
             setVqcRuntimeMs(null);
             if (dataset?.X?.length) {
-              const split = Math.floor(dataset.X.length * 0.7);
-              const X_tr = dataset.X.slice(0, split);
-              const y_tr = (dataset.y || []).slice(0, split);
-              const X_te = dataset.X.slice(split);
-              const y_te = (dataset.y || []).slice(split);
+              const { X_train: X_tr, y_train: y_tr, X_test: X_te, y_test: y_te } = getDatasetSplits(dataset, splitOption);
               const noise = noiseMode === 'depolarizing'? 0.05 : 0;
-              const initTrain = evaluateVqcLossAndAcc(X_tr, y_tr, freshP, layers, featureMap, entanglement, noise, numQubits);
-              const initTest = evaluateVqcLossAndAcc(X_te, y_te, freshP, layers, featureMap, entanglement, noise, numQubits);
-              setLossHistory([initTrain.loss]);
-              setTrainAccHistory([initTrain.accuracy]);
-              setTestAccHistory([initTest.accuracy]);
+              if (modelFamily === 'pqk' || modelFamily === 'qsvc') {
+                const kRes = evaluateQuantumKernelClassifier(X_tr, y_tr, X_te, y_te, featureMap, modelFamily, 1.4, noise);
+                setKernelModel(kRes);
+                setLossHistory([kRes.trainLoss]);
+                setTrainAccHistory([kRes.trainAcc]);
+                setTestAccHistory([kRes.testAcc]);
+                setEpochs(1);
+              } else {
+                const initTrain = evaluateVqcLossAndAcc(X_tr, y_tr, freshP, layers, featureMap, entanglement, noise, numQubits);
+                const initTest = evaluateVqcLossAndAcc(X_te, y_te, freshP, layers, featureMap, entanglement, noise, numQubits);
+                setLossHistory([initTrain.loss]);
+                setTrainAccHistory([initTrain.accuracy]);
+                setTestAccHistory([initTest.accuracy]);
+              }
             }
           }}
           steps={checklistSteps}

@@ -113,7 +113,7 @@ export default function QASMPanel() {
       default: code = circuitToQASM(circuit);
     }
     setQasmCode(code);
-  }, [circuit, version]);
+  }, [circuit, version, isFocused]);
 
   const lines = qasmCode.split('\n');
   
