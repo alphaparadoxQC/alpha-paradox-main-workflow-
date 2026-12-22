@@ -130,12 +130,21 @@ export default function HonestCompareWorkbench() {
           <div>
             <div style={{ fontSize: '0.96rem', fontWeight: 700, color: '#f4f4f5', display: 'flex', alignItems: 'center', gap: '8px' }}>
               <span>Honest Compare — All 7 Models (Real Data &amp; Student CSV)</span>
-              <span style={{
-                fontSize: '0.62rem', fontWeight: 700, padding: '2px 7px', borderRadius: '10px',
-                background: 'rgba(16,185,129,0.16)', border: '1px solid rgba(16,185,129,0.45)', color: '#34d399'
-              }}>
-                BACKEND EXACT
-              </span>
+              {(() => {
+                const isBrowserFallback = Boolean(
+                  result?.browser_fallback || ciResult?.browser_fallback || csvInfo?.browser_fallback
+                );
+                return (
+                  <span style={{
+                    fontSize: '0.62rem', fontWeight: 700, padding: '2px 7px', borderRadius: '10px',
+                    background: isBrowserFallback ? 'rgba(245,158,11,0.16)' : 'rgba(16,185,129,0.16)',
+                    border: isBrowserFallback ? '1px solid rgba(245,158,11,0.45)' : '1px solid rgba(16,185,129,0.45)',
+                    color: isBrowserFallback ? '#fbbf24' : '#34d399',
+                  }}>
+                    {isBrowserFallback ? 'BROWSER STATEVECTOR FALLBACK' : 'BACKEND EXACT'}
+                  </span>
+                );
+              })()}
             </div>
             <div style={{ fontSize: '0.76rem', color: '#a1a1aa', marginTop: '3px' }}>
               No fake floors or random toy data required. Runs 4 classical + 3 quantum models (including non-SVM VQC) on the exact same train/test split with zero leakage.

@@ -5,6 +5,14 @@
  * Translates HTTP 503 / network failures into readable messages for students.
  */
 
+import { buildApiUrls } from '../quantum-engine/labs/universal-labs-api.js';
+import {
+  inspectStudentCsvInBrowser,
+  runCompareLibraryInBrowser,
+  runCompareUploadInBrowser,
+  runKernelBenchmarkInBrowser
+} from '../quantum-engine/labs/browser-honest-compare.js';
+
 const API_ROOT = ''; // Uses Vite proxy ('/api' -> http://127.0.0.1:8000)
 
 export const SUPPORTED_BACKEND_DATASETS = new Set([
@@ -126,35 +134,32 @@ export function buildKernelVerdict(kernelRes, benchmarkRes) {
 }
 
 async function postJson(path, body) {
-  let res;
-  try {
-    res = await fetch(`${API_ROOT}${path}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body)
-    });
-  } catch {
-    throw new Error(
-      'Backend unreachable at /api/qml. Start composer/backend with: uvicorn main:app --host 127.0.0.1 --port 8000'
-    );
-  }
-
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
-  }
-
-  if (!res.ok) {
-    if (res.status === 503) {
-      throw new Error(
-        `Required Python packages are missing on the backend: ${data?.detail || 'Install pennylane, scikit-learn, and scipy in composer/backend/.venv.'}`
-      );
+  const urls = buildApiUrls(path);
+  let lastErr = null;
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('text/html')) {
+        lastErr = new Error('Remote host returned HTML instead of FastAPI JSON.');
+        continue;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) return data;
+      if (res.status === 503) {
+        lastErr = new Error(`Required Python packages are missing on the backend: ${data?.detail || 'Install pennylane, scikit-learn, and scipy in composer/backend/.venv.'}`);
+      } else {
+        lastErr = new Error(data?.detail || `Backend returned HTTP ${res.status}`);
+      }
+    } catch (e) {
+      lastErr = e;
     }
-    throw new Error(data?.detail || `Backend returned HTTP ${res.status}`);
   }
-  return data;
+  throw lastErr || new Error('Backend unreachable at /api/qml.');
 }
 
 export async function fetchQmlStatus() {
@@ -176,7 +181,7 @@ export function runKernelTrain(payload) {
 }
 
 export function runKernelBenchmark(payload) {
-  return postJson('/api/qml/kernel/benchmark', payload);
+  return postJson('/api/qml/kernel/benchmark', payload).catch(() => runKernelBenchmarkInBrowser(payload));
 }
 
 export function runGradientCompare(payload) {
@@ -208,42 +213,41 @@ export function runQuanvolutionTrain(payload) {
 }
 
 export function runCompareAll(payload) {
-  return postJson('/api/qml/compare', payload);
+  return postJson('/api/qml/compare', payload).catch(() => runCompareLibraryInBrowser(payload));
 }
 
 async function postForm(path, formData) {
-  let res;
-  try {
-    res = await fetch(`${API_ROOT}${path}`, {
-      method: 'POST',
-      body: formData
-    });
-  } catch {
-    throw new Error(
-      'Backend unreachable at /api/qml. Start composer/backend on port 8000.'
-    );
-  }
-
-  let data = null;
-  try {
-    data = await res.json();
-  } catch {
-    data = null;
-  }
-
-  if (!res.ok) {
-    if (res.status === 503) {
-      throw new Error(`Required Python packages missing: ${data?.detail || 'Install pennylane, scikit-learn, scipy.'}`);
+  const urls = buildApiUrls(path);
+  let lastErr = null;
+  for (const url of urls) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        body: formData
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('text/html')) {
+        lastErr = new Error('Remote host returned HTML instead of FastAPI JSON.');
+        continue;
+      }
+      const data = await res.json().catch(() => null);
+      if (res.ok && data) return data;
+      if (res.status === 503) {
+        lastErr = new Error(`Required Python packages missing: ${data?.detail || 'Install pennylane, scikit-learn, scipy.'}`);
+      } else {
+        lastErr = new Error(data?.detail || `Backend returned HTTP ${res.status}`);
+      }
+    } catch (e) {
+      lastErr = e;
     }
-    throw new Error(data?.detail || `Backend returned HTTP ${res.status}`);
   }
-  return data;
+  throw lastErr || new Error('Backend unreachable at /api/qml.');
 }
 
 export function inspectStudentCsv(file) {
   const form = new FormData();
   form.append('file', file);
-  return postForm('/api/qml/csv/inspect', form);
+  return postForm('/api/qml/csv/inspect', form).catch(() => inspectStudentCsvInBrowser(file));
 }
 
 export function runCompareUpload({ file, targetColumn, nQubits = 4, featureMap = 'zz', layers = 2, inputScale = 0.5, vqcEpochs = 20, seed = 42 }) {
@@ -256,5 +260,7 @@ export function runCompareUpload({ file, targetColumn, nQubits = 4, featureMap =
   form.append('input_scale', String(inputScale));
   form.append('vqc_epochs', String(vqcEpochs));
   form.append('seed', String(seed));
-  return postForm('/api/qml/compare/upload', form);
+  return postForm('/api/qml/compare/upload', form).catch(() =>
+    runCompareUploadInBrowser({ file, targetColumn, nQubits, featureMap, vqcEpochs, seed })
+  );
 }
