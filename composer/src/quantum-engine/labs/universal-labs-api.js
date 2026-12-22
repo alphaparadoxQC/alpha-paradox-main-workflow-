@@ -1,7 +1,14 @@
 /**
  * Universal FastAPI Multi-Format Ingestion, Execution, Prediction & Export Client
  * Connects React labs to /api/ingest/*, /api/labs/{btech,mtech,phd}/*, /api/labs/predict, and /api/runs/{id}/export
+ * with automatic air-gapped browser fallback ingestion via browser-ingest.js.
  */
+
+import {
+  getLocalPreparedArtifact,
+  inspectFilesInBrowser,
+  prepareArtifactInBrowser
+} from './browser-ingest.js';
 
 const BACKEND_STORAGE_KEY = 'ALPHA_BACKEND_URL';
 
@@ -85,18 +92,35 @@ export async function inspectUploadedFiles(fileList, { modalityHint = 'auto', im
   form.append('modality_hint', modalityHint);
   form.append('image_size', String(imageSize));
   form.append('rgb', String(Boolean(rgb)));
-  return fetchWithFallback('/api/ingest/inspect', { method: 'POST', body: form });
+  try {
+    return await fetchWithFallback('/api/ingest/inspect', { method: 'POST', body: form });
+  } catch {
+    return inspectFilesInBrowser(fileList, { modalityHint, imageSize, rgb });
+  }
 }
 
 export async function prepareIngestedArtifact(payload) {
-  return fetchWithFallback('/api/ingest/prepare', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
+  if (typeof payload?.artifact_id === 'string' && payload.artifact_id.startsWith('browser_art_')) {
+    return prepareArtifactInBrowser(payload);
+  }
+  try {
+    return await fetchWithFallback('/api/ingest/prepare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch {
+    if (getLocalPreparedArtifact(payload?.artifact_id)) {
+      return prepareArtifactInBrowser(payload);
+    }
+    throw new Error('Backend preprocessing unavailable.');
+  }
 }
 
 export async function runLabTrack(tier, topic, payload = {}) {
+  if (typeof payload?.artifact_id === 'string' && payload.artifact_id.startsWith('browser_art_')) {
+    throw new Error('Browser-local artifact active — executing client-side quantum simulation.');
+  }
   return fetchWithFallback(`/api/labs/${tier}/${topic}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

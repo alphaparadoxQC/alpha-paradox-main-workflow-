@@ -289,6 +289,11 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
                 <div style={{ fontSize: '0.78rem', fontWeight: '700', color: '#34d399' }}>
                   Inspected: {inspection.filename || inspection.modality} ({inspection.modality})
+                  {inspection.browser_fallback && (
+                    <span style={{ marginLeft: '8px', fontSize: '0.62rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(245, 158, 11, 0.16)', color: '#fbbf24' }}>
+                      Browser Local Mode (No FastAPI URL)
+                    </span>
+                  )}
                 </div>
                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
                   {(inspection.target_labs || []).map((lab) => (

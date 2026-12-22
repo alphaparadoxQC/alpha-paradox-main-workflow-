@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { runRealDatasetBenchmark } from '../../../quantum-engine/labs/qiskit-ml-engine';
+import { getLocalPreparedArtifact } from '../../../quantum-engine/labs/browser-ingest';
 import { runBackendQiskitMl } from '../../../quantum-engine/labs/dataset-registry';
 import { useResearchArtifact } from '../common/ResearchArtifactContext';
 import { ConfusionMatrixCard } from '../common/OutputChartPack';
@@ -239,12 +240,30 @@ export default function QiskitRealBenchmarkTab() {
         : 'Training Classical SVC baseline & Quantum VQC side-by-side...'
     );
     try {
+      if (useCustomArtifact && typeof customArtifactId === 'string' && customArtifactId.startsWith('browser_art_')) {
+        throw new Error('Browser-local uploaded artifact active');
+      }
       const res = await runBackendQiskitMl('real-benchmark', buildRequestPayload(useSuite, useCustomArtifact));
       setResult(res);
       setStatusMsg(
         `Python Backend [${res.backend}] completed (${res.mode}) in ${res.total_runtime_ms} ms — ${res.n_train} train / ${res.n_test} test samples.`
       );
     } catch (err) {
+      const localArt = useCustomArtifact
+        ? preparedArtifact?.X_raw
+          ? preparedArtifact
+          : getLocalPreparedArtifact(customArtifactId)
+        : null;
+      const customData =
+        localArt?.X_raw?.length >= 8
+          ? {
+              name: localArt.filename || 'Uploaded CSV',
+              X: localArt.X_raw,
+              y: localArt.Y_raw || [],
+              featureNames: localArt.feature_names,
+              classNames: localArt.class_names?.length >= 2 ? localArt.class_names : ['Class 0', 'Class 1']
+            }
+          : null;
       const fallback = runRealDatasetBenchmark({
         dataset,
         featureMode,
@@ -255,7 +274,8 @@ export default function QiskitRealBenchmarkTab() {
         maxIter4q,
         classicalKernel,
         seed,
-        runSuite: useSuite
+        runSuite: useSuite,
+        customData
       });
       setResult(fallback);
       setStatusMsg(`Backend unavailable (${err.message}) — ran browser N-qubit simulation fallback in ${fallback.total_runtime_ms} ms.`);

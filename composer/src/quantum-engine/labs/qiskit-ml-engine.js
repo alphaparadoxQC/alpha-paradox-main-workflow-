@@ -956,7 +956,8 @@ export function runRealDatasetBenchmark({
   maxIter4q = 60,
   classicalKernel = 'rbf',
   seed = 123,
-  runSuite = false
+  runSuite = false,
+  customData = null
 } = {}) {
   const tTotal0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
   const rand = seededRng(seed);
@@ -966,7 +967,13 @@ export function runRealDatasetBenchmark({
   let classNames;
   let dsLabel;
 
-  if (dataset === 'moons') {
+  if (customData && Array.isArray(customData.X) && customData.X.length >= 8) {
+    Xraw = customData.X.slice(0, 150).map(r => r.slice(0, 4));
+    yAll = (customData.y || []).slice(0, 150);
+    featNames = (customData.featureNames || []).slice(0, 4);
+    classNames = customData.classNames || ['Class 0', 'Class 1'];
+    dsLabel = customData.name || 'Uploaded CSV (Browser Fallback)';
+  } else if (dataset === 'moons') {
     const half = 60;
     Xraw = [];
     yAll = [];
