@@ -77,6 +77,7 @@ import EnsembleMultiQpuWorkbench from '../../components/labs/qml/EnsembleMultiQp
 import HonestCompareWorkbench from '../../components/labs/qml/HonestCompareWorkbench';
 import TfqSuiteWorkbench from '../../components/labs/qml/TfqSuiteWorkbench';
 import QiskitMlWorkbench from '../../components/labs/qml/QiskitMlWorkbench';
+import TcQmlWorkbench from '../../components/labs/qml/TcQmlWorkbench';
 import { ResearchArtifactProvider, useResearchArtifact } from '../../components/labs/common/ResearchArtifactContext';
 import UniversalInputDrawer, { ActiveArtifactBanner } from '../../components/labs/common/UniversalInputDrawer';
 import '../../styles/labs.css';
@@ -1563,6 +1564,12 @@ function QmlLabPageInner({ session }) {
             >
               <span>Qiskit ML: QNN · Kernel PCA · VQC · QAE</span>
             </button>
+            <button
+              className={`qml-mode-tab ${activeTab === 'tc_qml' ? 'active' : ''}`}
+              onClick={() => setActiveTab('tc_qml')}
+            >
+              <span>TensorCircuit QML: DQAS · Rényi S₂ · AD/QFI · Encodings</span>
+            </button>
           </div>
 
           {/* Plain-English Input -> Physics -> Output Guide */}
@@ -1645,6 +1652,12 @@ function QmlLabPageInner({ session }) {
                     <div><strong style={{ color: '#f4f4f5' }}>2. Exact Quantum Physics:</strong> Runs 17-qubit (16 data + readout) star-graph `XX`/`ZZ` Hinge circuits, `remove_contradicting()`, and 8-qubit Cong–Lukin QCNN with string order ⟨Z₀X₁Z₂⟩.</div>
                     <div><strong style={{ color: '#f4f4f5' }}>3. Live Telemetry:</strong> Updates Cirq `GridQubit` circuits, `17Q QNN (32p)` vs `fair_nn (37p)` vs Python `28×28 CNN` accuracy, readout purity, and pixel saliency heatmaps immediately.</div>
                   </>
+                ) : activeTab === 'tc_qml' ? (
+                  <>
+                    <div><strong style={{ color: '#f4f4f5' }}>1. Four Non-Duplicate TensorCircuit Labs:</strong> Differentiable Architecture Search (DQAS), Expressibility vs. Rényi-2 Entropy &amp; ED, Reverse-Mode AD vs. Parameter-Shift/QFI Scaling, and 4-Encoding QML Ablation (+ custom uploaded CSV/images).</div>
+                    <div><strong style={{ color: '#f4f4f5' }}>2. Dual Engine &amp; Offline-Safe:</strong> FastAPI runs PyTorch complex128 autograd; static deployments (<code>alphaparadoxqc.com</code>) fall back seamlessly to pure-JS Float64 statevector simulation with an amber fallback pill.</div>
+                    <div><strong style={{ color: '#f4f4f5' }}>3. Scientific Honesty:</strong> Every lab compares against a fair classical baseline (Random Search, Exact ED, Parameter-Shift 2P, or PCA-4D Logistic) on the identical seed and split.</div>
+                  </>
                 ) : activeTab === 'qiskit_ml' ? (
                   <>
                     <div><strong style={{ color: '#f4f4f5' }}>1. Tutorials 02–12:</strong> Switch between VQR Regression & Parity QNN (`02`), Ad-Hoc ZZ Fidelity Kernel & Spectral/KPCA (`03`), 4Q Iris VQC (`04`), or 5Q Striped Autoencoder (`12`).</div>
@@ -1717,6 +1730,10 @@ function QmlLabPageInner({ session }) {
 
           {activeTab === 'qiskit_ml' && (
             <QiskitMlWorkbench />
+          )}
+
+          {activeTab === 'tc_qml' && (
+            <TcQmlWorkbench />
           )}
 
           {activeTab === 'vqc' && (
