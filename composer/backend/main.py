@@ -63,6 +63,7 @@ from tfq_noise_router import router as tfq_noise_router
 from tfq_research_tools_router import router as tfq_research_tools_router
 from tfq_qrl_router import router as tfq_qrl_router
 from data_reuploading_router import router as data_reuploading_router
+from low_depth_images_router import router as low_depth_images_router
 app.include_router(eda_api_router)
 app.include_router(qml_datasets_router)
 app.include_router(photonic_qonn_router)
@@ -76,6 +77,7 @@ app.include_router(tfq_noise_router)
 app.include_router(tfq_research_tools_router)
 app.include_router(tfq_qrl_router)
 app.include_router(data_reuploading_router)
+app.include_router(low_depth_images_router)
 
 
 class ExecuteRequest(BaseModel):

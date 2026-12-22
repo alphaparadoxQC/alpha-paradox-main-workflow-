@@ -71,12 +71,12 @@ export const SYLLABUS_MODULES = [
   {
     id: 'bt-cv-qcnn',
     track: 'btech',
-    topic: 'Computer Vision: Quanvolution & Low-Depth Quantum Images',
-    classicalWall: 'Deep multi-channel convolutions & exponential O(2^n) exact FRQI state preparation.',
-    quantumMethod: '4-Qubit Quanvolutional Filter + Max-Pooling QCNN & 11-Qubit Hierarchical FRQI (RY+CNOT d=4/8).',
+    topic: 'Computer Vision: Quanvolution & Low-Depth Quantum Images (FRQI / MCRQI)',
+    classicalWall: 'Deep multi-channel convolutions & exponential O(4^n) exact FRQI/MCRQI state preparation.',
+    quantumMethod: '4-Qubit Quanvolution + 11Q Mixed-Canonical MPS FRQI/MCRQI (O(χ²n) gates) & 11Q SO(4) VQC.',
     labId: 'qml',
     route: '/labs/qml',
-    datasets: 'Low-Depth MNIST/Fashion-MNIST, Zalando Fashion-MNIST, CIFAR-10'
+    datasets: 'Low-Depth MNIST/Fashion-MNIST/CIFAR-10, Zalando Fashion-MNIST, CIFAR-10'
   },
 
   // ── M.TECH LEVEL ─────────────────────────────────────────────────────────────
@@ -195,6 +195,9 @@ $$K_{\\text{PQK}}(\\mathbf{x}_i, \\mathbf{x}_j) = \\exp\\!\\left(-\\gamma \\sum_
 
 2. **Quantum Natural Gradient (Fubini-Study Metric):**
 $$\\boldsymbol{\\theta}_{t+1} = \\boldsymbol{\\theta}_t - \\eta\\, g^+(\\boldsymbol{\\theta}_t) \\nabla_{\\boldsymbol{\\theta}}\\mathcal{L}, \\qquad g_{ij} = \\operatorname{Re}\\!\\left[\\langle \\partial_i\\psi|\\partial_j\\psi\\rangle - \\langle\\partial_i\\psi|\\psi\\rangle\\langle\\psi|\\partial_j\\psi\\rangle\\right]$$
+
+3. **Low-Depth FRQI / MCRQI Image States & Mixed-Canonical MPS Scaling:**
+$$|\\psi(\\mathbf{x})\\rangle = \\frac{1}{\\sqrt{2^n}}\\sum_{j=0}^{2^n-1}|c(x_j)\\rangle\\otimes|j\\rangle, \\qquad \\text{Exact: } \\mathcal{O}(4^n) \\;\\longrightarrow\\; \\text{MPS } (\\chi): \\mathcal{O}(\\chi^2 n)$$
 `,
     realityCheck:
       'Academic Reality Check: Classical well-tuned RBF/XGBoost baselines often match or exceed variational classifiers on low-dimensional tabular datasets in the NISQ regime. Authentic near-term edge emerges on quantum-native states, projected kernels avoiding global exponential concentration, and structured low-depth optical/image encodings.',
@@ -206,6 +209,10 @@ $$\\boldsymbol{\\theta}_{t+1} = \\boldsymbol{\\theta}_t - \\eta\\, g^+(\\boldsym
       {
         q: 'Why can a single qubit classify non-linear datasets like circles or multi-class rings using Data Re-Uploading?',
         a: 'Repeatedly alternating data-encoding rotations S(x) with trainable Rot(θ) gates expands the Fourier frequency spectrum of the single-qubit unitary (Pérez-Salinas et al.), acting as a universal approximator analogously to hidden-layer width in a classical MLP.'
+      },
+      {
+        q: 'Why can typical natural images (FRQI/MCRQI) be loaded in O(χ²n) low-depth circuits, and why does Mixed-Canonical Center-Sequential beat Right-Canonical Staircase?',
+        a: 'Natural images carry bounded spatial entanglement entropy in hierarchical quadtree bit order, so an MPS of small bond dimension χ approximates them accurately. Applying 2-qubit gates outward from the center qubit runs both halves in parallel, cutting circuit depth roughly in half without losing expressivity.'
       },
       {
         q: 'How does Ewin Tang’s FKV dequantization constrain claimed exponential QML speedups?',

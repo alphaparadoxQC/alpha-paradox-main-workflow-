@@ -2165,14 +2165,15 @@ export function simulateBarrenPlateauScaling(maxQubits = 8, layers = 4, numTrial
 
   // Controlled comparison sharing the exact typed-array kernel from tfq-barren-plateaus-engine.js:
   // BOTH McClean random QNN and Grant U·U† identity-block QNN use identical CZ linear ladder & Z₀Z₁ observable!
-  const randDepth = Math.max(6, layers * 2);
-  const blockDepth = Math.max(3, Math.floor(randDepth / 2));
+  const randDepth = Math.max(14, layers * 3);
+  const blockDepth = Math.max(3, Math.floor(randDepth / 3));
+  const trials = Math.max(28, numTrials);
 
   for (const n of qubitPoints) {
     const haarGrads = [];
     const idGrads = [];
 
-    for (let t = 0; t < numTrials; t++) {
+    for (let t = 0; t < trials; t++) {
       // 1. McClean random QNN (barren_plateaus.ipynb generate_random_qnn)
       const opsR = buildRandomQnnOps(n, randDepth, rand);
       const thR = rand() * 2 * Math.PI;

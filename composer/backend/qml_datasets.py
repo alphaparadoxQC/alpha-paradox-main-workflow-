@@ -231,6 +231,7 @@ def _load_low_depth_image_circuits(dataset_id: str, max_samples: int, depth: int
     use_d8 = depth >= 8 and hasattr(ds, "circuit_layout_d8")
     layout = getattr(ds, "circuit_layout_d8" if use_d8 else "circuit_layout_d4", None)
     params_arr = getattr(ds, "params_d8" if use_d8 else "params_d4", None)
+    fidelities_arr = getattr(ds, "fidelities_d8" if use_d8 else "fidelities_d4", None)
     labels_arr = getattr(ds, "labels", None)
 
     if layout is None or params_arr is None:
@@ -240,16 +241,18 @@ def _load_low_depth_image_circuits(dataset_id: str, max_samples: int, depth: int
     params_sub = np.asarray(params_arr[:n], dtype=float)
     y_raw = labels_arr[:n] if labels_arr is not None else np.zeros(n, dtype=int)
     y_int, class_names = _encode_labels(y_raw)
+    fid_list = np.round(np.asarray(fidelities_arr[:n], dtype=float), 5).tolist() if fidelities_arr is not None else None
 
-    # Extract serializable layout ops + parameter vectors (which also double as compressed quantum-circuit features!)
+    # Extract full serializable layout ops without truncating deep d=8 / MCRQI circuits
     serial_layout = [[str(op[0]), list(op[1]) if isinstance(op[1], (list, tuple)) else [int(op[1])]] for op in layout]
 
     return {
         "source": "low_depth_images",
         "dataset_id": dataset_id,
         "depth_used": 8 if use_d8 else 4,
-        "circuit_layout": serial_layout[:2048],
+        "circuit_layout": serial_layout,
         "total_gate_count": len(serial_layout),
+        "fidelities": fid_list,
         "X": np.round(params_sub, 5).tolist(),
         "y": y_int,
         "class_names": class_names,

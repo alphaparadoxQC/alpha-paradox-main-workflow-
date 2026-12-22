@@ -900,6 +900,13 @@ export default function QmlLabPage({ session }) {
                 PennyLane Quanvolution (QCNN)
               </button>
               <button
+                className={`lab-toggle-btn ${activeTab === 'frqi' ? 'active' : ''}`}
+                onClick={() => setActiveTab('frqi')}
+                style={{ textAlign: 'left', padding: '6px 10px' }}
+              >
+                Low-Depth FRQI · MCRQI · SO(4) VQC
+              </button>
+              <button
                 className={`lab-toggle-btn ${activeTab === 'gradients' ? 'active' : ''}`}
                 onClick={() => setActiveTab('gradients')}
                 style={{ textAlign: 'left', padding: '6px 10px' }}
@@ -1258,6 +1265,17 @@ export default function QmlLabPage({ session }) {
             </div>
           )}
 
+          {activeTab === 'frqi' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div className="lab-section-title">
+                <span>Low-Depth FRQI / MCRQI &amp; SO(4) VQC</span>
+              </div>
+              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
+                Implements PennyLane &ldquo;Typical ML Datasets as Low-Depth Quantum Circuits&rdquo;: 11Q FRQI (32×32 grayscale), 11Q MCRQI (16×16 RGB), Mixed-Canonical MPS layouts, Digit 0 vs 1 fidelity histograms, and 11Q SO(4) VQC classification.
+              </p>
+            </div>
+          )}
+
           {activeTab === 'quanvolution' && (
             <>
               <div>
@@ -1443,7 +1461,7 @@ export default function QmlLabPage({ session }) {
               className={`qml-mode-tab ${activeTab === 'frqi' ? 'active' : ''}`}
               onClick={() => setActiveTab('frqi')}
             >
-              <span>Low-Depth FRQI (11Q Images)</span>
+              <span>Low-Depth FRQI · MCRQI · SO(4) VQC</span>
             </button>
             <button
               className={`qml-mode-tab ${activeTab === 'gradients' ? 'active' : ''}`}
@@ -1484,7 +1502,7 @@ export default function QmlLabPage({ session }) {
                       : activeTab === 'quanvolution'
                         ? 'QCNN Guide: How a 4-Qubit Quantum Kernel Extracts Image Features & Classifies Digits'
                         : activeTab === 'frqi'
-                          ? 'Low-Depth Image Guide: 11-Qubit Hierarchical FRQI State Preparation, Brickwork RY+CNOT Compilation & Inverse Decoding'
+                          ? 'Low-Depth Image Guide: 11Q FRQI/MCRQI, Mixed-Canonical MPS, Fidelity Histograms & SO(4) VQC Classifier'
                           : activeTab === 'phd'
                             ? 'PhD Frontiers Guide: QCBM Sampling, LGZ Topological Homology, Tang Dequantization, DQC PDEs, EWC Continual Learning & QAE Shapley'
                             : activeTab === 'tfq_suite'
@@ -1519,9 +1537,9 @@ export default function QmlLabPage({ session }) {
                   </>
                 ) : activeTab === 'frqi' ? (
                   <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (32×32):</strong> Pick an MNIST/Fashion preset, paint pixels directly, upload an image, or load real PennyLane qml.data low-depth-mnist circuits.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. 11-Qubit FRQI:</strong> Maps 1024 pixels hierarchically across 10 quadtree address qubits + 1 color qubit (2048 amps) compiled with RY+CNOT brickwork d=2/4/8.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> Target vs circuit-decoded image, residual heatmap, PSNR/MSE, state fidelity curve & PennyLane circuit_layout gate tape.</div>
+                    <div><strong style={{ color: '#f4f4f5' }}>1. FRQI &amp; MCRQI (11Q):</strong> Encode 32×32 grayscale (FRQI) or 16×16 RGB color (MCRQI 3 color + 8 address qubits) via hierarchical quadtree mapping, or load real PennyLane qml.data circuits.</div>
+                    <div><strong style={{ color: '#f4f4f5' }}>2. Mixed-Canonical MPS:</strong> Center-sequential RY+CNOT layouts radiate outward from center wire q₅, halving parallel depth vs right-canonical staircases with O(χ²n) scaling vs O(4ⁿ).</div>
+                    <div><strong style={{ color: '#f4f4f5' }}>3. Fidelity &amp; SO(4) VQC:</strong> Inspect Digit 0 vs Digit 1 fidelity histograms, then train the 11-qubit SO(4) linear VQC classifier on prepared image states in-browser or via Python Adjoint.</div>
                   </>
                 ) : activeTab === 'quanvolution' ? (
                   <>
@@ -1932,6 +1950,17 @@ export default function QmlLabPage({ session }) {
               </div>
               <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
                 Transverse-field Quantum Boltzmann Machines (QBM vs MCMC), Grover-action Quantum RL, DisCoCat QNLP, Quantum Bayesian Networks, and Quantum Reservoir Computing.
+              </p>
+            </div>
+          )}
+
+          {activeTab === 'frqi' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div className="lab-section-title">
+                <span>Low-Depth FRQI / MCRQI &amp; SO(4) VQC</span>
+              </div>
+              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
+                Implements PennyLane &ldquo;Typical ML Datasets as Low-Depth Quantum Circuits&rdquo;: 11Q FRQI (32×32 grayscale), 11Q MCRQI (16×16 RGB), Mixed-Canonical MPS layouts, Digit 0 vs 1 fidelity histograms, and 11Q SO(4) VQC classification.
               </p>
             </div>
           )}
