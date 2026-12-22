@@ -25,3 +25,6 @@ torch
 scikit-learn
 PyJWT
 gdspy
+ucimlrepo
+openml
+pandas

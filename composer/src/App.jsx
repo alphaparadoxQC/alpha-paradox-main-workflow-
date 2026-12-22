@@ -26,6 +26,7 @@ import OptimizationLabPage from './pages/labs/OptimizationLabPage';
 import FinanceLabPage from './pages/labs/FinanceLabPage';
 import CryptographyLabPage from './pages/labs/CryptographyLabPage';
 import QecNoiseLabPage from './pages/labs/QecNoiseLabPage';
+import AlgorithmsLabPage from './pages/labs/AlgorithmsLabPage';
 
 function GlobalAlphaAI() {
   const { pathname } = useLocation();
@@ -153,6 +154,7 @@ function App() {
         <Route path="/labs/cryptography" element={<CryptographyLabPage session={session} />} />
         <Route path="/labs/qec" element={<QecNoiseLabPage session={session} />} />
         <Route path="/labs/qec-noise" element={<QecNoiseLabPage session={session} />} />
+        <Route path="/labs/algorithms" element={<AlgorithmsLabPage session={session} />} />
       </Routes>
       <GlobalAlphaAI />
     </ErrorBoundary>

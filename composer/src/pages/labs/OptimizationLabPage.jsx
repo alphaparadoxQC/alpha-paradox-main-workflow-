@@ -5,6 +5,9 @@ import GuidedLabDrawer from '../../components/labs/common/GuidedLabDrawer';
 import MetricKpiCard from '../../components/labs/common/MetricKpiCard';
 import UnifiedNavbar from '../../components/shared/UnifiedNavbar';
 import OptimizationExportModal from '../../components/labs/optimization/OptimizationExportModal';
+import BTechOptimizationPanel from '../../components/labs/optimization/BTechOptimizationPanel';
+import MTechGraphRoboticsPanel from '../../components/labs/optimization/MTechGraphRoboticsPanel';
+import PhdNasQuboPanel from '../../components/labs/optimization/PhdNasQuboPanel';
 import {
   generateGraph,
   parseCustomAdjacencyMatrix,
@@ -44,6 +47,7 @@ export default function OptimizationLabPage({ session }) {
   // 'nocode'(Logistics Planners, Business Analysts & Students)
   // 'pro'(Quant & Operations Research Engineers)
   const [interfaceMode, setInterfaceMode] = useState('nocode');
+  const [optDomainMode, setOptDomainMode] = useState('or'); // 'or' | 'btech_ai'
 
   // Problem & Algorithm configuration
   const [problemType, setProblemType] = useState('Max-Cut Graph');
@@ -850,6 +854,41 @@ export default function OptimizationLabPage({ session }) {
 
         {/* Center Workspace */}
  <main className="lab-center-workspace">
+          <div className="qml-mode-tabs" style={{ marginBottom: '1rem' }}>
+            <button
+              className={`qml-mode-tab ${optDomainMode === 'or' ? 'active' : ''}`}
+              onClick={() => setOptDomainMode('or')}
+            >
+              <span>Combinatorial OR &amp; Logistics QAOA</span>
+            </button>
+            <button
+              className={`qml-mode-tab ${optDomainMode === 'btech_ai' ? 'active' : ''}`}
+              onClick={() => setOptDomainMode('btech_ai')}
+            >
+              <span>B.Tech AI: Feature Selection QUBO &amp; CV Graph-Cut</span>
+            </button>
+            <button
+              className={`qml-mode-tab ${optDomainMode === 'mtech_graph' ? 'active' : ''}`}
+              onClick={() => setOptDomainMode('mtech_graph')}
+            >
+              <span>M.Tech: QGNN · CTQW · Robotics Motion QUBO</span>
+            </button>
+            <button
+              className={`qml-mode-tab ${optDomainMode === 'phd_nas' ? 'active' : ''}`}
+              onClick={() => setOptDomainMode('phd_nas')}
+            >
+              <span>PhD: Neural Architecture Search (NAS) QUBO</span>
+            </button>
+          </div>
+
+          {optDomainMode === 'btech_ai' ? (
+            <BTechOptimizationPanel />
+          ) : optDomainMode === 'mtech_graph' ? (
+            <MTechGraphRoboticsPanel />
+          ) : optDomainMode === 'phd_nas' ? (
+            <PhdNasQuboPanel />
+          ) : (
+            <>
           {/* Top KPI Telemetry Grid */}
  <div className="lab-kpi-grid">
  <MetricKpiCard
@@ -1312,6 +1351,8 @@ export default function OptimizationLabPage({ session }) {
  </div>
  </div>
  </div>
+            </>
+          )}
  </main>
  </div>
 

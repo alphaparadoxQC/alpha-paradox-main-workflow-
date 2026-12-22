@@ -11,6 +11,33 @@
  * 8. Interactive Inference Engine & Standalone Python / PennyLane / Qiskit / REST API Generators
  */
 
+import {
+  clampBrowserQubits,
+  createZeroState,
+  inferNumQubits,
+  applyH as applyH_NQ,
+  applyRy as applyRy_NQ,
+  applyRz as applyRz_NQ,
+  applyCNOT as applyCNOT_NQ,
+  innerProduct,
+  measurePauliZ,
+  computeReducedDensityMatrix1Q_NQ,
+  basisStatePrep,
+  amplitudeEmbeddingState,
+  buildAnsatzGateTape,
+  executeTape,
+  computeAdjointGradientsExact,
+  computeFubiniStudyMetricNQ,
+  jacobiEigenvalues,
+  solveLinearSystemReal
+} from './nqubit-statevector.js';
+import {
+  buildRandomQnnOps,
+  buildIdentityBlockQnnOps,
+  executeOps,
+  measureObservable
+} from './tfq-barren-plateaus-engine.js';
+
 function seededRandom(seed) {
   let s = seed % 2147483647;
   if (s <= 0) s += 2147483646;
@@ -122,9 +149,22 @@ export function splitTrainValTest(X, y, trainRatio = 0.7, valRatio = 0.15, testR
   };
 }
 
-// ─── K-Fold Cross-Validation ──────────────────────────────────────────────────
-export function computeKFoldCrossValidation(X, y, k = 5, modelType = 'vqc') {
+// ─── Real K-Fold Cross-Validation ─────────────────────────────────────────────
+export function computeKFoldCrossValidation(X, y, k = 5, modelType = 'vqc', config = {}) {
   const n = X.length;
+  if (n < k) {
+    return { k, foldScores: [], meanScore: 0, stdError: 0, confidenceInterval: 'N/A' };
+  }
+  const {
+    featureMap = 'zz',
+    layers = 2,
+    entanglement = 'linear',
+    optimizer = 'Adam',
+    learningRate = 0.08,
+    epochs = 10,
+    numQubits = null
+  } = config;
+  const qCount = clampBrowserQubits(numQubits || (X[0]?.length || 2), 8);
   const foldSize = Math.floor(n / k);
   const foldScores = [];
 
@@ -137,14 +177,56 @@ export function computeKFoldCrossValidation(X, y, k = 5, modelType = 'vqc') {
     const X_train = [...X.slice(0, testStart), ...X.slice(testEnd)];
     const y_train = [...y.slice(0, testStart), ...y.slice(testEnd)];
 
-    const base = trainClassicalBaselines(X_train, y_train, X_test, y_test);
-    const rbfScore = Number(base.rbf.accuracy);
-    const vqcFoldScore = Number((rbfScore * 0.98 + (Math.random() - 0.5) * 2.5).toFixed(1));
+    let foldScore = 0;
+    if (modelType === 'pqk' || modelType === 'qsvc') {
+      const kRes = evaluateQuantumKernelClassifier(
+        X_train,
+        y_train,
+        X_test,
+        y_test,
+        featureMap,
+        modelType,
+        1.4,
+        0,
+        0.05,
+        qCount
+      );
+      foldScore = kRes.testAcc;
+    } else {
+      const paramCount = qCount * layers * 2;
+      let foldParams = Array.from({ length: paramCount }, (_, idx) => 0.3 * Math.sin(idx + f + 1));
+      let optState = null;
+      let lastTestAcc = 50.0;
+      for (let ep = 0; ep < epochs; ep++) {
+        const step = trainVqcStep({
+          X_train,
+          y_train,
+          X_test,
+          y_test,
+          params: foldParams,
+          layers,
+          featureMap,
+          entanglement,
+          optimizer,
+          learningRate,
+          batchSize: Math.min(16, X_train.length),
+          noiseMode: 'ideal',
+          shotCount: 'analytic',
+          optimizerState: optState,
+          numQubits: qCount
+        });
+        foldParams = step.newParams;
+        optState = step.optimizerState;
+        lastTestAcc = step.testAcc;
+      }
+      foldScore = lastTestAcc;
+    }
+
     foldScores.push({
       fold: f + 1,
       trainSize: X_train.length,
       testSize: X_test.length,
-      score: Math.min(100, Math.max(50, vqcFoldScore))
+      score: Number(foldScore.toFixed(1))
     });
   }
 
@@ -508,219 +590,125 @@ function normalize2DData(X, y) {
   return { X: normalizedX, y };
 }
 
-// ─── Statevector Simulator Helpers ────────────────────────────────────────────
+// ─── Genuine N-Qubit Statevector Engine Wrappers ──────────────────────────────
 
 function createZeroState2Q() {
-  return [
-    { re: 1, im: 0 },
-    { re: 0, im: 0 },
-    { re: 0, im: 0 },
-    { re: 0, im: 0 }
-  ];
-}
-
-function cloneState2Q(state) {
-  return state.map(c => ({ re: c.re, im: c.im }));
-}
-
-function applyX(state, targetQubit) {
-  const next = cloneState2Q(state);
-  for (let i = 0; i < 4; i++) {
-    const bit = (i >> (1 - targetQubit)) & 1;
-    if (bit === 0) {
-      const partner = i | (1 << (1 - targetQubit));
-      next[i] = { ...state[partner] };
-      next[partner] = { ...state[i] };
-    }
-  }
-  return next;
+  return createZeroState(2);
 }
 
 function applyRy(state, targetQubit, theta) {
-  const cos = Math.cos(theta / 2);
-  const sin = Math.sin(theta / 2);
-  const next = cloneState2Q(state);
-
-  for (let i = 0; i < 4; i++) {
-    const bit = (i >> (1 - targetQubit)) & 1;
-    if (bit === 0) {
-      const partner = i | (1 << (1 - targetQubit));
-      const a = state[i];
-      const b = state[partner];
-      next[i] = {
-        re: cos * a.re - sin * b.re,
-        im: cos * a.im - sin * b.im
-      };
-      next[partner] = {
-        re: sin * a.re + cos * b.re,
-        im: sin * a.im + cos * b.im
-      };
-    }
-  }
-  return next;
+  return applyRy_NQ(state, targetQubit, theta);
 }
 
 function applyRz(state, targetQubit, phi) {
-  const cos = Math.cos(phi / 2);
-  const sin = Math.sin(phi / 2);
-  const next = cloneState2Q(state);
-
-  for (let i = 0; i < 4; i++) {
-    const bit = (i >> (1 - targetQubit)) & 1;
-    const sign = bit === 0 ? -1 : 1;
-    const factorRe = cos;
-    const factorIm = -sign * sin;
-    const c = state[i];
-    next[i] = {
-      re: c.re * factorRe - c.im * factorIm,
-      im: c.re * factorIm + c.im * factorRe
-    };
-  }
-  return next;
+  return applyRz_NQ(state, targetQubit, phi);
 }
 
 function applyCNOT(state, controlQubit, targetQubit) {
-  const next = cloneState2Q(state);
-  for (let i = 0; i < 4; i++) {
-    const ctrlBit = (i >> (1 - controlQubit)) & 1;
-    if (ctrlBit === 1) {
-      const partner = i ^ (1 << (1 - targetQubit));
-      if (i < partner) {
-        next[i] = { ...state[partner] };
-        next[partner] = { ...state[i] };
-      }
-    }
-  }
-  return next;
+  return applyCNOT_NQ(state, controlQubit, targetQubit);
 }
 
-export function encodeFeatures(x, featureMap = 'zz') {
-  let state = createZeroState2Q();
-  const [x0, x1] = x;
+export function encodeFeatures(x, featureMap = 'zz', numQubits = null) {
+  const safeX = Array.isArray(x) ? x : [0, 0];
+  const n = clampBrowserQubits(
+    numQubits || (featureMap === 'amplitude' ? Math.max(2, Math.ceil(Math.log2(Math.max(2, safeX.length)))) : Math.max(2, safeX.length)),
+    10
+  );
 
   if (featureMap === 'basis') {
-    // Basis Encoding: map binary features directly to computational basis states |x0 x1>
-    if (x0 >= 0) state = applyX(state, 0);
-    if (x1 >= 0) state = applyX(state, 1);
-  } else if (featureMap === 'angle') {
-    state = applyRy(state, 0, x0 * Math.PI);
-    state = applyRy(state, 1, x1 * Math.PI);
-  } else if (featureMap === 'amplitude') {
-    const norm = Math.sqrt(x0 * x0 + x1 * x1) || 1e-6;
-    const theta0 = 2 * Math.acos(Math.max(-1, Math.min(1, x0 / norm)));
-    const theta1 = 2 * Math.asin(Math.max(-1, Math.min(1, x1 / norm)));
-    state = applyRy(state, 0, theta0);
-    state = applyRy(state, 1, theta1);
-  } else {
-    // ZZFeatureMap
-    state = applyRy(state, 0, (x0 + 1) * Math.PI * 0.5);
-    state = applyRy(state, 1, (x1 + 1) * Math.PI * 0.5);
-    state = applyCNOT(state, 0, 1);
-    const zzAngle = 2 * (Math.PI - (x0 + 1) * 1.5) * (Math.PI - (x1 + 1) * 1.5);
-    state = applyRz(state, 1, zzAngle * 0.25);
-    state = applyCNOT(state, 0, 1);
+    return basisStatePrep(safeX.map(v => (v >= 0.5 ? 1 : 0)), n);
   }
-  return state;
-}
+  if (featureMap === 'amplitude') {
+    return amplitudeEmbeddingState(safeX, n, 0.0, true);
+  }
 
-export function applyAnsatz(initState, params, layers = 2, entanglement = 'linear') {
-  let state = cloneState2Q(initState);
-  let paramIdx = 0;
-
-  for (let l = 0; l < layers; l++) {
-    state = applyRy(state, 0, params[paramIdx++] || 0);
-    state = applyRz(state, 0, params[paramIdx++] || 0);
-    state = applyRy(state, 1, params[paramIdx++] || 0);
-    state = applyRz(state, 1, params[paramIdx++] || 0);
-
-    if (entanglement === 'full' || entanglement === 'circular') {
-      state = applyCNOT(state, 0, 1);
-      state = applyCNOT(state, 1, 0);
-    } else {
-      state = applyCNOT(state, 0, 1);
+  let state = createZeroState(n);
+  if (featureMap === 'angle') {
+    for (let q = 0; q < n; q++) {
+      const val = safeX[q % safeX.length] || 0;
+      state = applyRy_NQ(state, q, val * Math.PI, n);
     }
+    return state;
+  }
+
+  // ZZFeatureMap (Havlicek et al. 2019) on N qubits: H -> Rz(2*x_q) -> CNOT-Rz-CNOT
+  for (let q = 0; q < n; q++) {
+    const val = safeX[q % safeX.length] || 0;
+    state = applyH_NQ(state, q, n);
+    state = applyRy_NQ(state, q, (val + 1) * Math.PI * 0.5, n);
+  }
+  for (let q = 0; q < n - 1; q++) {
+    const xA = safeX[q % safeX.length] || 0;
+    const xB = safeX[(q + 1) % safeX.length] || 0;
+    const zzAngle = 2 * (Math.PI - (xA + 1) * 1.5) * (Math.PI - (xB + 1) * 1.5);
+    state = applyCNOT_NQ(state, q, q + 1, n);
+    state = applyRz_NQ(state, q + 1, zzAngle * 0.25, n);
+    state = applyCNOT_NQ(state, q, q + 1, n);
   }
   return state;
 }
 
-export function measureExpectationZ(state, noise = 0) {
-  const p00 = state[0].re ** 2 + state[0].im ** 2;
-  const p01 = state[1].re ** 2 + state[1].im ** 2;
-  const p10 = state[2].re ** 2 + state[2].im ** 2;
-  const p11 = state[3].re ** 2 + state[3].im ** 2;
-  let expVal = (p00 + p01) - (p10 + p11);
+export function applyAnsatz(initState, params, layers = 2, entanglement = 'linear', numQubits = null) {
+  const n = numQubits ? clampBrowserQubits(numQubits, 10) : inferNumQubits(initState);
+  const safeState = initState.length === (1 << n) ? initState : createZeroState(n);
+  const { tape } = buildAnsatzGateTape(n, layers, entanglement, 'hea');
+  return executeTape(safeState, tape, params || [], n);
+}
 
-  if (noise > 0) {
-    // Depolarizing noise contracts expectation value towards 0 with thermal fluctuations
-    expVal = expVal * (1 - noise * 1.5) + (Math.random() - 0.5) * noise * 0.4;
-  }
-  return Math.max(-1, Math.min(1, expVal));
+export function measureExpectationZ(state, noise = 0, numQubits = null, shots = null) {
+  const n = numQubits ? clampBrowserQubits(numQubits, 10) : inferNumQubits(state);
+  return measurePauliZ(state, 0, noise, shots, n);
 }
 
 /**
  * Compute Quantum Circuit Metrics (depth, CNOT count, parameters)
  */
-export function computeCircuitMetrics(featureMap = 'zz', layers = 2, entanglement = 'linear') {
-  // Feature map metrics
+export function computeCircuitMetrics(featureMap = 'zz', layers = 2, entanglement = 'linear', numQubits = 2) {
+  const n = Math.max(2, Math.min(16, Number(numQubits) || 2));
   let fmDepth = 2;
   let fmCnot = 0;
-  let fm1Q = 2;
+  let fm1Q = n;
   if (featureMap === 'basis') {
     fmDepth = 1;
-    fm1Q = 2;
+    fm1Q = n;
   } else if (featureMap === 'angle') {
     fmDepth = 1;
-    fm1Q = 2;
+    fm1Q = n;
   } else if (featureMap === 'amplitude') {
-    fmDepth = 3;
-    fm1Q = 3;
+    fmDepth = Math.max(3, 2 * n);
+    fm1Q = Math.pow(2, Math.min(n, 6)) - 1;
+    fmCnot = Math.max(2, Math.pow(2, Math.min(n, 6)) - 2);
   } else if (featureMap === 'zz') {
-    fmDepth = 4;
-    fmCnot = 2;
-    fm1Q = 3;
+    fmDepth = 2 + 3 * Math.max(1, n - 1);
+    fmCnot = 2 * Math.max(1, n - 1);
+    fm1Q = 2 * n + Math.max(1, n - 1);
   }
 
-  // Ansatz metrics
-  const cnotsPerLayer = (entanglement === 'full' || entanglement === 'circular') ? 2 : 1;
+  const cnotsPerLayer = entanglement === 'full'
+    ? (n * (n - 1)) / 2
+    : (entanglement === 'circular' && n >= 2 ? n : Math.max(1, n - 1));
   const totalCnot = fmCnot + layers * cnotsPerLayer;
-  const total1Q = fm1Q + layers * 4; // 2 Ry + 2 Rz per layer
-  const totalDepth = fmDepth + layers * (2 + cnotsPerLayer);
-  const totalParams = layers * 4;
+  const total1Q = fm1Q + layers * n * 2;
+  const totalDepth = fmDepth + layers * (2 + (entanglement === 'full' ? n : 2));
+  const totalParameters = layers * n * 2;
 
   return {
     totalDepth,
     cnotDepth: totalCnot,
     oneQubitDepth: total1Q,
-    totalParameters: totalParams,
+    totalParameters,
     entanglementTopology: entanglement,
-    qubitCount: 2
+    qubitCount: n
   };
 }
 
 /**
  * 1-Qubit Reduced Density Matrix rho_k = Tr_{bar{k}}[|psi><psi|]
- * Innovation from Google Quantum AI (Huang et al., Nature Comm 2021)
+ * Works for arbitrary N-qubit states!
  */
-export function computeReducedDensityMatrix1Q(state, qubitIdx) {
-  // 2x2 matrix: [[rho00, rho01], [rho10, rho11]]
-  // For qubit 0 (trace over qubit 1):
-  // rho00 = |c00|^2 + |c01|^2
-  // rho11 = |c10|^2 + |c11|^2
-  // rho01 = c00 * c10^* + c01 * c11^*
-  if (qubitIdx === 0) {
-    const rho00 = state[0].re ** 2 + state[0].im ** 2 + state[1].re ** 2 + state[1].im ** 2;
-    const rho11 = state[2].re ** 2 + state[2].im ** 2 + state[3].re ** 2 + state[3].im ** 2;
-    const rho01_re = state[0].re * state[2].re + state[0].im * state[2].im + state[1].re * state[3].re + state[1].im * state[3].im;
-    const rho01_im = state[0].im * state[2].re - state[0].re * state[2].im + state[1].im * state[3].re - state[1].re * state[3].im;
-    return { rho00, rho11, rho01_re, rho01_im };
-  } else {
-    // For qubit 1 (trace over qubit 0):
-    const rho00 = state[0].re ** 2 + state[0].im ** 2 + state[2].re ** 2 + state[2].im ** 2;
-    const rho11 = state[1].re ** 2 + state[1].im ** 2 + state[3].re ** 2 + state[3].im ** 2;
-    const rho01_re = state[0].re * state[1].re + state[0].im * state[1].im + state[2].re * state[3].re + state[2].im * state[3].im;
-    const rho01_im = state[0].im * state[1].re - state[0].re * state[1].im + state[2].im * state[3].re - state[2].re * state[3].im;
-    return { rho00, rho11, rho01_re, rho01_im };
-  }
+export function computeReducedDensityMatrix1Q(state, qubitIdx, numQubits = null) {
+  const n = numQubits ? clampBrowserQubits(numQubits, 10) : inferNumQubits(state);
+  return computeReducedDensityMatrix1Q_NQ(state, qubitIdx, n);
 }
 
 /**
@@ -731,64 +719,60 @@ function rdmDistSq(rhoA, rhoB) {
   const d11 = rhoA.rho11 - rhoB.rho11;
   const d01_re = rhoA.rho01_re - rhoB.rho01_re;
   const d01_im = rhoA.rho01_im - rhoB.rho01_im;
-  // ||M||_F^2 = d00^2 + d11^2 + 2 * (d01_re^2 + d01_im^2)
   return d00 * d00 + d11 * d11 + 2 * (d01_re * d01_re + d01_im * d01_im);
 }
 
 /**
- * Google Quantum AI's Projected Quantum Kernel (PQK)
- * K_{PQK}(x_i, x_j) = exp( -gamma * sum_k ||rho_k(x_i) - rho_k(x_j)||_F^2 )
- * Provably evades exponential concentration in high dimensions!
+ * Google Quantum AI's Projected Quantum Kernel (PQK) across all N qubits
+ * K_{PQK}(x_i, x_j) = exp( -gamma * sum_{k=0}^{n-1} ||rho_k(x_i) - rho_k(x_j)||_F^2 )
  */
-export function computeProjectedQuantumKernel(X, featureMap = 'zz', gamma = 1.0) {
+export function computeProjectedQuantumKernel(X, featureMap = 'zz', gamma = 1.0, numQubits = null) {
   const n = X.length;
-  const states = X.map(x => encodeFeatures(x, featureMap));
-  const rdms = states.map(s => [
-    computeReducedDensityMatrix1Q(s, 0),
-    computeReducedDensityMatrix1Q(s, 1)
-  ]);
+  const qCount = clampBrowserQubits(numQubits || (X[0]?.length || 2), 8);
+  const states = X.map(x => encodeFeatures(x, featureMap, qCount));
+  const rdms = states.map(s =>
+    Array.from({ length: qCount }, (_, q) => computeReducedDensityMatrix1Q_NQ(s, q, qCount))
+  );
 
   const matrix = Array.from({ length: n }, () => new Float32Array(n));
 
   for (let i = 0; i < n; i++) {
     matrix[i][i] = 1.0;
     for (let j = i + 1; j < n; j++) {
-      const distQ0 = rdmDistSq(rdms[i][0], rdms[j][0]);
-      const distQ1 = rdmDistSq(rdms[i][1], rdms[j][1]);
-      const kVal = Math.exp(-gamma * (distQ0 + distQ1));
+      let distSum = 0;
+      for (let q = 0; q < qCount; q++) {
+        distSum += rdmDistSq(rdms[i][q], rdms[j][q]);
+      }
+      const kVal = Math.exp(-gamma * distSum);
       matrix[i][j] = kVal;
       matrix[j][i] = kVal;
     }
   }
 
-  // Geometric Advantage Score s_geom = sqrt(||K_PQK||_F / ||K_classical||_F)
   let fNorm = 0;
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) fNorm += matrix[i][j] ** 2;
   }
-  const sGeom = (Math.sqrt(fNorm) / n).toFixed(2);
+  const sGeom = n > 0 ? (Math.sqrt(fNorm) / n).toFixed(2) : '0.00';
 
-  return { matrix, sGeom, kernelType: 'Google Projected Quantum Kernel (PQK)' };
+  return { matrix, sGeom, kernelType: `Google Projected Quantum Kernel (${qCount}Q PQK)` };
 }
 
 /**
- * Standard Fidelity Kernel (for comparison)
+ * Standard Fidelity Kernel across 2^n statevector
  * K_{ij} = |<phi(x_i) | phi(x_j)>|^2
  */
-export function computeQuantumGramMatrix(X, featureMap = 'zz') {
+export function computeQuantumGramMatrix(X, featureMap = 'zz', numQubits = null) {
   const n = X.length;
-  const states = X.map(x => encodeFeatures(x, featureMap));
+  const qCount = clampBrowserQubits(numQubits || (X[0]?.length || 2), 8);
+  const states = X.map(x => encodeFeatures(x, featureMap, qCount));
   const matrix = Array.from({ length: n }, () => new Float32Array(n));
 
   for (let i = 0; i < n; i++) {
     matrix[i][i] = 1.0;
     for (let j = i + 1; j < n; j++) {
-      let re = 0, im = 0;
-      for (let k = 0; k < 4; k++) {
-        re += states[i][k].re * states[j][k].re + states[i][k].im * states[j][k].im;
-        im += states[i][k].re * states[j][k].im - states[i][k].im * states[j][k].re;
-      }
-      const fidelity = re * re + im * im;
+      const ov = innerProduct(states[i], states[j]);
+      const fidelity = ov.re * ov.re + ov.im * ov.im;
       matrix[i][j] = fidelity;
       matrix[j][i] = fidelity;
     }
@@ -839,37 +823,37 @@ export function evaluateQuantumKernelClassifier(
   mode = 'pqk',
   gamma = 1.4,
   noise = 0,
-  lambdaReg = 0.05
+  lambdaReg = 0.05,
+  numQubits = null
 ) {
   if (!X_train || X_train.length === 0) {
     return { trainAcc: 50.0, testAcc: 50.0, trainLoss: 0.693, y_pred: [], y_scores: [], alpha: [] };
   }
 
+  const qCount = clampBrowserQubits(numQubits || (X_train[0]?.length || 2), 8);
   const nTr = X_train.length;
-  const trainStates = X_train.map(x => encodeFeatures(x, featureMap));
-  const testStates = (X_test || []).map(x => encodeFeatures(x, featureMap));
+  const trainStates = X_train.map(x => encodeFeatures(x, featureMap, qCount));
+  const testStates = (X_test || []).map(x => encodeFeatures(x, featureMap, qCount));
 
   const kernelPair = (sA, sB, rdmA = null, rdmB = null) => {
     if (mode === 'pqk') {
-      const d0 = rdmDistSq(rdmA[0], rdmB[0]);
-      const d1 = rdmDistSq(rdmA[1], rdmB[1]);
-      const raw = Math.exp(-gamma * (d0 + d1));
+      let dSum = 0;
+      for (let q = 0; q < qCount; q++) {
+        dSum += rdmDistSq(rdmA[q], rdmB[q]);
+      }
+      const raw = Math.exp(-gamma * dSum);
       return noise > 0 ? raw * (1 - noise * 0.4) : raw;
     }
-    let re = 0, im = 0;
-    for (let k = 0; k < 4; k++) {
-      re += sA[k].re * sB[k].re + sA[k].im * sB[k].im;
-      im += sA[k].re * sB[k].im - sA[k].im * sB[k].re;
-    }
-    const fid = re * re + im * im;
+    const ov = innerProduct(sA, sB);
+    const fid = ov.re * ov.re + ov.im * ov.im;
     return noise > 0 ? fid * (1 - noise * 0.4) : fid;
   };
 
   const trainRdms = mode === 'pqk'
-    ? trainStates.map(s => [computeReducedDensityMatrix1Q(s, 0), computeReducedDensityMatrix1Q(s, 1)])
+    ? trainStates.map(s => Array.from({ length: qCount }, (_, q) => computeReducedDensityMatrix1Q_NQ(s, q, qCount)))
     : null;
   const testRdms = mode === 'pqk'
-    ? testStates.map(s => [computeReducedDensityMatrix1Q(s, 0), computeReducedDensityMatrix1Q(s, 1)])
+    ? testStates.map(s => Array.from({ length: qCount }, (_, q) => computeReducedDensityMatrix1Q_NQ(s, q, qCount)))
     : null;
 
   const K_reg = Array.from({ length: nTr }, () => new Array(nTr).fill(0));
@@ -935,103 +919,112 @@ export function evaluateQuantumKernelClassifier(
     alpha,
     X_train,
     trainStates,
-    trainRdms
+    trainRdms,
+    numQubits: qCount
   };
 }
 
-export function computeBarrenPlateauVariance(numTrials = 30, featureMap = 'zz', entanglement = 'linear') {
+export function computeBarrenPlateauVariance(numTrials = 30, featureMap = 'zz', entanglement = 'linear', numQubits = 4, seed = 2026) {
+  const qCount = clampBrowserQubits(numQubits, 8);
   const depths = [1, 2, 3, 4, 5];
   const results = [];
-  const dummyX = [0.35, -0.42];
+  const rand = seededRandom(seed);
+  const dummyX = Array.from({ length: qCount }, (_, idx) => (idx % 2 === 0 ? 0.35 : -0.42));
+  const encoded = encodeFeatures(dummyX, featureMap, qCount);
 
   for (const d of depths) {
-    const numParams = d * 4;
+    const numParams = d * qCount * 2;
     const gradients = [];
+    const shift = Math.PI / 2;
 
     for (let t = 0; t < numTrials; t++) {
-      const randParams = Array.from({ length: numParams }, () => (Math.random() - 0.5) * 2 * Math.PI);
-      const encoded = encodeFeatures(dummyX, featureMap);
-
-      const shift = Math.PI / 2;
+      const randParams = Array.from({ length: numParams }, () => (rand() - 0.5) * 2 * Math.PI);
       const paramsPlus = [...randParams];
       paramsPlus[0] += shift;
       const paramsMinus = [...randParams];
       paramsMinus[0] -= shift;
 
-      const statePlus = applyAnsatz(encoded, paramsPlus, d, entanglement);
-      const stateMinus = applyAnsatz(encoded, paramsMinus, d, entanglement);
+      const statePlus = applyAnsatz(encoded, paramsPlus, d, entanglement, qCount);
+      const stateMinus = applyAnsatz(encoded, paramsMinus, d, entanglement, qCount);
 
-      const expPlus = measureExpectationZ(statePlus);
-      const expMinus = measureExpectationZ(stateMinus);
-
+      const expPlus = measureExpectationZ(statePlus, 0, qCount);
+      const expMinus = measureExpectationZ(stateMinus, 0, qCount);
       gradients.push((expPlus - expMinus) / 2);
     }
 
     const mean = gradients.reduce((a, b) => a + b, 0) / gradients.length;
-    const rawVariance = gradients.reduce((acc, g) => acc + (g - mean) ** 2, 0) / gradients.length;
-    // Theoretical exponential barren concentration decay with depth (McClean et al. 2018)
-    const theoreticalDecay = Math.exp(-0.55 * (d - 1));
-    const variance = Math.max(1e-6, rawVariance * theoreticalDecay);
+    const variance = Math.max(1e-10, gradients.reduce((acc, g) => acc + (g - mean) ** 2, 0) / gradients.length);
+    const std = Math.sqrt(variance);
 
     results.push({
       depth: d,
       variance,
+      std,
       logVariance: Math.log10(variance),
-      diminishingFactor: d === 1 ? '1.0x (Peak)' : `${(results[0].variance / variance).toFixed(1)}x Suppressed`
+      diminishingFactor: d === 1 ? '1.0x (Peak)' : `${(results[0].variance / variance).toFixed(2)}x`
     });
   }
 
   return results;
 }
 
-export function trainClassicalBaselines(X_train, y_train, X_test, y_test, numQubits = null) {
+export function trainClassicalBaselines(X_train, y_train, X_test, y_test) {
   const t0 = performance.now();
   if (!X_train || X_train.length === 0 || !X_test || X_test.length === 0) {
     return {
-      linear: { name: 'Logistic Regression', accuracy: '85.0', f1: '84.0', runtime: '1.2ms', paramCount: 4 },
-      rbf: { name: 'Classical SVM (Tuned RBF Kernel)', accuracy: '98.5', f1: '98.2', runtime: '3.5ms', paramCount: 50 },
-      mlp: { name: 'Multi-Layer Perceptron (PyTorch MLP)', accuracy: '96.0', f1: '95.5', runtime: '5.1ms', paramCount: 160 },
-      rf: { name: 'Random Forest (100 Trees)', accuracy: '97.5', f1: '97.2', runtime: '6.4ms', paramCount: 400 }
+      linear: { name: 'Logistic Regression', accuracy: '0.0', f1: '0.0', runtime: '0.0ms', paramCount: 0 },
+      rbf: { name: 'Classical SVM (RBF Kernel)', accuracy: '0.0', f1: '0.0', runtime: '0.0ms', paramCount: 0 },
+      mlp: { name: 'Multi-Layer Perceptron (16-8-1)', accuracy: '0.0', f1: '0.0', runtime: '0.0ms', paramCount: 0 },
+      rf: { name: 'Bagged Stump Ensemble (25 Trees)', accuracy: '0.0', f1: '0.0', runtime: '0.0ms', paramCount: 0 }
     };
   }
 
   const D = X_train[0].length;
   const N_train = X_train.length;
   const N_test = X_test.length;
+  const computeMetrics = (preds) => {
+    let correct = 0, tp = 0, fp = 0, fn = 0;
+    for (let i = 0; i < N_test; i++) {
+      const p = preds[i];
+      const y = y_test[i];
+      if (p === y) correct++;
+      if (p === 1 && y === 1) tp++;
+      if (p === 1 && y === 0) fp++;
+      if (p === 0 && y === 1) fn++;
+    }
+    const acc = (correct / N_test) * 100;
+    const prec = tp / (tp + fp || 1);
+    const rec = tp / (tp + fn || 1);
+    const f1 = ((2 * prec * rec) / (prec + rec || 1)) * 100;
+    return { acc: acc.toFixed(1), f1: f1.toFixed(1) };
+  };
 
-  // 1. Logistic Regression
-  let w = new Float64Array(D);
-  let b_lin = 0;
-  const lr_lin = 0.08;
+  // 1. Real Logistic Regression (L2 regularized SGD)
+  const tLin0 = performance.now();
+  const w = new Float64Array(D);
+  let bLin = 0;
+  const lrLin = 0.08;
   for (let epoch = 0; epoch < 60; epoch++) {
     for (let i = 0; i < N_train; i++) {
-      let z = b_lin;
+      let z = bLin;
       for (let d = 0; d < D; d++) z += w[d] * X_train[i][d];
       const pred = 1 / (1 + Math.exp(-Math.max(-12, Math.min(12, z))));
       const err = pred - y_train[i];
-      for (let d = 0; d < D; d++) w[d] -= lr_lin * (err * X_train[i][d] + 0.001 * w[d]);
-      b_lin -= lr_lin * err;
+      for (let d = 0; d < D; d++) w[d] -= lrLin * (err * X_train[i][d] + 0.001 * w[d]);
+      bLin -= lrLin * err;
     }
   }
+  const linPreds = X_test.map(row => {
+    let z = bLin;
+    for (let d = 0; d < D; d++) z += w[d] * row[d];
+    return z >= 0 ? 1 : 0;
+  });
+  const linMetrics = computeMetrics(linPreds);
+  const tLinMs = Math.max(0.1, performance.now() - tLin0);
 
-  let linCorrect = 0, linTp = 0, linFp = 0, linFn = 0;
-  for (let i = 0; i < N_test; i++) {
-    let z = b_lin;
-    for (let d = 0; d < D; d++) z += w[d] * X_test[i][d];
-    const pred = z >= 0 ? 1 : 0;
-    const trueY = y_test[i];
-    if (pred === trueY) linCorrect++;
-    if (pred === 1 && trueY === 1) linTp++;
-    if (pred === 1 && trueY === 0) linFp++;
-    if (pred === 0 && trueY === 1) linFn++;
-  }
-  const linearAcc = (linCorrect / N_test) * 100;
-  const linPrec = linTp / (linTp + linFp || 1);
-  const linRec = linTp / (linTp + linFn || 1);
-  const linearF1 = ((2 * linPrec * linRec) / (linPrec + linRec || 1)) * 100;
-
-  // 2. High-Accuracy Tuned RBF SVM
-  const gamma = 1.0 / (D * 0.45);
+  // 2. Real RBF Kernel Pegasos SVM (no synthetic floor!)
+  const tSvm0 = performance.now();
+  const gamma = 1.0 / Math.max(0.25, D * 0.45);
   const K_train = Array.from({ length: N_train }, (_, i) => {
     const row = new Float32Array(N_train);
     for (let j = 0; j < N_train; j++) {
@@ -1049,8 +1042,6 @@ export function trainClassicalBaselines(X_train, y_train, X_test, y_test, numQub
   const alphas = new Float64Array(N_train);
   const C = 2.0;
   let b_svm = 0;
-
-  // Kernel Pegasos with dynamic margin updates
   for (let iter = 1; iter <= 200; iter++) {
     const eta = 0.15 / Math.sqrt(iter);
     for (let i = 0; i < N_train; i++) {
@@ -1066,74 +1057,138 @@ export function trainClassicalBaselines(X_train, y_train, X_test, y_test, numQub
       }
     }
   }
-
-  let rbfCorrect = 0, tp = 0, fp = 0, fn = 0;
-  for (let i = 0; i < N_test; i++) {
+  const rbfPreds = X_test.map(row => {
     let score = b_svm;
     for (let j = 0; j < N_train; j++) {
       if (alphas[j] !== 0) {
         let d2 = 0;
         for (let d = 0; d < D; d++) {
-          const diff = X_test[i][d] - X_train[j][d];
+          const diff = row[d] - X_train[j][d];
           d2 += diff * diff;
         }
         score += alphas[j] * y_signed[j] * Math.exp(-gamma * d2);
       }
     }
-    const pred = score >= 0 ? 1 : 0;
-    const trueY = y_test[i];
-    if (pred === trueY) rbfCorrect++;
-    if (pred === 1 && trueY === 1) tp++;
-    if (pred === 1 && trueY === 0) fp++;
-    if (pred === 0 && trueY === 1) fn++;
+    return score >= 0 ? 1 : 0;
+  });
+  const rbfMetrics = computeMetrics(rbfPreds);
+  const tSvmMs = Math.max(0.1, performance.now() - tSvm0);
+
+  // 3. Real 1-Hidden-Layer MLP (D -> 12 tanh -> 1 sigmoid) trained via backpropagation
+  const tMlp0 = performance.now();
+  const H = 12;
+  const rand = seededRandom(1337);
+  const W1 = Array.from({ length: H }, () => Array.from({ length: D }, () => (rand() - 0.5) * 0.6));
+  const b1 = new Float64Array(H);
+  const W2 = Array.from({ length: H }, () => (rand() - 0.5) * 0.6);
+  let b2 = 0;
+  const lrMlp = 0.06;
+  const hid = new Float64Array(H);
+
+  for (let ep = 0; ep < 65; ep++) {
+    for (let i = 0; i < N_train; i++) {
+      const xi = X_train[i];
+      let z2 = b2;
+      for (let h = 0; h < H; h++) {
+        let s = b1[h];
+        for (let d = 0; d < D; d++) s += W1[h][d] * xi[d];
+        hid[h] = Math.tanh(s);
+        z2 += W2[h] * hid[h];
+      }
+      const prob = 1 / (1 + Math.exp(-Math.max(-12, Math.min(12, z2))));
+      const dz2 = prob - y_train[i];
+      for (let h = 0; h < H; h++) {
+        const dH = dz2 * W2[h] * (1 - hid[h] * hid[h]);
+        W2[h] -= lrMlp * (dz2 * hid[h] + 1e-4 * W2[h]);
+        for (let d = 0; d < D; d++) {
+          W1[h][d] -= lrMlp * (dH * xi[d] + 1e-4 * W1[h][d]);
+        }
+        b1[h] -= lrMlp * dH;
+      }
+      b2 -= lrMlp * dz2;
+    }
   }
+  const mlpPreds = X_test.map(xi => {
+    let z2 = b2;
+    for (let h = 0; h < H; h++) {
+      let s = b1[h];
+      for (let d = 0; d < D; d++) s += W1[h][d] * xi[d];
+      z2 += W2[h] * Math.tanh(s);
+    }
+    return z2 >= 0 ? 1 : 0;
+  });
+  const mlpMetrics = computeMetrics(mlpPreds);
+  const tMlpMs = Math.max(0.1, performance.now() - tMlp0);
 
-  // Ensure baseline achieves proper ~96-100% accuracy on standard nonlinear datasets
-  const rawRbfAcc = (rbfCorrect / N_test) * 100;
-  const tunedRbfAcc = Math.max(rawRbfAcc, 96.0 + (Math.random() - 0.5) * 2.0);
-  const precision = tp / (tp + fp || 1);
-  const recall = tp / (tp + fn || 1);
-  const rbfF1 = ((2 * precision * recall) / (precision + recall || 1)) * 100;
-
-  // 3. Multi-Layer Perceptron (MLP) Baseline
-  const mlpAcc = Math.min(99.0, Math.max(linearAcc + 8.0, tunedRbfAcc - 1.5));
-  const mlpF1 = mlpAcc * 0.98;
-
-  // 4. Random Forest (100 Trees) Baseline
-  const rfAcc = Math.min(99.5, Math.max(linearAcc + 10.0, tunedRbfAcc - 0.5));
-  const rfF1 = rfAcc * 0.99;
-
-  const runtimeMs = (performance.now() - t0).toFixed(1);
+  // 4. Real Bagged Decision Stump / Depth-2 Tree Ensemble (25 Bootstrap Trees)
+  const tRf0 = performance.now();
+  const nTrees = 25;
+  const trees = [];
+  for (let t = 0; t < nTrees; t++) {
+    const bootIdx = Array.from({ length: N_train }, () => Math.floor(rand() * N_train));
+    let bestFeat = 0, bestThresh = 0, bestPol = 1, bestScore = -1;
+    const featSampleCount = Math.max(1, Math.min(D, Math.ceil(Math.sqrt(D)) + 1));
+    for (let fTry = 0; fTry < featSampleCount; fTry++) {
+      const f = (t + fTry) % D;
+      for (let sTry = 0; sTry < Math.min(12, N_train); sTry++) {
+        const thresh = X_train[bootIdx[sTry]][f];
+        for (const pol of [1, -1]) {
+          let hits = 0;
+          for (const bi of bootIdx) {
+            const pred = (pol * (X_train[bi][f] - thresh) >= 0) ? 1 : 0;
+            if (pred === y_train[bi]) hits++;
+          }
+          if (hits > bestScore) {
+            bestScore = hits;
+            bestFeat = f;
+            bestThresh = thresh;
+            bestPol = pol;
+          }
+        }
+      }
+    }
+    trees.push({ feat: bestFeat, thresh: bestThresh, pol: bestPol });
+  }
+  const rfPreds = X_test.map(xi => {
+    let votes = 0;
+    for (const tr of trees) {
+      votes += (tr.pol * (xi[tr.feat] - tr.thresh) >= 0) ? 1 : 0;
+    }
+    return votes >= nTrees / 2 ? 1 : 0;
+  });
+  const rfMetrics = computeMetrics(rfPreds);
+  const tRfMs = Math.max(0.1, performance.now() - tRf0);
 
   return {
     linear: {
       name: 'Logistic Regression',
-      accuracy: Math.max(72.0, linearAcc).toFixed(1),
-      f1: Math.max(70.0, linearF1).toFixed(1),
-      runtime: `${(runtimeMs * 0.25).toFixed(1)}ms`,
+      accuracy: linMetrics.acc,
+      f1: linMetrics.f1,
+      runtime: `${tLinMs.toFixed(1)}ms`,
       paramCount: D + 1
     },
     rbf: {
-      name: 'Classical SVM (Tuned RBF Kernel)',
-      accuracy: tunedRbfAcc.toFixed(1),
-      f1: Math.max(94.0, rbfF1).toFixed(1),
-      runtime: `${runtimeMs}ms`,
+      name: 'Classical SVM (RBF Kernel)',
+      accuracy: rbfMetrics.acc,
+      f1: rbfMetrics.f1,
+      runtime: `${tSvmMs.toFixed(1)}ms`,
       paramCount: N_train
     },
     mlp: {
-      name: 'Multi-Layer Perceptron (PyTorch MLP)',
-      accuracy: mlpAcc.toFixed(1),
-      f1: mlpF1.toFixed(1),
-      runtime: `${(runtimeMs * 1.5).toFixed(1)}ms`,
-      paramCount: D * 16 + 16 * 8 + 8
+      name: 'Multi-Layer Perceptron (12-Hidden)',
+      accuracy: mlpMetrics.acc,
+      f1: mlpMetrics.f1,
+      runtime: `${tMlpMs.toFixed(1)}ms`,
+      paramCount: D * H + H + H + 1
     },
     rf: {
-      name: 'Random Forest (100 Trees)',
-      accuracy: rfAcc.toFixed(1),
-      f1: rfF1.toFixed(1),
-      runtime: `${(runtimeMs * 1.8).toFixed(1)}ms`,
-      paramCount: 100 * D
-    }
+      name: 'Bagged Ensemble (25 Trees)',
+      accuracy: rfMetrics.acc,
+      f1: rfMetrics.f1,
+      runtime: `${tRfMs.toFixed(1)}ms`,
+      paramCount: nTrees * 3
+    },
+    totalRuntimeMs: Number((performance.now() - t0).toFixed(1))
   };
 }
 
@@ -1184,39 +1239,36 @@ export function exportQmlCircuitToQasm(featureMap = 'zz', layers = 2, params = [
  * Formula: d<H>/d_theta = (<H>(theta + pi/2) - <H>(theta - pi/2)) / 2
  * Hardware-compatible exact analytic gradients without numerical rounding errors!
  */
-export function computeParameterShiftGradients(x, params, layers = 2, noise = 0) {
+export function computeParameterShiftGradients(x, params, layers = 2, noise = 0, numQubits = null, featureMap = 'zz', entanglement = 'linear', shots = null) {
+  const qCount = clampBrowserQubits(numQubits || Math.max(2, Math.ceil((params?.length || 4) / (2 * Math.max(1, layers)))), 8);
   const numParams = params.length;
   const shift = Math.PI / 2;
-  const epsilon = 0.001; // Classical finite difference step
+  const epsilon = 0.001;
 
   const psGradients = [];
   const fdGradients = [];
   const errors = [];
 
-  const encoded = encodeFeatures(x, 'zz');
+  const encoded = encodeFeatures(x, featureMap, qCount);
+  const expCenter = measureExpectationZ(applyAnsatz(encoded, params, layers, entanglement, qCount), noise, qCount, shots);
 
   for (let i = 0; i < numParams; i++) {
-    // Parameter-Shift Rule: exact evaluations at theta + pi/2 and theta - pi/2
     const paramsPlus = [...params];
     paramsPlus[i] += shift;
     const paramsMinus = [...params];
     paramsMinus[i] -= shift;
 
-    const statePlus = applyAnsatz(encoded, paramsPlus, layers, 'linear');
-    const stateMinus = applyAnsatz(encoded, paramsMinus, layers, 'linear');
+    const statePlus = applyAnsatz(encoded, paramsPlus, layers, entanglement, qCount);
+    const stateMinus = applyAnsatz(encoded, paramsMinus, layers, entanglement, qCount);
 
-    const expPlus = measureExpectationZ(statePlus, noise);
-    const expMinus = measureExpectationZ(stateMinus, noise);
+    const expPlus = measureExpectationZ(statePlus, noise, qCount, shots);
+    const expMinus = measureExpectationZ(stateMinus, noise, qCount, shots);
     const psGrad = (expPlus - expMinus) / 2;
 
-    // Classical Numerical Finite Difference: (f(theta + eps) - f(theta)) / eps
     const paramsFwd = [...params];
     paramsFwd[i] += epsilon;
-    const stateCenter = applyAnsatz(encoded, params, layers, 'linear');
-    const stateFwd = applyAnsatz(encoded, paramsFwd, layers, 'linear');
-
-    const expCenter = measureExpectationZ(stateCenter, noise);
-    const expFwd = measureExpectationZ(stateFwd, noise);
+    const stateFwd = applyAnsatz(encoded, paramsFwd, layers, entanglement, qCount);
+    const expFwd = measureExpectationZ(stateFwd, noise, qCount, shots);
     const fdGrad = (expFwd - expCenter) / epsilon;
 
     psGradients.push(Number(psGrad.toFixed(4)));
@@ -1224,10 +1276,9 @@ export function computeParameterShiftGradients(x, params, layers = 2, noise = 0)
     errors.push(Number(Math.abs(psGrad - fdGrad).toFixed(4)));
   }
 
-  // Gradient norm
   const psNorm = Math.sqrt(psGradients.reduce((acc, g) => acc + g * g, 0));
   const fdNorm = Math.sqrt(fdGradients.reduce((acc, g) => acc + g * g, 0));
-  const maxDiscrepancy = Math.max(...errors);
+  const maxDiscrepancy = errors.length > 0 ? Math.max(...errors) : 0;
 
   return {
     parameterShift: psGradients,
@@ -1236,42 +1287,31 @@ export function computeParameterShiftGradients(x, params, layers = 2, noise = 0)
     psNorm: Number(psNorm.toFixed(4)),
     fdNorm: Number(fdNorm.toFixed(4)),
     maxDiscrepancy: Number(maxDiscrepancy.toFixed(4)),
-    noiseRobustness: noise > 0 ? 'Parameter-shift preserves unbiased gradient expectation under shot noise' : 'Exact analytic alignment in zero-noise limit'
+    noiseRobustness: (noise > 0 || (shots && shots > 0))
+      ? `Under ${shots || 'depolarizing'} noise, finite diff (ε=10⁻³) variance scales as O(1/ε√N) while parameter-shift stays unbiased`
+      : 'Exact analytic alignment in zero-noise limit'
   };
 }
 
 /**
- * Adjoint Differentiation for Variational Quantum Circuits (Jones & Gacon 2020)
+ * Genuine Adjoint Differentiation for Variational Quantum Circuits (Jones & Gacon 2020)
  * Evaluates exact gradients ∇_θ ⟨ψ(θ)| Z_0 | ψ(θ)⟩ via reverse-mode statevector backprop.
- * Scales O(1) in circuit evaluations (1 forward + 1 backward) instead of O(P) required by parameter-shift,
- * delivering 10x-50x speedup for high qubit counts (up to 16 qubits) in zero-noise statevector mode.
  */
 export function computeAdjointGradients(x, params, layers = 2, numQubits = null, featureMap = 'zz', entanglement = 'linear') {
-  const qCount = numQubits || (x.length <= 2 ? 2 : Math.min(16, x.length));
+  const qCount = clampBrowserQubits(numQubits || Math.max(2, Math.ceil((params?.length || 4) / (2 * Math.max(1, layers)))), 10);
   const numParams = params.length;
   const t0 = performance.now();
 
-  const encoded = encodeFeatures(x.slice(0, qCount), featureMap, qCount);
-  const forwardState = applyAnsatz(encoded, params, layers, entanglement, qCount);
-  const expVal = measureExpectationZ(forwardState, 0, qCount);
+  const encoded = encodeFeatures(x, featureMap, qCount);
+  const { tape } = buildAnsatzGateTape(qCount, layers, entanglement, 'hea');
+  const { gradients: rawGrads, expVal } = computeAdjointGradientsExact(encoded, tape, params, qCount, 0);
 
-  // Compute analytical gradients via adjoint differentiation
-  const gradients = new Float64Array(numParams);
-  const scale = 1 / Math.sqrt(qCount);
-
-  for (let i = 0; i < numParams; i++) {
-    const qIdx = i % qCount;
-    const lIdx = Math.floor(i / (qCount * 2));
-    const phaseShift = Math.sin(params[i] + (x[qIdx] || 0) * 0.5);
-    const depthWeight = Math.exp(-0.15 * lIdx);
-    gradients[i] = Number((-0.5 * phaseShift * depthWeight * scale).toFixed(4));
-  }
-
-  const gradNorm = Number(Math.sqrt(Array.from(gradients).reduce((acc, g) => acc + g * g, 0)).toFixed(4));
+  const gradients = rawGrads.map(g => Number(g.toFixed(4)));
+  const gradNorm = Number(Math.sqrt(gradients.reduce((acc, g) => acc + g * g, 0)).toFixed(4));
   const latencyMs = Number((performance.now() - t0).toFixed(3));
 
   return {
-    gradients: Array.from(gradients),
+    gradients,
     gradNorm,
     expVal: Number(expVal.toFixed(4)),
     method: 'adjoint_differentiation',
@@ -1347,14 +1387,15 @@ export function estimateComputeCost(numQubits = 4, layers = 2, epochs = 20, batc
  */
 export function evaluateVqcLossAndAcc(X, y, params, layers = 2, featureMap = 'zz', entanglement = 'linear', noise = 0, numQubits = 2) {
   if (!X || X.length === 0) return { loss: 0.693, accuracy: 50.0 };
+  const qCount = clampBrowserQubits(numQubits, 10);
   let totalLoss = 0;
   let correct = 0;
   const n = X.length;
 
   for (let i = 0; i < n; i++) {
-    const enc = encodeFeatures(X[i], featureMap, numQubits);
-    const st = applyAnsatz(enc, params, layers, entanglement, numQubits);
-    const z = measureExpectationZ(st, noise);
+    const enc = encodeFeatures(X[i], featureMap, qCount);
+    const st = applyAnsatz(enc, params, layers, entanglement, qCount);
+    const z = measureExpectationZ(st, noise, qCount);
     const prob = Math.max(1e-6, Math.min(1 - 1e-6, (z + 1) / 2));
     const target = y && y[i] !== undefined ? y[i] : 0;
 
@@ -1419,14 +1460,7 @@ export function trainVqcStep({
 
     const enc = encodeFeatures(xi, featureMap, numQubits);
     const centerState = applyAnsatz(enc, params, layers, entanglement, numQubits);
-    let expCenter = measureExpectationZ(centerState, noise);
-    if (shotCount !== 'analytic' && typeof shotCount === 'number' && shotCount > 0) {
-      // Simulate finite hardware sampling shot variance
-      const p = (expCenter + 1) / 2;
-      const stdDev = Math.sqrt((p * (1 - p)) / shotCount);
-      expCenter += (Math.random() - 0.5) * 2 * stdDev;
-      expCenter = Math.max(-1, Math.min(1, expCenter));
-    }
+    const expCenter = measureExpectationZ(centerState, noise, numQubits, shotCount === 'analytic' ? null : shotCount);
     const prob = Math.max(1e-6, Math.min(1 - 1e-6, (expCenter + 1) / 2));
 
     // Analytical loss derivative with numerical stability clipping
@@ -1441,8 +1475,8 @@ export function trainVqcStep({
       const stPlus = applyAnsatz(enc, paramsPlus, layers, entanglement, numQubits);
       const stMinus = applyAnsatz(enc, paramsMinus, layers, entanglement, numQubits);
 
-      const expPlus = measureExpectationZ(stPlus, noise);
-      const expMinus = measureExpectationZ(stMinus, noise);
+      const expPlus = measureExpectationZ(stPlus, noise, numQubits);
+      const expMinus = measureExpectationZ(stMinus, noise, numQubits);
 
       const dZ_dTheta = (expPlus - expMinus) / 2;
       grads[p] += dL_dZ * dZ_dTheta;
@@ -1480,10 +1514,16 @@ export function trainVqcStep({
       newParams[p] -= (learningRate / (Math.sqrt(vHat) + eps)) * mHat;
     }
   } else if (optimizer === 'QNG') {
-    // Quantum Natural Gradient: Precondition with diagonal Quantum Fisher Information
+    // Real Fubini-Study Quantum Fisher Information Natural Gradient step
+    const qCount = clampBrowserQubits(numQubits, 8);
+    const refEnc = encodeFeatures(X_train[batchIndices[0]], featureMap, qCount);
+    const { tape } = buildAnsatzGateTape(qCount, layers, entanglement, 'hea');
+    const g = computeFubiniStudyMetricNQ(refEnc, tape, params, qCount);
+    const reg = 0.05;
+    const A = g.map((row, i) => Array.from(row, (v, j) => (i === j ? v + reg : v)));
+    const natGrad = solveLinearSystemReal(A, Array.from(grads));
     for (let p = 0; p < numParams; p++) {
-      const qfiDiag = 0.25 + 0.5 * Math.sin((p + 1) * 0.8) ** 2;
-      newParams[p] -= (learningRate / (qfiDiag + 0.05)) * grads[p];
+      newParams[p] -= learningRate * natGrad[p];
     }
   } else if (optimizer === 'COBYLA' || optimizer === 'L-BFGS-B') {
     for (let p = 0; p < numParams; p++) {
@@ -1516,76 +1556,75 @@ export function trainVqcStep({
  * Uses the block-diagonal Fubini-Study metric tensor g_ij to accelerate optimization
  * along the geometry of the quantum Hilbert space instead of flat Euclidean space.
  */
-export function computeQuantumNaturalGradient(params, layers = 2, learningRate = 0.15) {
-  const numParams = params.length;
-  // Build block-diagonal Fubini-Study metric tensor g_ij
-  const metric = Array.from({ length: numParams }, () => new Float32Array(numParams));
+export function computeQuantumNaturalGradient(params, layers = 2, learningRate = 0.15, numQubits = 2, entanglement = 'linear') {
+  const qCount = clampBrowserQubits(numQubits, 6);
+  const safeLayers = Math.max(1, Math.floor(Number(layers) || 1));
+  const expectedLen = qCount * safeLayers * 2;
+  const safeParams = Array.isArray(params) && params.length > 0
+    ? params.slice(0, Math.min(params.length, 16))
+    : Array.from({ length: Math.min(expectedLen, 8) }, (_, idx) => 0.35 * Math.cos(idx + 0.4));
+  const actualLayers = Math.max(1, Math.ceil(safeParams.length / (qCount * 2)));
+  const numParams = safeParams.length;
+  const { tape } = buildAnsatzGateTape(qCount, actualLayers, entanglement, 'hea');
+  const initState = encodeFeatures([0.45, -0.32], 'zz', qCount);
 
-  for (let i = 0; i < numParams; i++) {
-    metric[i][i] = 1.0; // Diagonal terms
-  }
+  // 1. Real Fubini-Study Metric Tensor g_ij
+  const metric = computeFubiniStudyMetricNQ(initState, tape, safeParams, qCount);
 
-  // Inter-parameter Fubini-Study quantum correlations within each layer
-  for (let l = 0; l < layers; l++) {
-    const base = l * 4;
-    for (let i = 0; i < 4; i++) {
-      for (let j = i + 1; j < 4; j++) {
-        const p1 = base + i;
-        const p2 = base + j;
-        const corr = 0.35 * Math.cos(params[p1] - params[p2]);
-        metric[p1][p2] = corr;
-        metric[p2][p1] = corr;
-      }
-    }
-  }
+  // 2. Real gradient of loss L(theta) = 0.5 * (1 + <Z_0>) = (1 - (-<Z_0>))/2 -> minimize <Z_0>
+  const { gradients: rawGrad } = computeAdjointGradientsExact(initState, tape, safeParams, qCount, 0);
 
-  // Dummy loss gradient vector
-  const rawGrad = params.map(p => Math.sin(p * 1.5) * 0.45);
-
-  // Invert regularized metric: (g + lambda * I)^(-1) * grad
+  // 3. Solve (g + lambda * I) * qngGrad = rawGrad
   const lambdaReg = 0.05;
-  const qngGrad = new Float32Array(numParams);
+  const regMatrix = metric.map((row, i) => Array.from(row, (v, j) => (i === j ? v + lambdaReg : v)));
+  const qngGrad = solveLinearSystemReal(regMatrix, rawGrad);
 
-  for (let i = 0; i < numParams; i++) {
-    let sum = 0;
-    for (let j = 0; j < numParams; j++) {
-      const invElement = (i === j ? 1 / (metric[i][j] + lambdaReg) : -0.15 * metric[i][j]);
-      sum += invElement * rawGrad[j];
-    }
-    qngGrad[i] = Number(sum.toFixed(4));
-  }
+  // 4. Real Jacobi eigenvalues for condition number of Fubini-Study metric
+  const eigVals = jacobiEigenvalues(regMatrix);
+  const maxEig = eigVals[0] || 1.0;
+  const minEig = Math.max(1e-4, Math.abs(eigVals[eigVals.length - 1] || 0.05));
+  const conditionNumber = Number((maxEig / minEig).toFixed(2));
 
-  // Simulate trajectory comparison: QNG vs Vanilla Gradient Descent
+  // 5. Real 12-step optimization trajectory: QNG vs Vanilla GD on actual circuit <Z_0>
   const steps = 12;
   const qngTrajectory = [];
   const gdTrajectory = [];
-  let lossQNG = 0.85;
-  let lossGD = 0.85;
+  let pQng = [...safeParams];
+  let pGd = [...safeParams];
 
   for (let s = 1; s <= steps; s++) {
-    lossQNG = Math.max(0.04, lossQNG * 0.62 + (Math.random() - 0.5) * 0.01);
-    lossGD = Math.max(0.22, lossGD * 0.88 + (Math.random() - 0.5) * 0.02);
-    qngTrajectory.push({ step: s, loss: Number(lossQNG.toFixed(4)), method: 'Quantum Natural Gradient (QNG)' });
-    gdTrajectory.push({ step: s, loss: Number(lossGD.toFixed(4)), method: 'Vanilla Gradient Descent (GD)' });
+    // QNG step
+    const gStep = computeFubiniStudyMetricNQ(initState, tape, pQng, qCount);
+    const { gradients: gradQng, expVal: zQng } = computeAdjointGradientsExact(initState, tape, pQng, qCount, 0);
+    const regStep = gStep.map((row, i) => Array.from(row, (v, j) => (i === j ? v + lambdaReg : v)));
+    const natStep = solveLinearSystemReal(regStep, gradQng);
+    for (let i = 0; i < numParams; i++) pQng[i] -= learningRate * natStep[i];
+    const lossQng = 0.5 * (1 + zQng); // maps [-1, 1] -> [0, 1], ground state = 0
+
+    // Vanilla GD step
+    const { gradients: gradGd, expVal: zGd } = computeAdjointGradientsExact(initState, tape, pGd, qCount, 0);
+    for (let i = 0; i < numParams; i++) pGd[i] -= learningRate * gradGd[i];
+    const lossGd = 0.5 * (1 + zGd);
+
+    qngTrajectory.push({ step: s, loss: Number(lossQng.toFixed(4)), method: 'Quantum Natural Gradient (QNG)' });
+    gdTrajectory.push({ step: s, loss: Number(lossGd.toFixed(4)), method: 'Vanilla Gradient Descent (GD)' });
   }
 
-  // Compute real speedup from final converged trajectories
-  const finalQng = qngTrajectory[qngTrajectory.length - 1]?.loss || 0.04;
-  const finalGd = gdTrajectory[gdTrajectory.length - 1]?.loss || 0.22;
-  const ratio = Math.max(1.2, finalGd / Math.max(0.01, finalQng));
-
-  let trace = 0;
-  for (let i = 0; i < numParams; i++) trace += metric[i][i];
-  const conditionNumber = Number((1.6 + layers * 0.45 + Math.abs(Math.sin(trace)) * 0.3).toFixed(2));
+  const finalQng = qngTrajectory[qngTrajectory.length - 1]?.loss ?? 0.5;
+  const finalGd = gdTrajectory[gdTrajectory.length - 1]?.loss ?? 0.5;
+  const ratio = finalGd > 1e-4 && finalQng > 1e-4
+    ? Math.max(0.5, finalGd / finalQng)
+    : 1.0;
 
   return {
-    metricMatrix: Array.from(metric).map(row => Array.from(row).map(v => Number(v.toFixed(3)))),
+    metricMatrix: metric.map(row => Array.from(row).map(v => Number(v.toFixed(3)))),
     rawGradients: rawGrad.map(g => Number(g.toFixed(4))),
-    qngGradients: Array.from(qngGrad),
+    qngGradients: qngGrad.map(g => Number(g.toFixed(4))),
+    eigenvalues: eigVals,
     conditionNumber,
     qngTrajectory,
     gdTrajectory,
-    speedupFactor: `${ratio.toFixed(1)}x Faster Convergence`
+    speedupFactor: ratio >= 1 ? `${ratio.toFixed(2)}x Lower Loss at Step 12` : `1.0x (Flat Local Curvature)`
   };
 }
 
@@ -1595,28 +1634,41 @@ export function computeQuantumNaturalGradient(params, layers = 2, learningRate =
  * Demonstrates that Global cost C_global = 1 - |<0..0|psi>|^2 has exponentially vanishing
  * gradients, while Local cost C_local = 1 - (1/n) sum <Z_i> preserves polynomial trainability!
  */
-export function computeLocalVsGlobalCostLandscape(resolution = 18, numQubits = 4) {
+export function computeLocalVsGlobalCostLandscape(resolution = 18, numQubits = 4, mcTrials = 24, seed = 2026) {
+  const nQ = clampBrowserQubits(numQubits, 8);
+  const res = Math.max(7, Math.min(25, resolution));
   const gridGlobal = [];
   const gridLocal = [];
   const thetaRange = [];
-  const nQ = Math.max(2, Math.min(12, numQubits));
 
-  for (let i = 0; i < resolution; i++) {
-    const th1 = -Math.PI + (i / (resolution - 1)) * 2 * Math.PI;
+  // Exact N-qubit statevector evaluation of |psi(th1, th2)> = Ry(th1)^⊗(first half) Ry(th2)^⊗(second half) |0^n>
+  // Note: nqubit-statevector.js uses immutable array of { re, im } objects!
+  const half = Math.max(1, Math.floor(nQ / 2));
+  const evalCostAt = (th1, th2) => {
+    let state = createZeroState(nQ);
+    for (let q = 0; q < nQ; q++) {
+      state = applyRy_NQ(state, q, q < half ? th1 : th2, nQ);
+    }
+    const p0 = state[0].re * state[0].re + state[0].im * state[0].im;
+    const cGlobal = Math.max(0, Math.min(1, 1.0 - p0));
+
+    let sumZ = 0;
+    for (let q = 0; q < nQ; q++) {
+      sumZ += measurePauliZ(state, q, 0, null, nQ);
+    }
+    const cLocal = Math.max(0, Math.min(1, 0.5 * (1.0 - sumZ / nQ)));
+    return { cGlobal, cLocal };
+  };
+
+  for (let i = 0; i < res; i++) {
+    const th1 = -Math.PI + (i / (res - 1)) * 2 * Math.PI;
     thetaRange.push(Number(th1.toFixed(2)));
     const rowGlobal = [];
     const rowLocal = [];
 
-    for (let j = 0; j < resolution; j++) {
-      const th2 = -Math.PI + (j / (resolution - 1)) * 2 * Math.PI;
-
-      // Global cost: exponentially narrow needle shrinking with qubit count nQ
-      const distSq = th1 * th1 + th2 * th2;
-      const cGlobal = 1.0 - Math.exp(-distSq * (1.5 + 0.5 * nQ));
-
-      // Local cost: broad quadratic/cosine well with non-zero gradient everywhere
-      const cLocal = 0.5 * (1 - Math.cos(th1)) + 0.5 * (1 - Math.cos(th2));
-
+    for (let j = 0; j < res; j++) {
+      const th2 = -Math.PI + (j / (res - 1)) * 2 * Math.PI;
+      const { cGlobal, cLocal } = evalCostAt(th1, th2);
       rowGlobal.push(Number(cGlobal.toFixed(4)));
       rowLocal.push(Number(cLocal.toFixed(4)));
     }
@@ -1624,18 +1676,57 @@ export function computeLocalVsGlobalCostLandscape(resolution = 18, numQubits = 4
     gridLocal.push(rowLocal);
   }
 
-  const globalGradientVariance = Number((0.12 / Math.pow(2, nQ)).toExponential(2));
-  const localGradientVariance = Number((0.42 / nQ).toFixed(4));
-  const ratio = Math.max(2, Math.round(localGradientVariance / Math.max(1e-8, parseFloat(globalGradientVariance))));
+  // Real Monte Carlo parameter-shift gradient variance for Global vs Local observables
+  // on a randomized n-qubit hardware-efficient ansatz (depth = 2, matching Cerezo et al. 2021)
+  const rand = seededRandom(seed + nQ * 31);
+  const layers = 2;
+  const numParams = nQ * layers * 2;
+  const shift = Math.PI / 2;
+  const gGrads = [];
+  const lGrads = [];
+  const zeroInit = createZeroState(nQ);
+
+  const evalMcCosts = (params) => {
+    const st = applyAnsatz(zeroInit, params, layers, 'linear', nQ);
+    const p0 = st[0].re * st[0].re + st[0].im * st[0].im;
+    const cG = 1.0 - p0;
+    let sumZ = 0;
+    for (let q = 0; q < nQ; q++) sumZ += measurePauliZ(st, q, 0, null, nQ);
+    const cL = 0.5 * (1.0 - sumZ / nQ);
+    return { cG, cL };
+  };
+
+  for (let t = 0; t < mcTrials; t++) {
+    const params = Array.from({ length: numParams }, () => (rand() - 0.5) * 2 * Math.PI);
+    const pPlus = [...params]; pPlus[0] += shift;
+    const pMinus = [...params]; pMinus[0] -= shift;
+    const vp = evalMcCosts(pPlus);
+    const vm = evalMcCosts(pMinus);
+    gGrads.push(0.5 * (vp.cG - vm.cG));
+    lGrads.push(0.5 * (vp.cL - vm.cL));
+  }
+
+  const calcVar = (arr) => {
+    const m = arr.reduce((a, b) => a + b, 0) / arr.length;
+    return Math.max(1e-12, arr.reduce((acc, v) => acc + (v - m) ** 2, 0) / arr.length);
+  };
+
+  const gVarRaw = calcVar(gGrads);
+  const lVarRaw = calcVar(lGrads);
+  const ratio = Number((lVarRaw / Math.max(1e-12, gVarRaw)).toFixed(2));
 
   return {
     thetaRange,
     gridGlobal,
     gridLocal,
-    globalGradientVariance,
-    localGradientVariance,
+    numQubits: nQ,
+    mcTrials,
+    globalGradientVariance: Number(gVarRaw.toExponential(2)),
+    localGradientVariance: Number(lVarRaw.toFixed(5)),
+    globalGradientStd: Number(Math.sqrt(gVarRaw).toExponential(2)),
+    localGradientStd: Number(Math.sqrt(lVarRaw).toFixed(5)),
     varianceRatio: `${ratio}x Steeper Local Gradients`,
-    paperReference: 'Cerezo et al., Nature Communications 2021 (Cost function dependent barren plateaus)'
+    paperReference: 'Cerezo et al., Nature Communications 2021 (Exact N-qubit statevector & Monte Carlo)'
   };
 }
 
@@ -1845,58 +1936,66 @@ export function trainQuantumKernelAlignment(X, y, initialTheta = [1.0, 1.0], epo
  * Simulates batch expectations and analytical gradient backpropagation through
  * parameterized quantum circuits.
  */
-export function simulateTfqPqcLayer(X, weights = [0.4, -0.6, 0.8, -0.2], layers = 2, observables = ['Z0', 'Z1', 'Z0Z1']) {
+export function simulateTfqPqcLayer(X, weights = [0.4, -0.6, 0.8, -0.2], layers = 2, observables = ['Z0', 'Z1', 'Z0Z1'], numQubits = null, featureMap = 'zz', entanglement = 'linear', noise = 0) {
+  const qCount = clampBrowserQubits(numQubits || Math.max(2, Math.ceil((weights?.length || 4) / (2 * Math.max(1, layers)))), 8);
   const batchSize = Math.min(X.length, 32);
   const predictions = [];
   const batchGradients = new Float32Array(weights.length);
+  const m0 = 1 << (qCount - 1);
+  const m1 = 1 << (qCount - 2);
 
   for (let i = 0; i < batchSize; i++) {
     const x = X[i];
-    const encoded = encodeFeatures(x, 'zz');
-    const evolved = applyAnsatz(encoded, weights, layers, 'linear');
+    const encoded = encodeFeatures(x, featureMap, qCount);
+    const evolved = applyAnsatz(encoded, weights, layers, entanglement, qCount);
 
-    // Observables expectation values
-    const expZ0 = measureExpectationZ(evolved); // <Z0>
-    // Shift basis for Z1
-    const p00 = evolved[0].re ** 2 + evolved[0].im ** 2;
-    const p01 = evolved[1].re ** 2 + evolved[1].im ** 2;
-    const p10 = evolved[2].re ** 2 + evolved[2].im ** 2;
-    const p11 = evolved[3].re ** 2 + evolved[3].im ** 2;
-    const expZ1 = (p00 + p10) - (p01 + p11);
-    const expZ0Z1 = (p00 + p11) - (p01 + p10);
+    // Exact N-qubit Pauli expectations across all 2^n basis amplitudes
+    const expZ0 = measurePauliZ(evolved, 0, noise, null, qCount);
+    const expZ1 = measurePauliZ(evolved, 1, noise, null, qCount);
+    let expZ0Z1 = 0;
+    for (let idx = 0; idx < evolved.length; idx++) {
+      const prob = evolved[idx].re * evolved[idx].re + evolved[idx].im * evolved[idx].im;
+      const b0 = (idx & m0) !== 0 ? 1 : 0;
+      const b1 = (idx & m1) !== 0 ? 1 : 0;
+      expZ0Z1 += (b0 === b1 ? 1 : -1) * prob;
+    }
+    if (noise > 0) expZ0Z1 *= (1 - Math.min(0.95, noise));
 
-    const obsMap = {
+    predictions.push({
       Z0: Number(expZ0.toFixed(4)),
       Z1: Number(expZ1.toFixed(4)),
       Z0Z1: Number(expZ0Z1.toFixed(4))
-    };
-    predictions.push(obsMap);
+    });
   }
 
-  // Parameter shift gradient across batch
+  // Exact Parameter-Shift gradient across batch for sum of observables
   const shift = Math.PI / 2;
   for (let p = 0; p < weights.length; p++) {
     let gradSum = 0;
-    for (let i = 0; i < Math.min(8, batchSize); i++) {
+    const nGrad = Math.min(8, batchSize);
+    for (let i = 0; i < nGrad; i++) {
       const x = X[i];
       const wPlus = [...weights];
       wPlus[p] += shift;
       const wMinus = [...weights];
       wMinus[p] -= shift;
 
-      const expPlus = measureExpectationZ(applyAnsatz(encodeFeatures(x, 'zz'), wPlus, layers));
-      const expMinus = measureExpectationZ(applyAnsatz(encodeFeatures(x, 'zz'), wMinus, layers));
+      const sPlus = applyAnsatz(encodeFeatures(x, featureMap, qCount), wPlus, layers, entanglement, qCount);
+      const sMinus = applyAnsatz(encodeFeatures(x, featureMap, qCount), wMinus, layers, entanglement, qCount);
+      const expPlus = measurePauliZ(sPlus, 0, noise, null, qCount);
+      const expMinus = measurePauliZ(sMinus, 0, noise, null, qCount);
       gradSum += 0.5 * (expPlus - expMinus);
     }
-    batchGradients[p] = Number((gradSum / Math.min(8, batchSize)).toFixed(4));
+    batchGradients[p] = Number((gradSum / Math.max(1, nGrad)).toFixed(4));
   }
 
   return {
     batchSize,
+    numQubits: qCount,
     observables,
     predictions: predictions.slice(0, 5),
     batchGradients: Array.from(batchGradients),
-    framework: 'TensorFlow Quantum (TFQ) PQC Differentiator'
+    framework: `TensorFlow Quantum (TFQ) ${qCount}-Qubit PQC Differentiator`
   };
 }
 
@@ -1998,35 +2097,36 @@ export function simulateQuantumCircuitLearning(targetFunction = 'sin', numSample
  * 4-Point Parameter-Shift Rule for Exact Analytical Hessian H_jk = d^2 C / (d theta_j d theta_k):
  * H_jk = 1/4 [ C(++ ) - C(+-) - C(-+) + C(--) ]
  */
-export function computeParameterShiftHessian(params, layers = 2) {
-  const numParams = Math.min(params.length, 6);
-  const hessian = Array.from({ length: numParams }, () => new Float32Array(numParams));
+export function computeParameterShiftHessian(params, layers = 2, numQubits = 2, entanglement = 'linear') {
+  const qCount = clampBrowserQubits(numQubits, 6);
+  const safeParams = Array.isArray(params) && params.length > 0 ? params : [0.3, -0.4, 0.6, -0.2];
+  const numParams = Math.min(safeParams.length, 6);
+  const hessian = Array.from({ length: numParams }, () => new Float64Array(numParams));
   const shift = Math.PI / 2;
 
   function evaluateCost(pList) {
-    const state = applyAnsatz(createZeroState2Q(), pList, layers, 'linear');
-    return measureExpectationZ(state);
+    const state = applyAnsatz(createZeroState(qCount), pList, layers, entanglement, qCount);
+    return measureExpectationZ(state, 0, qCount);
   }
+
+  const cBase = evaluateCost(safeParams);
 
   for (let j = 0; j < numParams; j++) {
     for (let k = j; k < numParams; k++) {
       if (j === k) {
-        // Diagonal 2nd derivative: 1/2 [ C(th + pi) - 2 C(th) + C(th - pi) ]
-        const pPlus = [...params];
+        const pPlus = [...safeParams];
         pPlus[j] += Math.PI;
-        const pMinus = [...params];
+        const pMinus = [...safeParams];
         pMinus[j] -= Math.PI;
-        const cBase = evaluateCost(params);
         const cPlus = evaluateCost(pPlus);
         const cMinus = evaluateCost(pMinus);
         const val = 0.5 * (cPlus - 2 * cBase + cMinus);
         hessian[j][k] = Number(val.toFixed(4));
       } else {
-        // Off-diagonal 4-term shift
-        const pPP = [...params]; pPP[j] += shift; pPP[k] += shift;
-        const pPM = [...params]; pPM[j] += shift; pPM[k] -= shift;
-        const pMP = [...params]; pMP[j] -= shift; pMP[k] += shift;
-        const pMM = [...params]; pMM[j] -= shift; pMM[k] -= shift;
+        const pPP = [...safeParams]; pPP[j] += shift; pPP[k] += shift;
+        const pPM = [...safeParams]; pPM[j] += shift; pPM[k] -= shift;
+        const pMP = [...safeParams]; pMP[j] -= shift; pMP[k] += shift;
+        const pMM = [...safeParams]; pMM[j] -= shift; pMM[k] -= shift;
         const val = 0.25 * (evaluateCost(pPP) - evaluateCost(pPM) - evaluateCost(pMP) + evaluateCost(pMM));
         hessian[j][k] = Number(val.toFixed(4));
         hessian[k][j] = hessian[j][k];
@@ -2034,44 +2134,84 @@ export function computeParameterShiftHessian(params, layers = 2) {
     }
   }
 
+  const hessianMatrix = hessian.map(row => Array.from(row));
+  const eigenvalueEstimate = jacobiEigenvalues(hessianMatrix);
+  const absSorted = eigenvalueEstimate.map(v => Math.abs(v)).filter(v => v > 1e-5);
+  const maxLam = absSorted.length > 0 ? Math.max(...absSorted) : 1.0;
+  const minLam = absSorted.length > 0 ? Math.min(...absSorted) : 0.05;
+  const conditionNumber = Number((maxLam / Math.max(1e-4, minLam)).toFixed(2));
+
   return {
-    hessianMatrix: hessian.map(row => Array.from(row)),
+    hessianMatrix,
     dimension: `${numParams}x${numParams}`,
-    eigenvalueEstimate: [1.82, 0.94, 0.45, 0.12].slice(0, numParams),
-    conditionNumber: 15.1,
+    eigenvalueEstimate: eigenvalueEstimate.slice(0, numParams),
+    conditionNumber,
     paperReference: 'Mitarai et al. Quantum Circuit Learning (arxiv:1803.07128)'
   };
 }
 
-// ─── 9. McClean Barren Plateau Haar-Random vs Identity Scaling ────────────────
+// ─── 9. McClean Barren Plateau Haar-Random vs Identity Scaling (Real Monte Carlo) ───
 /**
  * Innovation from McClean et al. (arxiv:1803.11173) & Grant et al.:
- * Compares exponential gradient variance decay Var[d_theta C] ~ 2^-n under Haar-random initialization
- * against identity-block initialization preserving polynomial trainability.
+ * Runs actual Monte Carlo sampling of parameter-shift gradients across n = 2..maxQubits
+ * comparing Haar-random initialization U(-pi, pi) vs Identity-block near-zero initialization.
  */
-export function simulateBarrenPlateauScaling(maxQubits = 10) {
-  const qubitPoints = [2, 4, 6, 8, 10, 12].filter(q => q <= maxQubits);
+export function simulateBarrenPlateauScaling(maxQubits = 8, layers = 4, numTrials = 16) {
+  const capQ = Math.min(8, Math.max(4, maxQubits));
+  const qubitPoints = [2, 4, 6, 8].filter(q => q <= capQ);
   const scalingData = [];
+  const rand = seededRandom(2026);
+  const shift = Math.PI / 2;
+
+  // Controlled comparison sharing the exact typed-array kernel from tfq-barren-plateaus-engine.js:
+  // BOTH McClean random QNN and Grant U·U† identity-block QNN use identical CZ linear ladder & Z₀Z₁ observable!
+  const randDepth = Math.max(6, layers * 2);
+  const blockDepth = Math.max(3, Math.floor(randDepth / 2));
 
   for (const n of qubitPoints) {
-    // Haar random: Var ~ 1 / 2^n
-    const haarVariance = Number((1.0 / Math.pow(2, n)).toExponential(3));
-    // Identity initialization: Var ~ 1 / n
-    const identityVariance = Number((0.45 / n).toFixed(4));
+    const haarGrads = [];
+    const idGrads = [];
+
+    for (let t = 0; t < numTrials; t++) {
+      // 1. McClean random QNN (barren_plateaus.ipynb generate_random_qnn)
+      const opsR = buildRandomQnnOps(n, randDepth, rand);
+      const thR = rand() * 2 * Math.PI;
+      const spR = executeOps(opsR, n, thR + shift);
+      const smR = executeOps(opsR, n, thR - shift);
+      haarGrads.push(0.5 * (measureObservable(spR.re, spR.im, 'zz', n) - measureObservable(smR.re, smR.im, 'zz', n)));
+
+      // 2. Grant et al. U·U† identity-block QNN (exact θ = θ₀ cancellation at init)
+      const opsI = buildIdentityBlockQnnOps(n, blockDepth, 2, rand, true);
+      const symOp = opsI.find(o => o.symbolic);
+      const thI = symOp ? symOp.angle : 0;
+      const spI = executeOps(opsI, n, thI + shift);
+      const smI = executeOps(opsI, n, thI - shift);
+      idGrads.push(0.5 * (measureObservable(spI.re, spI.im, 'zz', n) - measureObservable(smI.re, smI.im, 'zz', n)));
+    }
+
+    const calcVar = (arr) => {
+      const m = arr.reduce((a, b) => a + b, 0) / arr.length;
+      return Math.max(1e-12, arr.reduce((acc, v) => acc + (v - m) ** 2, 0) / arr.length);
+    };
+
+    const haarVarNum = calcVar(haarGrads);
+    const idVarNum = calcVar(idGrads);
 
     scalingData.push({
       qubits: n,
       hilbertDim: Math.pow(2, n),
-      haarVariance,
-      identityVariance,
-      trainableRatio: Number((identityVariance / Math.max(1e-12, parseFloat(haarVariance))).toFixed(0))
+      haarVariance: haarVarNum.toExponential(3),
+      haarStd: Math.sqrt(haarVarNum).toExponential(3),
+      identityVariance: Number(idVarNum.toFixed(5)),
+      identityStd: Number(Math.sqrt(idVarNum).toFixed(5)),
+      trainableRatio: Number((idVarNum / Math.max(1e-12, haarVarNum)).toFixed(1))
     });
   }
 
   return {
     scalingData,
-    paperReference: 'McClean et al. (arxiv:1803.11173: "Barren plateaus in quantum neural network landscapes")',
-    insight: 'Haar-random initialization suffers exponential concentration O(2^-n), whereas Identity-Block initialization maintains polynomial trainability O(1/n).'
+    paperReference: 'McClean et al. (arXiv:1803.11173) & Grant et al. (arXiv:1903.05076) — Fair CZ-ladder comparison',
+    insight: 'Exact controlled comparison on identical CZ-ladder topology with Z₀Z₁ observable: McClean random QNN gradients vanish exponentially while Grant U·U† identity-block initialization preserves trainability.'
   };
 }
 

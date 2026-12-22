@@ -51,7 +51,23 @@ app.add_middleware(
 )
 
 from eda_router import router as eda_api_router
+from qml_datasets import router as qml_datasets_router
+from photonic_qonn import router as photonic_qonn_router
+from qiskit_ml_router import router as qiskit_ml_router
+from tfq_mnist_router import router as tfq_mnist_router
+from tfq_quantum_data_router import router as tfq_quantum_data_router
+from tfq_gradients_router import router as tfq_gradients_router
+from tfq_barren_plateaus_router import router as tfq_barren_plateaus_router
+from tfq_qcnn_router import router as tfq_qcnn_router
 app.include_router(eda_api_router)
+app.include_router(qml_datasets_router)
+app.include_router(photonic_qonn_router)
+app.include_router(qiskit_ml_router)
+app.include_router(tfq_mnist_router)
+app.include_router(tfq_quantum_data_router)
+app.include_router(tfq_gradients_router)
+app.include_router(tfq_barren_plateaus_router)
+app.include_router(tfq_qcnn_router)
 
 
 class ExecuteRequest(BaseModel):

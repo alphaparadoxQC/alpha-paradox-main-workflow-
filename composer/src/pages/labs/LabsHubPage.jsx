@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import UnifiedNavbar from '../../components/shared/UnifiedNavbar';
 import { useRoleStore, ROLES } from '../../stores/roleStore';
+import { ACADEMIC_TRACKS, SYLLABUS_MODULES } from '../../quantum-engine/labs/curriculum-tracks';
 import InstructorDashboardModal from '../../components/labs/common/InstructorDashboardModal';
 import EnterpriseDeploymentModal from '../../components/labs/common/EnterpriseDeploymentModal';
 import '../../styles/labs.css';
@@ -10,11 +11,14 @@ export default function LabsHubPage({ session }) {
   const navigate = useNavigate();
   const currentRole = useRoleStore(state =>state.currentRole);
   const setRole = useRoleStore(state =>state.setRole);
+  const academicTrack = useRoleStore(state =>state.academicTrack);
+  const setAcademicTrack = useRoleStore(state =>state.setAcademicTrack);
   const credits = useRoleStore(state =>state.credits);
   const profile = useRoleStore(state =>state.profile);
 
   const [instructorModalOpen, setInstructorModalOpen] = useState(false);
   const [deploymentModalOpen, setDeploymentModalOpen] = useState(false);
+  const [trackFilter, setTrackFilter] = useState('all'); // 'all' | 'btech' | 'mtech' | 'phd'
 
   const domainLabs = [
     {
@@ -94,6 +98,19 @@ export default function LabsHubPage({ session }) {
         { label: 'Decoders', val: 'MWPM / BP-OSD'},
         { label: 'Noise Sync', val: 'Custom / Hardware'}
       ]
+    },
+    {
+      id: 'algorithms',
+      title: 'Grover Search & Swap-Test Q-kNN Lab',
+      path: '/labs/algorithms',
+      domain: 'B.Tech Core Algorithms & Search',
+      tag: 'Grover O(√N) · 7Q CSWAP · Q-kNN',
+      description: 'Real N-qubit statevector Grover amplitude amplification vs O(N) classical linear search, plus explicit multi-qubit CSWAP Swap-Test Quantum k-Nearest Neighbors.',
+      kpis: [
+        { label: 'Database Size', val: 'Up to 256 States'},
+        { label: 'Speedup', val: 'O(√N) vs O(N)'},
+        { label: 'Q-kNN Verification', val: '7Q CSWAP'}
+      ]
     }
   ];
 
@@ -127,7 +144,7 @@ export default function LabsHubPage({ session }) {
           lineHeight: '1.6',
           margin: 0
         }}>
-          Explore 6 specialized, fully interactive quantum laboratories. Every workbench features real-time numerical simulation, classical baseline comparisons, interactive visualizers, and direct circuit export into Composer.
+          Explore {domainLabs.length} specialized, fully interactive university quantum laboratories across B.Tech, M.Tech, and PhD AI/ML curricula. Every workbench features exact numerical simulation, classical baseline comparisons, KaTeX lab manuals, and Composer export.
  </p>
 
         {/* Global Telemetry Metrics */}
@@ -140,7 +157,7 @@ export default function LabsHubPage({ session }) {
         }}>
  <div className="lab-kpi-box"style={{ width: '160px', textAlign: 'center'}}>
  <span className="lab-kpi-label">Active Workbenches</span>
- <span className="lab-kpi-value cyan">6 Labs</span>
+ <span className="lab-kpi-value cyan">{domainLabs.length} Labs</span>
  </div>
  <div className="lab-kpi-box"style={{ width: '160px', textAlign: 'center'}}>
  <span className="lab-kpi-label">Math Engines</span>
@@ -189,6 +206,32 @@ export default function LabsHubPage({ session }) {
                   }}
                 >
                   {r.badge}
+ </button>
+              ))}
+ </div>
+ </div>
+
+          {/* Academic Track Switcher */}
+ <div style={{ display: 'flex', alignItems: 'center', gap: '8px'}}>
+ <span style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', fontWeight: '600'}}>
+              SYLLABUS TRACK:
+ </span>
+ <div className="lab-toggle-group">
+              {Object.values(ACADEMIC_TRACKS).map(t =>(
+ <button
+                  key={t.id}
+                  className={`lab-toggle-btn ${academicTrack === t.id ? 'active': ''}`}
+                  onClick={() => {
+                    setAcademicTrack(t.id);
+                    setTrackFilter(t.id);
+                  }}
+                  style={{
+                    fontSize: '0.7rem',
+                    padding: '4px 10px',
+                    color: academicTrack === t.id ? 'var(--lab-cyan)' : ''
+                  }}
+                >
+                  {t.label}
  </button>
               ))}
  </div>
@@ -302,6 +345,91 @@ export default function LabsHubPage({ session }) {
  </div>
         ))}
  </main>
+
+      {/* IIT / NIT University Syllabus Matrix & Reality Check */}
+      <section style={{ maxWidth: '1240px', width: '100%', margin: '0 auto 3rem auto', padding: '0 2rem' }}>
+        <div className="lab-card" style={{ padding: '1.25rem' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px', marginBottom: '12px' }}>
+            <div>
+              <div style={{ fontSize: '1.05rem', fontWeight: '800', color: '#ffffff' }}>
+                IIT / NIT Quantum AI &amp; ML University Syllabus Matrix ({profile.courseCode})
+              </div>
+              <div style={{ fontSize: '0.74rem', color: 'var(--lab-text-secondary)', marginTop: '2px' }}>
+                Direct mapping from classical CS/AI bottlenecks to live interactive quantum labs &amp; KaTeX manuals inside every Guided Lab Drawer.
+              </div>
+            </div>
+            <div className="lab-toggle-group">
+              {[
+                { id: 'all', label: 'All Levels' },
+                { id: 'btech', label: 'B.Tech' },
+                { id: 'mtech', label: 'M.Tech' },
+                { id: 'phd', label: 'PhD' }
+              ].map(f => (
+                <button
+                  key={f.id}
+                  className={`lab-toggle-btn ${trackFilter === f.id ? 'active' : ''}`}
+                  onClick={() => setTrackFilter(f.id)}
+                  style={{ fontSize: '0.7rem', padding: '4px 10px' }}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{
+            marginBottom: '12px',
+            padding: '10px 12px',
+            borderRadius: '6px',
+            background: 'rgba(245, 158, 11, 0.08)',
+            border: '1px solid rgba(245, 158, 11, 0.3)',
+            fontSize: '0.72rem',
+            color: '#fde68a',
+            lineHeight: 1.45
+          }}>
+            <strong>Academic &amp; Faculty Reality Check:</strong> Theoretical exponential speedups (e.g., HHL, QPCA) assume efficient coherent QRAM state loading and low condition number κ. On NISQ simulators and hardware, well-tuned classical ML baselines remain competitive on standard tabular benchmarks—the genuine near-term frontier sits in quantum-native states, projected kernels, chemistry/materials, and hybrid QUBO optimization.
+          </div>
+
+          <div style={{ overflowX: 'auto' }}>
+            <table className="lab-table" style={{ fontSize: '0.74rem' }}>
+              <thead>
+                <tr>
+                  <th>Level</th>
+                  <th>Subject / Topic</th>
+                  <th>Classical Bottleneck</th>
+                  <th>Implemented Quantum Method</th>
+                  <th>Datasets</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {SYLLABUS_MODULES
+                  .filter(m => trackFilter === 'all' || m.track === trackFilter)
+                  .map(mod => (
+                    <tr key={mod.id}>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', textTransform: 'uppercase', color: mod.track === 'phd' ? 'var(--lab-amber)' : mod.track === 'mtech' ? 'var(--lab-emerald)' : 'var(--lab-cyan)', fontWeight: '700' }}>
+                        {mod.track}
+                      </td>
+                      <td style={{ fontWeight: '600', color: '#f4f4f5' }}>{mod.topic}</td>
+                      <td style={{ color: 'var(--lab-text-secondary)' }}>{mod.classicalWall}</td>
+                      <td style={{ color: '#e2e8f0' }}>{mod.quantumMethod}</td>
+                      <td style={{ fontSize: '0.68rem', color: 'var(--lab-text-muted)' }}>{mod.datasets}</td>
+                      <td>
+                        <button
+                          className="lab-action-btn primary"
+                          onClick={() => navigate(mod.route)}
+                          style={{ fontSize: '0.68rem', padding: '4px 10px', whiteSpace: 'nowrap' }}
+                        >
+                          Open Lab →
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
 
  <InstructorDashboardModal
         isOpen={instructorModalOpen}

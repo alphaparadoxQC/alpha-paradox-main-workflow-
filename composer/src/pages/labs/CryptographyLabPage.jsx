@@ -5,6 +5,7 @@ import GuidedLabDrawer from '../../components/labs/common/GuidedLabDrawer';
 import MetricKpiCard from '../../components/labs/common/MetricKpiCard';
 import UnifiedNavbar from '../../components/shared/UnifiedNavbar';
 import CryptographyExportModal from '../../components/labs/cryptography/CryptographyExportModal';
+import MTechQflPanel from '../../components/labs/cryptography/MTechQflPanel';
 import {
   simulateQkdProtocolAdvanced,
   simulateTelecomQkdLink,
@@ -394,11 +395,21 @@ export default function CryptographyLabPage({ session }) {
               >
                 Tab C: SeQUeNCe Repeaters
  </button>
+ <button
+                className={`lab-toggle-btn ${activeTab === 'qfl'? 'active': ''}`}
+                onClick={() =>setActiveTab('qfl')}
+              >
+                Tab D: Quantum Federated Learning
+ </button>
  </div>
  </div>
 
           {/* TAB A CONTROLS */}
-          {activeTab === 'qkd'? (
+          {activeTab === 'qfl' ? (
+            <div style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', lineHeight: 1.45 }}>
+              Configure institutional shards, federated FedAvg rounds, and BB84 eavesdropper checks inside the QFL panel on the right.
+            </div>
+          ) : activeTab === 'qkd'? (
  <>
  <div>
  <div className="lab-section-title">
@@ -835,7 +846,9 @@ export default function CryptographyLabPage({ session }) {
             )}
  </div>
 
-          {activeTab === 'qkd'? (
+          {activeTab === 'qfl' ? (
+            <MTechQflPanel />
+          ) : activeTab === 'qkd'? (
             /* TAB A: QKD SIMULATOR VIEW */
  <>
               {qkdMode === 'educational'? (

@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { ACADEMIC_TRACKS } from '../quantum-engine/labs/curriculum-tracks';
 
 export const ROLES = {
   student: {
@@ -44,21 +45,21 @@ export const ROLES = {
 
 const DEFAULT_PROFILE = {
   name: 'Aarav Sharma',
-  studentId: 'AP-MAKAUT-2026-042',
-  institution: 'Maulana Abul Kalam Azad University of Technology (MAKAUT)',
-  courseCode: 'QC-401: Quantum Information & Fault-Tolerant Architectures',
+  studentId: 'AP-IITKGP-2026-042',
+  institution: 'IIT / NIT National Quantum AI Curriculum Lab',
+  courseCode: ACADEMIC_TRACKS.btech.courseCode,
   instructorName: 'Prof. S. Bhattacharya'
 };
 
 const DEFAULT_CURRICULUM = [
   { week: 1, title: 'Algorithm Notebook & Circuit Composer', labRoute: '/composer', labId: 'circuit', unlocked: true, targetHours: 3 },
-  { week: 2, title: 'Quantum Machine Learning & Feature Maps', labRoute: '/labs/qml', labId: 'qml', unlocked: true, targetHours: 4 },
-  { week: 3, title: 'Molecular VQE & STO-3G Integrals', labRoute: '/labs/chemistry', labId: 'chemistry', unlocked: true, targetHours: 4 },
-  { week: 4, title: 'Combinatorial QAOA & QUBO Optimization', labRoute: '/labs/optimization', labId: 'optimization', unlocked: true, targetHours: 4 },
-  { week: 5, title: 'Quantum Risk & Amplitude Estimation', labRoute: '/labs/finance', labId: 'finance', unlocked: true, targetHours: 3 },
-  { week: 6, title: 'Quantum Cryptography, QKD & PQC CBOM', labRoute: '/labs/cryptography', labId: 'cryptography', unlocked: true, targetHours: 4 },
-  { week: 7, title: 'Surface Codes, MWPM Decoders & Fault Tolerance', labRoute: '/labs/qec-noise', labId: 'qec-noise', unlocked: true, targetHours: 5 },
-  { week: 8, title: 'Capstone: 1625-Qubit QLDPC vQPU Telemetry', labRoute: '/results', labId: 'hardware', unlocked: true, targetHours: 6 }
+  { week: 2, title: 'B.Tech QSVM, Grover Search & Q-kNN', labRoute: '/labs/algorithms', labId: 'algorithms', unlocked: true, targetHours: 4 },
+  { week: 3, title: 'Quantum ML: OvA, Data Re-Uploading, Q-Means & FRQI', labRoute: '/labs/qml', labId: 'qml', unlocked: true, targetHours: 5 },
+  { week: 4, title: 'M.Tech HHL/QSVT, QBM, DisCoCat QNLP & Robotics', labRoute: '/labs/optimization', labId: 'optimization', unlocked: true, targetHours: 5 },
+  { week: 5, title: 'Molecular VQE & Quantum Finance QAE', labRoute: '/labs/chemistry', labId: 'chemistry', unlocked: true, targetHours: 4 },
+  { week: 6, title: 'Quantum Federated Learning (QFL) + BB84 QKD', labRoute: '/labs/cryptography', labId: 'cryptography', unlocked: true, targetHours: 4 },
+  { week: 7, title: 'PhD Frontiers: QCBM, TDA, Tang & DQC PDEs', labRoute: '/labs/qml', labId: 'phd-qml', unlocked: true, targetHours: 5 },
+  { week: 8, title: 'AI-for-Quantum: ML QEC Decoders & RL Control', labRoute: '/labs/qec-noise', labId: 'qec-noise', unlocked: true, targetHours: 6 }
 ];
 
 const DEFAULT_COHORT = [
@@ -70,9 +71,16 @@ const DEFAULT_COHORT = [
   { id: 'STU-06', name: 'Vikram Patel', studentId: 'AP-MAKAUT-099', completedLabs: 6, totalScore: 92, grade: 'A', status: 'Active' }
 ];
 
+const initialTrack =
+  (typeof window !== 'undefined' && localStorage.getItem('ap_academic_track')) || 'btech';
+
 export const useRoleStore = create((set, get) => ({
   currentRole: (typeof window !== 'undefined' && localStorage.getItem('ap_user_role')) || 'student',
-  profile: DEFAULT_PROFILE,
+  academicTrack: ACADEMIC_TRACKS[initialTrack] ? initialTrack : 'btech',
+  profile: {
+    ...DEFAULT_PROFILE,
+    courseCode: (ACADEMIC_TRACKS[initialTrack] || ACADEMIC_TRACKS.btech).courseCode
+  },
   credits: 85,
   maxCredits: 100,
   curriculum: DEFAULT_CURRICULUM,
@@ -82,6 +90,20 @@ export const useRoleStore = create((set, get) => ({
     { id: 'AP-8492', lab: 'QEC & Noise', status: 'Completed', latencyMs: 142, creditsDeducted: 5, timestamp: Date.now() - 60000 },
     { id: 'AP-8491', lab: 'Quantum Chemistry', status: 'Completed', latencyMs: 310, creditsDeducted: 5, timestamp: Date.now() - 180000 }
   ],
+
+  setAcademicTrack: (track) => {
+    if (!ACADEMIC_TRACKS[track]) return;
+    if (typeof window !== 'undefined') {
+      localStorage.setItem('ap_academic_track', track);
+    }
+    set(state => ({
+      academicTrack: track,
+      profile: {
+        ...state.profile,
+        courseCode: ACADEMIC_TRACKS[track].courseCode
+      }
+    }));
+  },
 
   setRole: (role) => {
     if (!ROLES[role]) return;

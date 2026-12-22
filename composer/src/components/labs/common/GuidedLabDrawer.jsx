@@ -1,8 +1,32 @@
 import React, { useState } from 'react';
 import { useRoleStore } from '../../../stores/roleStore';
+import { ACADEMIC_TRACKS } from '../../../quantum-engine/labs/curriculum-tracks';
+import LabKatexManual from './LabKatexManual';
+
+function inferLabId(labName = '') {
+  if (typeof window !== 'undefined') {
+    const path = window.location.pathname;
+    if (path.includes('/labs/algorithms')) return 'algorithms';
+    if (path.includes('/labs/optimization')) return 'optimization';
+    if (path.includes('/labs/cryptography')) return 'cryptography';
+    if (path.includes('/labs/qec-noise')) return 'qec-noise';
+    if (path.includes('/labs/chemistry')) return 'chemistry';
+    if (path.includes('/labs/finance')) return 'finance';
+    if (path.includes('/labs/qml')) return 'qml';
+  }
+  const lower = labName.toLowerCase();
+  if (lower.includes('error') || lower.includes('qec')) return 'qec-noise';
+  if (lower.includes('optim')) return 'optimization';
+  if (lower.includes('crypt')) return 'cryptography';
+  if (lower.includes('chem')) return 'chemistry';
+  if (lower.includes('finan')) return 'finance';
+  if (lower.includes('algorithm') || lower.includes('grover')) return 'algorithms';
+  return 'qml';
+}
 
 export default function GuidedLabDrawer({
   labName,
+  labId = null,
   presets = [],
   activePresetId,
   onSelectPreset,
@@ -14,9 +38,12 @@ export default function GuidedLabDrawer({
 }) {
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [certificateModalOpen, setCertificateModalOpen] = useState(false);
+  const [drawerTab, setDrawerTab] = useState('checklist'); // 'checklist' | 'manual'
 
   const profile = useRoleStore(state =>state.profile);
+  const academicTrack = useRoleStore(state =>state.academicTrack);
   const addSubmission = useRoleStore(state =>state.addSubmission);
+  const resolvedLabId = labId || inferLabId(labName);
 
   const passedCount = steps.filter(s =>s.pass).length;
   const gradePercent = steps.length >0 ? Math.round((passedCount / steps.length) * 100) : 0;
@@ -107,10 +134,33 @@ export default function GuidedLabDrawer({
  <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-text-primary)'}}>{profile.studentId}</span>
  </div>
  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px'}}>
- <span style={{ color: 'var(--lab-text-secondary)'}}>Course:</span>
- <span style={{ color: 'var(--lab-emerald)'}}>QC-401 (MAKAUT)</span>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Track:</span>
+ <span style={{ color: 'var(--lab-emerald)', fontWeight: '600'}}>{(ACADEMIC_TRACKS[academicTrack] || ACADEMIC_TRACKS.btech).label}</span>
  </div>
  </div>
+
+        {/* Drawer Mode Switch: Auto-Grader vs KaTeX Lab Manual & Viva */}
+        <div className="lab-toggle-group" style={{ margin: '2px 0' }}>
+          <button
+            className={`lab-toggle-btn ${drawerTab === 'checklist' ? 'active' : ''}`}
+            onClick={() => setDrawerTab('checklist')}
+            style={{ flex: 1, fontSize: '0.68rem', padding: '5px 6px' }}
+          >
+            Auto-Grader Checklist
+          </button>
+          <button
+            className={`lab-toggle-btn ${drawerTab === 'manual' ? 'active' : ''}`}
+            onClick={() => setDrawerTab('manual')}
+            style={{ flex: 1, fontSize: '0.68rem', padding: '5px 6px', color: drawerTab === 'manual' ? 'var(--lab-cyan)' : '' }}
+          >
+            KaTeX Manual &amp; Viva
+          </button>
+        </div>
+
+        {drawerTab === 'manual' ? (
+          <LabKatexManual labId={resolvedLabId} />
+        ) : (
+          <>
 
         {/* Preset Selector */}
  <div className="lab-card"style={{ padding: '0.8rem 1rem'}}>
@@ -182,6 +232,8 @@ export default function GuidedLabDrawer({
  </div>
           ))}
  </div>
+          </>
+        )}
 
         {/* Export Report Actions */}
  <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: '6px'}}>

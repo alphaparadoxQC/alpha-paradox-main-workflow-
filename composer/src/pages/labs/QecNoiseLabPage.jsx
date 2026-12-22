@@ -5,6 +5,7 @@ import GuidedLabDrawer from '../../components/labs/common/GuidedLabDrawer';
 import MetricKpiCard from '../../components/labs/common/MetricKpiCard';
 import UnifiedNavbar from '../../components/shared/UnifiedNavbar';
 import QecExportModal from '../../components/labs/qec/QecExportModal';
+import AiForQuantumPanel from '../../components/labs/qec/AiForQuantumPanel';
 import {
   generateSurfaceCodeLattice,
   generateColorCodeLattice,
@@ -769,6 +770,12 @@ export default function QecNoiseLabPage({ session }) {
               onClick={() =>setActiveTab('stim-crumble')}
             >
                Tab D: Stim DEM & Crumble Tableau
+ </button>
+ <button
+              className={`lab-tab ${activeTab === 'ai-quantum'? 'active': ''}`}
+              onClick={() =>setActiveTab('ai-quantum')}
+            >
+               Tab E: AI-for-Quantum (ML QEC &amp; RL Control)
  </button>
  </div>
 
@@ -1771,7 +1778,7 @@ export default function QecNoiseLabPage({ session }) {
                 )}
  </div>
  </>
-          ) : (
+          ) : activeTab === 'stim-crumble' ? (
  <>
               {/* Tab D: Stim DEM & Crumble Tableau */}
  <div className="lab-kpi-grid">
@@ -2228,6 +2235,8 @@ export default function QecNoiseLabPage({ session }) {
  </div>
  </div>
  </>
+          ) : (
+            <AiForQuantumPanel />
           )}
  </main>
  </div>
