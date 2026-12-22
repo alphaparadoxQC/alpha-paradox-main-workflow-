@@ -651,3 +651,23 @@ export async function runBackendVariationalIrisBinary(payload) {
   }
   throw lastErr || new Error('Python Variational Iris Binary endpoint /api/qml/variational/iris-binary unavailable.');
 }
+
+export async function runBackendEnsembleMultiQpu(payload) {
+  const endpoints = getBackendEndpoints('/api/qml/ensemble/run');
+  let lastErr = null;
+  for (const url of endpoints) {
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (resp.ok) return await resp.json();
+      const errJson = await resp.json().catch(() => ({}));
+      lastErr = new Error(errJson.detail || `HTTP ${resp.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('Python Multi-QPU Ensemble endpoint /api/qml/ensemble/run unavailable.');
+}

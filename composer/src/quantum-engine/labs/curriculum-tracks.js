@@ -31,9 +31,9 @@ export const SYLLABUS_MODULES = [
   {
     id: 'bt-qsvm',
     track: 'btech',
-    topic: 'SVMs, Kernel Methods & Variational Classifiers',
+    topic: 'SVMs, Kernel Methods, Ensembles & Variational Classifiers',
     classicalWall: 'Explicitly mapping inputs into exponentially large feature spaces blows up classical inner products.',
-    quantumMethod: 'QSVM / PQK 1-RDM Kernels, Möttönen Amplitude Iris, Multiclass OvA Margin & Data Re-Uploading.',
+    quantumMethod: 'QSVM / PQK 1-RDM Kernels, Möttönen Iris, Multiclass OvA, Data Re-Uploading & Multi-QPU Ensemble.',
     labId: 'qml',
     route: '/labs/qml',
     datasets: 'PennyLane QML Benchmarks, UCI Iris (#53), OpenML-CC18'
@@ -234,6 +234,10 @@ $$\\boldsymbol{\\delta}^* = \\arg\\max_{\\|\\boldsymbol{\\delta}\\|_\\infty \\le
       {
         q: 'Why must latent padding dimensions λ be added before L2 normalization in Möttönen Amplitude Encoding (2D Iris)?',
         a: 'Normalizing a 2D vector [x₀, x₁] directly projects every point onto the unit circle (angle only), erasing vector magnitude/length information. Appending constant latent dimensions [x₀, x₁, λ, λ] embeds magnitude differences into the polar Möttönen angles β₂ before L2 normalization.'
+      },
+      {
+        q: 'Why can a confidence-gated ensemble of two heterogeneous 4-qubit QPUs outperform both individual QPUs on 3-class Iris?',
+        a: 'Selecting the QPU with highest peak softmax confidence allows each device topology (e.g. CZ Hub vs CZ Star) to specialize on distinct classes or overlapping PCA regions, reducing bias and outperforming either standalone QPU while evaluating in parallel.'
       },
       {
         q: 'How does Ewin Tang’s FKV dequantization constrain claimed exponential QML speedups?',

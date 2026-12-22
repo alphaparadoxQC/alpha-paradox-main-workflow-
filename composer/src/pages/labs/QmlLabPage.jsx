@@ -73,6 +73,7 @@ import MTechQmlWorkbench from '../../components/labs/qml/MTechQmlWorkbench';
 import PhdFrontiersQmlWorkbench from '../../components/labs/qml/PhdFrontiersQmlWorkbench';
 import LowDepthFrqiWorkbench from '../../components/labs/qml/LowDepthFrqiWorkbench';
 import AdversarialQmlWorkbench from '../../components/labs/qml/AdversarialQmlWorkbench';
+import EnsembleMultiQpuWorkbench from '../../components/labs/qml/EnsembleMultiQpuWorkbench';
 import TfqSuiteWorkbench from '../../components/labs/qml/TfqSuiteWorkbench';
 import QiskitMlWorkbench from '../../components/labs/qml/QiskitMlWorkbench';
 import '../../styles/labs.css';
@@ -915,6 +916,13 @@ export default function QmlLabPage({ session }) {
                 Adversarial QML (FGSM · PGD · Defense)
               </button>
               <button
+                className={`lab-toggle-btn ${activeTab === 'ensemble' ? 'active' : ''}`}
+                onClick={() => setActiveTab('ensemble')}
+                style={{ textAlign: 'left', padding: '6px 10px' }}
+              >
+                Multi-QPU Ensemble (QPU 0 + QPU 1)
+              </button>
+              <button
                 className={`lab-toggle-btn ${activeTab === 'gradients' ? 'active' : ''}`}
                 onClick={() => setActiveTab('gradients')}
                 style={{ textAlign: 'left', padding: '6px 10px' }}
@@ -1295,6 +1303,17 @@ export default function QmlLabPage({ session }) {
             </div>
           )}
 
+          {activeTab === 'ensemble' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div className="lab-section-title">
+                <span>Multi-QPU Quantum Ensemble</span>
+              </div>
+              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
+                Parallel heterogeneous 4Q circuits (Rigetti-style CZ Hub + Qiskit-style CZ Star) on 2D PCA Iris [−π, π] with confidence-gated QPU specialization.
+              </p>
+            </div>
+          )}
+
           {activeTab === 'quanvolution' && (
             <>
               <div>
@@ -1489,6 +1508,12 @@ export default function QmlLabPage({ session }) {
               <span>Adversarial QML (FGSM · PGD · Defense)</span>
             </button>
             <button
+              className={`qml-mode-tab ${activeTab === 'ensemble' ? 'active' : ''}`}
+              onClick={() => setActiveTab('ensemble')}
+            >
+              <span>Multi-QPU Ensemble (4Q+4Q)</span>
+            </button>
+            <button
               className={`qml-mode-tab ${activeTab === 'gradients' ? 'active' : ''}`}
               onClick={() => setActiveTab('gradients')}
             >
@@ -1530,6 +1555,8 @@ export default function QmlLabPage({ session }) {
                           ? 'Low-Depth Image Guide: 11Q FRQI/MCRQI, Mixed-Canonical MPS, Fidelity Histograms & SO(4) VQC Classifier'
                           : activeTab === 'adversarial'
                             ? 'Adversarial QML Guide: White-Box FGSM/PGD Input Perturbations, Fixed Retraining & Lipschitz Regularization'
+                            : activeTab === 'ensemble'
+                              ? 'Multi-QPU Ensemble Guide: Heterogeneous 4Q Circuits, Parallel Execution & Confidence-Gated QPU Specialization'
                           : activeTab === 'phd'
                             ? 'PhD Frontiers Guide: QCBM Sampling, LGZ Topological Homology, Tang Dequantization, DQC PDEs, EWC Continual Learning & QAE Shapley'
                             : activeTab === 'tfq_suite'
@@ -1573,6 +1600,12 @@ export default function QmlLabPage({ session }) {
                     <div><strong style={{ color: '#f4f4f5' }}>1. PlusMinus &amp; Re-Uploading:</strong> Trains an N-qubit StronglyEntanglingLayers classifier (`weights * x + bias`) on 16×16 symbols (`−`, `+`, `⊢`, `⊣`) with 4 Pauli-Z logits.</div>
                     <div><strong style={{ color: '#f4f4f5' }}>2. White-Box PGD / FGSM:</strong> Backpropagates single-pass adjoint gradients ∇ₓℒ to craft L∞-bounded pixel noise δ (`‖δ‖∞ ≤ ε`) that fools clean quantum &amp; classical models.</div>
                     <div><strong style={{ color: '#f4f4f5' }}>3. Defense &amp; Sweep:</strong> Applies Fixed Adversarial Retraining + Lipschitz weight decay `λ‖W‖²` and compares ε-robustness against a Classical MLP.</div>
+                  </>
+                ) : activeTab === 'ensemble' ? (
+                  <>
+                    <div><strong style={{ color: '#f4f4f5' }}>1. Iris PCA [−π, π]:</strong> Projects 150×4 Iris features into 2D PCA space, rescales to [−π, π] for RX angle encoding across 4 qubits (125 train / 25 test).</div>
+                    <div><strong style={{ color: '#f4f4f5' }}>2. Heterogeneous QPUs:</strong> QPU 0 (CZ Hub) and QPU 1 (CZ Star) run concurrently and emit 3 Pauli-Z logits fed into softmax probabilities.</div>
+                    <div><strong style={{ color: '#f4f4f5' }}>3. Confidence Gating:</strong> Selects the QPU with highest peak softmax confidence—driving spontaneous class specialization so the ensemble beats both QPUs.</div>
                   </>
                 ) : activeTab === 'quanvolution' ? (
                   <>
@@ -1632,6 +1665,10 @@ export default function QmlLabPage({ session }) {
 
           {activeTab === 'adversarial' && (
             <AdversarialQmlWorkbench />
+          )}
+
+          {activeTab === 'ensemble' && (
+            <EnsembleMultiQpuWorkbench />
           )}
 
           {activeTab === 'tfq_suite' && (
@@ -2009,6 +2046,17 @@ export default function QmlLabPage({ session }) {
               </div>
               <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
                 White-box FGSM &amp; PGD (L∞) attacks via input-gradient adjoint ∇ₓℒ on PlusMinus 16×16 StronglyEntanglingLayers, Fixed Adversarial Retraining, Lipschitz Regularization &amp; Classical MLP robustness sweep.
+              </p>
+            </div>
+          )}
+
+          {activeTab === 'ensemble' && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              <div className="lab-section-title">
+                <span>Multi-QPU Quantum Ensemble</span>
+              </div>
+              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
+                Parallel heterogeneous 4Q circuits (Rigetti-style CZ Hub + Qiskit-style CZ Star) on 2D PCA Iris [−π, π] with confidence-gated QPU specialization.
               </p>
             </div>
           )}
