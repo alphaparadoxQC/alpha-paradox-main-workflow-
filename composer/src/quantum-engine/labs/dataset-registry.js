@@ -14,6 +14,7 @@
 
 import { applyScaler } from './qml-engine.js';
 import { getUciIrisMulticlassData, UCI_IRIS_CLASS_NAMES, UCI_IRIS_FEATURE_NAMES, getParity4BitData } from './variational-classifiers.js';
+import { buildApiUrls } from './universal-labs-api.js';
 
 export const PRIMARY_QML_SOURCES = [
   {
@@ -95,12 +96,7 @@ export const PRIMARY_QML_SOURCES = [
 ];
 
 function getBackendEndpoints(path) {
-  const envUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) || '';
-  const list = [];
-  if (envUrl) list.push(`${envUrl.replace(/\/$/, '')}${path}`);
-  list.push(path);
-  list.push(`http://127.0.0.1:8000${path}`);
-  return [...new Set(list)];
+  return buildApiUrls(path);
 }
 
 export async function fetchQmlDatasetFromSource({

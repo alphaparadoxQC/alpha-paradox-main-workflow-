@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { inspectUploadedFiles, prepareIngestedArtifact } from '../../../quantum-engine/labs/universal-labs-api';
+import { getSavedBackendUrl, setSavedBackendUrl, inspectUploadedFiles, prepareIngestedArtifact } from '../../../quantum-engine/labs/universal-labs-api';
 import { useResearchArtifact } from './ResearchArtifactContext';
 
 const ALL_ACCEPTED_EXTENSIONS =
@@ -86,6 +86,8 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [inspection, setInspection] = useState(null);
+  const [backendUrlInput, setBackendUrlInput] = useState(() => getSavedBackendUrl());
+  const [backendSavedMsg, setBackendSavedMsg] = useState(null);
 
   // Tabular mapping controls
   const [targetCol, setTargetCol] = useState('');
@@ -192,6 +194,28 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
         </div>
 
         <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', padding: '8px 10px', borderRadius: '6px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
+            <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: '600' }}>FastAPI Backend URL:</span>
+            <input
+              type="text"
+              value={backendUrlInput}
+              onChange={(e) => setBackendUrlInput(e.target.value)}
+              placeholder="e.g. https://your-tunnel-or-server.example.com (blank = auto/localhost)"
+              style={{ flex: 1, minWidth: '220px', background: '#050507', border: '1px solid var(--lab-border)', color: '#f8fafc', borderRadius: '4px', padding: '4px 8px', fontSize: '0.7rem', fontFamily: 'var(--lab-font-mono)' }}
+            />
+            <button
+              type="button"
+              className="lab-toggle-btn"
+              onClick={() => {
+                setSavedBackendUrl(backendUrlInput);
+                setBackendSavedMsg(backendUrlInput.trim() ? `Saved: ${backendUrlInput.trim()}` : 'Reset to auto-detect');
+              }}
+              style={{ fontSize: '0.68rem', padding: '4px 10px' }}
+            >
+              Save URL
+            </button>
+            {backendSavedMsg && <span style={{ fontSize: '0.64rem', color: '#34d399' }}>{backendSavedMsg}</span>}
+          </div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
             <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)' }}>
               Modality Hint:

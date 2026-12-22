@@ -3,14 +3,47 @@
  * Connects React labs to /api/ingest/*, /api/labs/{btech,mtech,phd}/*, /api/labs/predict, and /api/runs/{id}/export
  */
 
-function buildApiUrls(path) {
+const BACKEND_STORAGE_KEY = 'ALPHA_BACKEND_URL';
+
+export function getSavedBackendUrl() {
+  try {
+    return (typeof window !== 'undefined' && window.localStorage?.getItem(BACKEND_STORAGE_KEY)) || '';
+  } catch {
+    return '';
+  }
+}
+
+export function setSavedBackendUrl(url) {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const cleaned = (url || '').trim().replace(/\/$/, '');
+      if (cleaned) window.localStorage.setItem(BACKEND_STORAGE_KEY, cleaned);
+      else window.localStorage.removeItem(BACKEND_STORAGE_KEY);
+    }
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function isLocalBrowserHost() {
+  if (typeof window === 'undefined') return true;
+  const h = window.location.hostname;
+  return h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || window.location.protocol === 'http:';
+}
+
+export function buildApiUrls(path) {
   const envUrl = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL) || '';
+  const savedUrl = getSavedBackendUrl();
   const urls = [];
+  if (savedUrl) urls.push(`${savedUrl.replace(/\/$/, '')}${path}`);
   if (envUrl) urls.push(`${envUrl.replace(/\/$/, '')}${path}`);
   urls.push(path);
-  urls.push(`http://127.0.0.1:8000${path}`);
-  urls.push(`http://localhost:8000${path}`);
-  return urls;
+  // Avoid mixed-content Safari "Load failed" errors on remote HTTPS static hosts unless localhost/http
+  if (isLocalBrowserHost()) {
+    urls.push(`http://127.0.0.1:8000${path}`);
+    urls.push(`http://localhost:8000${path}`);
+  }
+  return [...new Set(urls)];
 }
 
 async function fetchWithFallback(path, options = {}) {
@@ -19,6 +52,12 @@ async function fetchWithFallback(path, options = {}) {
   for (const url of urls) {
     try {
       const resp = await fetch(url, options);
+      const ct = (resp.headers.get('content-type') || '').toLowerCase();
+      // Ignore Netlify SPA HTML catch-all responses for /api/*
+      if (ct.includes('text/html')) {
+        lastErr = new Error('Remote host returned HTML instead of FastAPI JSON.');
+        continue;
+      }
       if (resp.ok) {
         return await resp.json();
       }
@@ -27,6 +66,9 @@ async function fetchWithFallback(path, options = {}) {
     } catch (e) {
       lastErr = e;
     }
+  }
+  if (!isLocalBrowserHost() && !getSavedBackendUrl() && !(typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL)) {
+    throw new Error('No FastAPI backend URL connected to this HTTPS site. Open http://localhost:5173 locally or set your HTTPS FastAPI URL in Universal Custom Studio.');
   }
   throw lastErr || new Error(`FastAPI endpoint ${path} unavailable.`);
 }
@@ -76,6 +118,8 @@ export async function downloadRunArtifact(runId, kind) {
   for (const url of urls) {
     try {
       const resp = await fetch(url);
+      const ct = (resp.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('text/html')) continue;
       if (resp.ok) {
         const blob = await resp.blob();
         const disp = resp.headers.get('content-disposition') || '';
