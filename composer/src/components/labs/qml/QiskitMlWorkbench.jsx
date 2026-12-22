@@ -15,6 +15,8 @@ import QiskitQcnnTab from './QiskitQcnnTab';
 import QiskitEffectiveDimensionTab from './QiskitEffectiveDimensionTab';
 import QiskitCheckpointResumeTab from './QiskitCheckpointResumeTab';
 import QiskitTorchConnectorTab from './QiskitTorchConnectorTab';
+import QiskitTorchQganTab from './QiskitTorchQganTab';
+import QiskitBayesianTab from './QiskitBayesianTab';
 
 function Pixel4x4Card({ title, grid, accent = '#38bdf8' }) {
   return (
@@ -52,8 +54,8 @@ function Pixel4x4Card({ title, grid, accent = '#38bdf8' }) {
 }
 
 export default function QiskitMlWorkbench() {
-  const [subMode, setSubMode] = useState('real02a'); // 'real02a' | 'pegasos07' | 'qkt08' | 'qcnn11' | 'ed10' | 'ckpt09' | 'torch05' | 'vqr' | 'kernel' | 'vqc' | 'autoencoder'
-  const isSelfManagedTab = ['real02a', 'pegasos07', 'qkt08', 'qcnn11', 'ed10', 'ckpt09', 'torch05'].includes(subMode);
+  const [subMode, setSubMode] = useState('real02a'); // 'real02a' | 'pegasos07' | 'qkt08' | 'qcnn11' | 'ed10' | 'ckpt09' | 'torch05' | 'qgan04' | 'qbi13' | 'vqr' | 'kernel' | 'vqc' | 'autoencoder'
+  const isSelfManagedTab = ['real02a', 'pegasos07', 'qkt08', 'qcnn11', 'ed10', 'ckpt09', 'torch05', 'qgan04', 'qbi13'].includes(subMode);
 
   // 1. VQR
   const [vqrFunc, setVqrFunc] = useState('sin');
@@ -91,7 +93,7 @@ export default function QiskitMlWorkbench() {
     }
     const timer = setTimeout(() => {
       setBackendStatus(null);
-      if (['real02a', 'pegasos07', 'qkt08', 'qcnn11', 'ed10', 'ckpt09', 'torch05'].includes(subMode)) return;
+      if (['real02a', 'pegasos07', 'qkt08', 'qcnn11', 'ed10', 'ckpt09', 'torch05', 'qgan04', 'qbi13'].includes(subMode)) return;
       if (subMode === 'vqr') setVqrRes(runQiskitVqrRegression({ funcType: vqrFunc, reps: vqrReps, optimizer: vqrOpt }));
       else if (subMode === 'kernel') setKernRes(runQiskitKernelSuite({ nSamples, zzReps, entanglement }));
       else if (subMode === 'vqc') setVqcRes(runQiskitVqcIris({ zzReps: vqcZzReps, ansatzReps: vqcAnsatzReps, optimizer: vqcOpt }));
@@ -153,6 +155,12 @@ export default function QiskitMlWorkbench() {
             <button className={`lab-toggle-btn ${subMode === 'torch05' ? 'active' : ''}`} onClick={() => setSubMode('torch05')}>
               05. PyTorch TorchConnector
             </button>
+            <button className={`lab-toggle-btn ${subMode === 'qgan04' ? 'active' : ''}`} onClick={() => setSubMode('qgan04')}>
+              04b. PyTorch qGAN
+            </button>
+            <button className={`lab-toggle-btn ${subMode === 'qbi13' ? 'active' : ''}`} onClick={() => setSubMode('qbi13')}>
+              13. Quantum Bayesian Net
+            </button>
             <button className={`lab-toggle-btn ${subMode === 'autoencoder' ? 'active' : ''}`} onClick={() => setSubMode('autoencoder')}>
               12. Quantum Autoencoder (Swap-Test Denoising)
             </button>
@@ -200,6 +208,12 @@ export default function QiskitMlWorkbench() {
 
       {/* 05. PYTORCH TORCH CONNECTOR */}
       {subMode === 'torch05' && <QiskitTorchConnectorTab />}
+
+      {/* 04b. PYTORCH QGAN */}
+      {subMode === 'qgan04' && <QiskitTorchQganTab />}
+
+      {/* 13. QUANTUM BAYESIAN INFERENCE */}
+      {subMode === 'qbi13' && <QiskitBayesianTab />}
 
       {/* 12. QUANTUM AUTOENCODER */}
       {subMode === 'autoencoder' && (

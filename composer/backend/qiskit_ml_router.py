@@ -38,6 +38,12 @@ from qiskit_phase3_labs import (
     run_effective_dimension_lab,
     run_torch_connector_lab,
 )
+from qiskit_phase4_labs import (
+    QBayesianInferenceRequest,
+    TorchQganRequest,
+    run_qbayesian_inference_lab,
+    run_torch_qgan_lab,
+)
 
 router = APIRouter(prefix="/api/qml/qiskit", tags=["Qiskit Machine Learning"])
 alias_router = APIRouter(prefix="/api/qiskit-ml", tags=["Qiskit Machine Learning"])
@@ -463,3 +469,17 @@ def run_qiskit_checkpoint_endpoint(req: CheckpointResumeRequest) -> dict[str, An
 def run_qiskit_torch_connector_endpoint(req: TorchConnectorRequest) -> dict[str, Any]:
     """Tutorial 05: PyTorch + TorchConnector Hybrid QNN vs Classical PyTorch."""
     return run_torch_connector_lab(req)
+
+
+@router.post("/torch-qgan")
+@alias_router.post("/torch-qgan")
+def run_qiskit_torch_qgan_endpoint(req: TorchQganRequest) -> dict[str, Any]:
+    """Tutorial 04_torch_qgan: PyTorch qGAN Generator vs Classical MLP Generator."""
+    return run_torch_qgan_lab(req)
+
+
+@router.post("/bayesian-inference")
+@alias_router.post("/bayesian-inference")
+def run_qiskit_qbayesian_endpoint(req: QBayesianInferenceRequest) -> dict[str, Any]:
+    """Tutorial 13: Quantum Bayesian Inference vs Classical Exact Enumeration."""
+    return run_qbayesian_inference_lab(req)
