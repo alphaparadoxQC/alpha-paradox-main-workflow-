@@ -40,3 +40,6 @@ trimesh
 meshio
 onnxruntime
 python-multipart
+pillow
+h5py
+pyyaml

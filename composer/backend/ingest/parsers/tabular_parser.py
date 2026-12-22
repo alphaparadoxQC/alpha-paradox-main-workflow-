@@ -10,7 +10,10 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
-import yaml
+try:
+    import yaml
+except ImportError:
+    yaml = None
 
 
 def _df_to_inspection(df: pd.DataFrame, filename: str) -> Dict[str, Any]:
@@ -87,6 +90,8 @@ def parse_tabular_bytes(filename: str, content: bytes) -> Dict[str, Any]:
         else:
             df = pd.json_normalize(obj)
     elif ext in (".yaml", ".yml"):
+        if yaml is None:
+            raise RuntimeError("PyYAML is required for YAML files. Install it with: pip install pyyaml")
         obj = yaml.safe_load(content.decode("utf-8"))
         df = pd.DataFrame(obj if isinstance(obj, list) else [obj])
     elif ext == ".log":

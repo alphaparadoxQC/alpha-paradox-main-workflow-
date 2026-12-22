@@ -8,7 +8,11 @@ import json
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
-from PIL import Image, ImageDraw
+try:
+    from PIL import Image, ImageDraw
+except ImportError:
+    Image = None
+    ImageDraw = None
 
 
 def rows_to_csv_bytes(headers: List[str], rows: List[List[Any]]) -> bytes:
@@ -30,6 +34,8 @@ def matrix_to_csv_bytes(matrix: List[List[Any]], prefix: str = "col") -> bytes:
 
 def grid_to_png_bytes(grid: List[List[float]], scale: int = 16, colormap: str = "cyan_mask") -> bytes:
     """Render a normalized 2D scalar array or binary mask to crisp upscaled PNG bytes."""
+    if Image is None:
+        raise RuntimeError("Pillow is required for PNG export. Install it with: pip install pillow")
     arr = np.asarray(grid, dtype=float)
     if arr.ndim != 2 or arr.size == 0:
         arr = np.zeros((16, 16), dtype=float)
@@ -61,6 +67,8 @@ def frames_to_gif_bytes(
     cell_px: int = 44,
 ) -> bytes:
     """Render QRL gridworld rollout trajectory into an animated GIF."""
+    if Image is None or ImageDraw is None:
+        raise RuntimeError("Pillow is required for GIF export. Install it with: pip install pillow")
     frames: List[Image.Image] = []
     traj = trajectory or [[0, 0]]
     hazard_set = {(int(r), int(c)) for r, c in hazards}

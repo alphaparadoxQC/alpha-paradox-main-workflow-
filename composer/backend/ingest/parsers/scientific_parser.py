@@ -6,11 +6,17 @@ import io
 from pathlib import Path
 from typing import Any, Dict, List
 
-import h5py
+try:
+    import h5py
+except ImportError:
+    h5py = None
 import numpy as np
 import scipy.io
 import scipy.sparse
-import torch
+try:
+    import torch
+except ImportError:
+    torch = None
 
 
 def _safe_2d_or_nd(arr: np.ndarray) -> np.ndarray:
@@ -50,6 +56,8 @@ def parse_scientific_bytes(filename: str, content: bytes) -> Dict[str, Any]:
             mat = mat.toarray()
         arrays["A"] = np.asarray(mat, dtype=float)
     elif ext in (".h5", ".hdf5"):
+        if h5py is None:
+            raise RuntimeError("h5py is required for .h5/.hdf5 files. Install it with: pip install h5py")
         with h5py.File(io.BytesIO(content), "r") as hf:
             def _visit(name, obj):
                 if isinstance(obj, h5py.Dataset) and len(arrays) < 8:
@@ -60,6 +68,8 @@ def parse_scientific_bytes(filename: str, content: bytes) -> Dict[str, Any]:
             hf.visititems(_visit)
             meta["h5_keys"] = list(arrays.keys())
     elif ext == ".pt":
+        if torch is None:
+            raise RuntimeError("PyTorch is required for .pt files. Install it with: pip install torch")
         obj = torch.load(io.BytesIO(content), map_location="cpu", weights_only=True)
         if isinstance(obj, torch.Tensor):
             arrays["primary"] = _safe_2d_or_nd(obj.detach().numpy())

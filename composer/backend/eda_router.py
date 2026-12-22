@@ -590,50 +590,107 @@ async def render_q3d(state: EdaState):
 
 @router.post("/render_gmsh")
 async def render_gmsh(state: EdaState):
-    """
-    Generate 3D finite-element mesh using QGmshRenderer.
-    """
+    """Generate a real 3D finite-element mesh using QGmshRenderer and return real stats + .msh metadata."""
     try:
+        import os
         import sys
+        import tempfile
         if '.' not in sys.path:
             sys.path.append('.')
-        import alpha_metal
-        from alpha_metal.designs import DesignPlanar
-        
-        design = DesignPlanar()
+        import gmsh
+        from alpha_metal.designs import MultiPlanar
+        from alpha_metal.renderers.renderer_gmsh.gmsh_renderer import QGmshRenderer
+
+        design = MultiPlanar()
         comp_names = [comp.get('name', f"Comp_{comp.get('id')}") for comp in state.components]
         build_components_from_state(design, state)
         design.rebuild()
-        
-        gmsh_available = False
+
+        if len(design.components) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Design has 0 valid components to mesh. Add at least one qubit or CPW component first.",
+            )
+
+        renderer = None
+        msh_size_bytes = 0
+        temp_msh = None
         try:
-            import gmsh
-            gmsh_available = True
-        except Exception:
-            gmsh_available = False
-            
+            # Initialize Gmsh with interruptible=False so it works inside FastAPI worker threads
+            if gmsh.isInitialized():
+                gmsh.finalize()
+            gmsh.initialize(interruptible=False)
+            renderer = QGmshRenderer(design=design, initiate=False)
+            renderer.initiated = True
+            # Apply reasonable default mesh sizes so interactive API calls finish quickly
+            opts = state.options or {}
+            mesh_opts = opts.get("mesh", {}) if isinstance(opts, dict) else {}
+            if "max_size" in mesh_opts:
+                renderer.options.mesh.max_size = str(mesh_opts["max_size"])
+            if "min_size" in mesh_opts:
+                renderer.options.mesh.min_size = str(mesh_opts["min_size"])
+            renderer.options.mesh.num_threads = 4
+            renderer.options.outer_face_groups = True
+
+            renderer.render_design(mesh_geoms=True)
+            renderer.add_mesh(dim=3)
+
+            node_tags, _, _ = gmsh.model.mesh.getNodes()
+            nodes_count = int(len(node_tags))
+
+            tri_tags, _ = gmsh.model.mesh.getElementsByType(2)
+            tet_tags, _ = gmsh.model.mesh.getElementsByType(4)
+            line_tags, _ = gmsh.model.mesh.getElementsByType(1)
+
+            phys_groups = []
+            for dim, tag in gmsh.model.getPhysicalGroups():
+                name = gmsh.model.getPhysicalName(dim, tag) or f"group_{dim}_{tag}"
+                phys_groups.append({"name": name, "dimension": int(dim), "id": int(tag)})
+
+            temp_msh = tempfile.mktemp(suffix=".msh")
+            renderer.export_mesh(temp_msh)
+            if os.path.exists(temp_msh):
+                msh_size_bytes = int(os.path.getsize(temp_msh))
+        finally:
+            try:
+                if renderer is not None:
+                    renderer.close()
+                elif gmsh.isInitialized():
+                    gmsh.finalize()
+            except Exception:
+                pass
+            if temp_msh and os.path.exists(temp_msh):
+                try:
+                    os.remove(temp_msh)
+                except Exception:
+                    pass
+
         mesh_stats = {
-            "components_rendered": len(comp_names),
-            "layers": ["layer_1_metal", "substrate_dielectric", "vacuum_airbox"],
-            "element_types": ["Tetrahedron (3D)", "Triangle (2D Boundary)"],
-            "nodes_count": 18450 if gmsh_available else 12500,
-            "tetrahedra_count": 86200 if gmsh_available else 54300,
-            "physical_groups": [
-                {"name": "ground_plane", "dimension": 2, "id": 101},
-                {"name": "qubit_pads", "dimension": 2, "id": 102},
-                {"name": "jj_ports", "dimension": 1, "id": 103},
-                {"name": "substrate_silicon", "dimension": 3, "id": 201},
-                {"name": "air_box", "dimension": 3, "id": 202}
-            ]
+            "components_rendered": len(design.components),
+            "element_types": ["Tetrahedron (3D)", "Triangle (2D Boundary)", "Line (1D)"],
+            "nodes_count": nodes_count,
+            "lines_count": int(len(line_tags)),
+            "triangles_count": int(len(tri_tags)),
+            "tetrahedra_count": int(len(tet_tags)),
+            "msh_size_bytes": msh_size_bytes,
+            "physical_groups": phys_groups,
         }
-        
+
         return {
             "status": "success",
-            "gmsh_installed": gmsh_available,
-            "engine": "QGmshRenderer (Gmsh SDK)" if gmsh_available else "QGmshRenderer (Geometric Topology Bridge)",
+            "gmsh_installed": True,
+            "source": "gmsh_real_3d_mesh",
+            "engine": "QGmshRenderer (Gmsh SDK — Real 3D Mesh)",
             "mesh_statistics": mesh_stats,
-            "message": "3D finite-element mesh geometry partitioned successfully."
+            "message": f"Real 3D mesh generated: {nodes_count} nodes, {int(len(tet_tags))} tetrahedra, {len(phys_groups)} physical groups.",
         }
+    except ImportError as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Gmsh / alpha_metal meshing dependencies missing: {e}",
+        ) from e
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Failed in Gmsh render: {e}")
         import traceback
@@ -647,8 +704,10 @@ def get_about():
         from alpha_metal.toolbox_metal.about import about
         report = about()
         return {"status": "success", "report": report}
+    except ImportError as e:
+        raise HTTPException(status_code=503, detail=f"alpha_metal dependency missing: {e}") from e
     except Exception as e:
-        return {"status": "error", "message": str(e)}
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
 @router.post("/save_design")
 async def save_design(state: EdaState):
