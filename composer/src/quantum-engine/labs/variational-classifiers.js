@@ -294,6 +294,26 @@ export function trainParityVariationalClassifier({
   };
 }
 
+export function verifyMottonenStatePrep(xRaw = [0.53896774, 0.79503606, 0.27826503, 0.0]) {
+  const vec = xRaw.map(v => Math.max(0, Number(v) || 0));
+  const norm = Math.sqrt(vec.reduce((s, v) => s + v * v, 0)) || 1;
+  const xNorm = vec.map(v => v / norm);
+  const angles = mottonenGetAngles(xNorm);
+  const st = mottonenStatePrep(angles);
+  const preparedAmps = st.map(a => Number(a.re.toFixed(6)));
+  let maxErr = 0;
+  for (let i = 0; i < 4; i++) {
+    const err = Math.abs(st[i].re - xNorm[i]);
+    if (err > maxErr) maxErr = err;
+  }
+  return {
+    targetNorm: xNorm.map(v => Number(v.toFixed(6))),
+    angles: angles.map(v => Number(v.toFixed(6))),
+    preparedAmps,
+    maxError: Number(maxErr.toExponential(2))
+  };
+}
+
 // ─── Mode B: PennyLane Binary Iris Amplitude Classifier (Mottonen + RdBu) ─────
 export function trainIrisBinaryMottonenClassifier({
   layers = 6,

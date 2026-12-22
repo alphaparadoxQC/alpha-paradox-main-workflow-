@@ -3,9 +3,14 @@ import {
   trainParityVariationalClassifier,
   trainIrisBinaryMottonenClassifier,
   trainMulticlassMarginClassifier,
-  getUciIrisMulticlassData
+  getUciIrisMulticlassData,
+  verifyMottonenStatePrep
 } from '../../../quantum-engine/labs/variational-classifiers';
-import { runBackendMulticlassPennyLane } from '../../../quantum-engine/labs/dataset-registry';
+import {
+  runBackendMulticlassPennyLane,
+  runBackendVariationalParity,
+  runBackendVariationalIrisBinary
+} from '../../../quantum-engine/labs/dataset-registry';
 import DataReuploadingPanel from './DataReuploadingPanel';
 
 function ScatterMiniPlot({ title, points, xLabel, yLabel }) {
@@ -57,7 +62,7 @@ function ScatterMiniPlot({ title, points, xLabel, yLabel }) {
   );
 }
 
-function DualAxisTrainingChart({ history }) {
+function DualAxisTrainingChart({ history, costLabel = 'Cost (Square Loss)' }) {
   if (!history || history.length === 0) return null;
   const w = 520;
   const h = 230;
@@ -96,7 +101,7 @@ function DualAxisTrainingChart({ history }) {
       })}
       <path d={costPath} fill="none" stroke="#ef4444" strokeWidth="2" />
       <path d={accPath} fill="none" stroke="#38bdf8" strokeWidth="2" />
-      <text x={14} y={h / 2} fill="#ef4444" fontSize="10" fontWeight="600" textAnchor="middle" transform={`rotate(-90 14 ${h / 2})`}>Cost (Margin Loss)</text>
+      <text x={14} y={h / 2} fill="#ef4444" fontSize="10" fontWeight="600" textAnchor="middle" transform={`rotate(-90 14 ${h / 2})`}>{costLabel}</text>
       <text x={w - 12} y={h / 2} fill="#38bdf8" fontSize="10" fontWeight="600" textAnchor="middle" transform={`rotate(90 ${w - 12} ${h / 2})`}>Test Acc (%)</text>
       <text x={w / 2} y={h - 6} fill="#94a3b8" fontSize="10" textAnchor="middle">Iteration (1 → {history[n - 1]?.iter})</text>
     </svg>
@@ -117,6 +122,8 @@ export default function VariationalClassifierWorkbench({ externalDataset = null 
   const [normDims, setNormDims] = useState([0, 1]);
   const [angleDims, setAngleDims] = useState([0, 3]);
   const [irisSeed, setIrisSeed] = useState(0);
+  const [mottonenProbeVec, setMottonenProbeVec] = useState([0.53896774, 0.79503606, 0.27826503, 0.0]);
+  const mottonenCheck = React.useMemo(() => verifyMottonenStatePrep(mottonenProbeVec), [mottonenProbeVec]);
 
   const [parityRes, setParityRes] = useState(() => trainParityVariationalClassifier({ layers: 6, iterations: 100 }));
   const [iris2Res, setIris2Res] = useState(() =>
@@ -188,32 +195,72 @@ export default function VariationalClassifierWorkbench({ externalDataset = null 
     setIsRunningBackend(true);
     setBackendStatus(null);
     try {
-      const useExternal = externalDataset && Array.isArray(externalDataset.X_raw) && externalDataset.X_raw.length >= 15;
-      let payloadX = useExternal ? externalDataset.X_raw : null;
-      let payloadY = useExternal ? externalDataset.y : null;
-      if (!payloadX) {
-        const iris = getUciIrisMulticlassData(0.75, 0);
-        payloadX = iris.X_orig;
-        payloadY = iris.Y;
+      if (subMode === 'parity') {
+        const res = await runBackendVariationalParity({
+          num_layers: Math.min(6, clampLayers(layers)),
+          iterations: clampIters(iterations),
+          batch_size: 5,
+          lr: 0.5,
+          seed: 0
+        });
+        setParityRes(prev => ({
+          ...prev,
+          numLayers: res.num_layers,
+          totalParams: res.total_params,
+          history: res.history,
+          finalMetrics: res.final_metrics,
+          testPredictions: res.test_predictions
+        }));
+        setBackendStatus(`Executed on ${res.backend} (${res.total_params} params · ${res.runtime_ms} ms)`);
+      } else if (subMode === 'iris_binary') {
+        const res = await runBackendVariationalIrisBinary({
+          num_layers: clampLayers(layers),
+          iterations: clampIters(iterations),
+          batch_size: 5,
+          lr: 0.05,
+          latent_pad: latentPad,
+          class_pair: irisClassPair,
+          seed: irisSeed
+        });
+        setIris2Res(prev => ({
+          ...prev,
+          numLayers: res.num_layers,
+          totalParams: res.total_params,
+          history: res.history,
+          finalMetrics: res.final_metrics,
+          decisionGrid: res.decision_grid
+        }));
+        setBackendStatus(
+          `Executed on ${res.backend} (${res.total_params} params · Möttönen err ${res.mottonen_probe.max_error.toExponential(1)} · ${res.runtime_ms} ms)`
+        );
+      } else {
+        const useExternal = externalDataset && Array.isArray(externalDataset.X_raw) && externalDataset.X_raw.length >= 15;
+        let payloadX = useExternal ? externalDataset.X_raw : null;
+        let payloadY = useExternal ? externalDataset.y : null;
+        if (!payloadX) {
+          const iris = getUciIrisMulticlassData(0.75, 0);
+          payloadX = iris.X_orig;
+          payloadY = iris.Y;
+        }
+        const res = await runBackendMulticlassPennyLane({
+          X: payloadX,
+          Y: payloadY,
+          numLayers: clampLayers(layers),
+          margin,
+          batchSize,
+          lr: 0.01,
+          iterations: clampIters(iterations)
+        });
+        setMultiRes(prev => ({
+          ...prev,
+          history: res.history,
+          totalParams: res.total_params,
+          numQubits: res.num_qubits,
+          numClasses: res.num_classes,
+          finalMetrics: res.final_metrics
+        }));
+        setBackendStatus(`Executed on ${res.backend} (${res.total_params} params)`);
       }
-      const res = await runBackendMulticlassPennyLane({
-        X: payloadX,
-        Y: payloadY,
-        numLayers: layers,
-        margin,
-        batchSize,
-        lr: 0.01,
-        iterations
-      });
-      setMultiRes(prev => ({
-        ...prev,
-        history: res.history,
-        totalParams: res.total_params,
-        numQubits: res.num_qubits,
-        numClasses: res.num_classes,
-        finalMetrics: res.final_metrics
-      }));
-      setBackendStatus(`Executed on ${res.backend} (${res.total_params} params)`);
     } catch (err) {
       setBackendStatus(`Backend note: ${err.message} (showing exact in-browser adjoint result)`);
     } finally {
@@ -253,8 +300,16 @@ export default function VariationalClassifierWorkbench({ externalDataset = null 
 
     for (let r = 0; r < gridRes; r++) {
       for (let c = 0; c < gridRes; c++) {
-        ctx.fillStyle = rdBuColor(values[r][c]);
+        const v = values[r][c];
+        ctx.fillStyle = rdBuColor(v);
         ctx.fillRect(c * cw, r * ch, cw + 1, ch + 1);
+        // Mark exact zero decision boundary f(x) ≈ 0 (dashed black contour)
+        const rightDiff = c < gridRes - 1 && values[r][c] * values[r][c + 1] <= 0;
+        const downDiff = r < gridRes - 1 && values[r][c] * values[r + 1][c] <= 0;
+        if (rightDiff || downDiff) {
+          ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+          ctx.fillRect(c * cw + cw * 0.2, r * ch + ch * 0.2, Math.max(2, cw * 0.6), Math.max(2, ch * 0.6));
+        }
       }
     }
 
@@ -321,8 +376,7 @@ export default function VariationalClassifierWorkbench({ externalDataset = null 
                 min="1"
                 max="8"
                 value={layers}
-                onChange={(e) => setLayers(e.target.value)}
-                onBlur={(e) => setLayers(clampLayers(e.target.value))}
+                onChange={(e) => setLayers(clampLayers(e.target.value))}
                 style={{ width: '44px', marginLeft: '4px', background: 'var(--lab-bg-input)', color: '#fff', border: '1px solid var(--lab-border)', borderRadius: '4px', padding: '2px 4px' }}
               />
             </label>
@@ -334,8 +388,7 @@ export default function VariationalClassifierWorkbench({ externalDataset = null 
                 max="120"
                 step="5"
                 value={iterations}
-                onChange={(e) => setIterations(e.target.value)}
-                onBlur={(e) => setIterations(clampIters(e.target.value))}
+                onChange={(e) => setIterations(clampIters(e.target.value))}
                 style={{ width: '52px', marginLeft: '4px', background: 'var(--lab-bg-input)', color: '#fff', border: '1px solid var(--lab-border)', borderRadius: '4px', padding: '2px 4px' }}
               />
             </label>
@@ -356,17 +409,15 @@ export default function VariationalClassifierWorkbench({ externalDataset = null 
             <button className="lab-action-btn primary" onClick={handleRunActive} style={{ fontSize: '0.74rem', padding: '6px 12px' }}>
               Train Variational Circuit
             </button>
-            {subMode === 'multiclass' && (
-              <button
-                className="lab-action-btn"
-                onClick={handleRunPythonBackend}
-                disabled={isRunningBackend}
-                style={{ fontSize: '0.72rem', padding: '6px 10px' }}
-                title="Run exact PennyLane + PyTorch QNodes on FastAPI backend"
-              >
-                {isRunningBackend ? 'Running PyTorch...' : 'Run on PennyLane/PyTorch Backend'}
-              </button>
-            )}
+            <button
+              className="lab-action-btn"
+              onClick={handleRunPythonBackend}
+              disabled={isRunningBackend}
+              style={{ fontSize: '0.72rem', padding: '6px 10px', background: 'rgba(16,185,129,0.16)', borderColor: 'rgba(16,185,129,0.4)' }}
+              title="Execute on genuine PennyLane default.qubit FastAPI backend"
+            >
+              {isRunningBackend ? 'Running PennyLane...' : 'Run on PennyLane Backend'}
+            </button>
             </div>
           )}
         </div>
@@ -427,7 +478,7 @@ export default function VariationalClassifierWorkbench({ externalDataset = null 
                   PennyLane tutorial_multiclass_classification
                 </span>
               </div>
-              <DualAxisTrainingChart history={multiRes.history} />
+              <DualAxisTrainingChart history={multiRes.history} costLabel="Cost (Margin Loss)" />
               <div style={{
                 marginTop: '10px',
                 padding: '8px 10px',
@@ -552,11 +603,16 @@ export default function VariationalClassifierWorkbench({ externalDataset = null 
               <div className="lab-card-header">
                 <span className="lab-card-title">Live Quantum RdBu Decision Boundary Contour</span>
                 <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)' }}>
-                  ● Train · ▲ Validation · L={iris2Res.numLayers}, λ={iris2Res.latentPad}
+                  ● Train · ▲ Val · Dark Line: f(x)=0
                 </span>
               </div>
               <div style={{ display: 'flex', justifyContent: 'center', background: '#050507', padding: '10px', borderRadius: '6px' }}>
                 <canvas ref={contourCanvasRef} width={340} height={260} style={{ borderRadius: '4px', maxWidth: '100%' }} />
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px', fontSize: '0.64rem', color: 'var(--lab-text-secondary)', fontFamily: 'var(--lab-font-mono)' }}>
+                <span style={{ color: '#ef4444' }}>−1 (Class −1)</span>
+                <div style={{ flex: 1, height: '6px', margin: '0 8px', borderRadius: '3px', background: 'linear-gradient(90deg, #991b1b, #f1f5f9, #2563eb)' }} />
+                <span style={{ color: '#3b82f6' }}>+1 (Class +1)</span>
               </div>
             </div>
 
@@ -567,7 +623,7 @@ export default function VariationalClassifierWorkbench({ externalDataset = null 
                   Train {iris2Res.finalMetrics.trainAcc}% · Val {iris2Res.finalMetrics.testAcc}%
                 </span>
               </div>
-              <DualAxisTrainingChart history={iris2Res.history} />
+              <DualAxisTrainingChart history={iris2Res.history} costLabel="Cost (Square Loss)" />
             </div>
           </div>
 
@@ -667,6 +723,37 @@ export default function VariationalClassifierWorkbench({ externalDataset = null 
                 yLabel={`ang[${iris2Res.angleDims[1]}]`}
               />
             </div>
+
+            {/* Möttönen State-Preparation Exactness Verifier (Notebook Cell 306) */}
+            <div style={{ marginTop: '12px', padding: '10px 12px', background: '#070709', border: '1px solid var(--lab-border)', borderRadius: '6px', display: 'flex', flexWrap: 'wrap', gap: '12px', alignItems: 'center', justifyContent: 'space-between' }}>
+              <div style={{ fontSize: '0.7rem' }}>
+                <strong style={{ color: 'var(--lab-cyan)' }}>Möttönen State-Prep Circuit Check (Cell 306):</strong>{' '}
+                <span style={{ color: 'var(--lab-text-secondary)' }}>Edit 4D positive vector x → verifies RY+CNOT+X cascade prepares |ψ⟩ = x/‖x‖₂</span>
+              </div>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                {mottonenProbeVec.map((val, idx) => (
+                  <input
+                    key={idx}
+                    type="number"
+                    step="0.05"
+                    min="0"
+                    max="2"
+                    value={val}
+                    onChange={(e) => {
+                      const next = [...mottonenProbeVec];
+                      next[idx] = Math.max(0, Number(e.target.value) || 0);
+                      setMottonenProbeVec(next);
+                    }}
+                    style={{ width: '74px', background: 'var(--lab-bg-input)', color: '#fff', border: '1px solid var(--lab-border)', borderRadius: '4px', padding: '3px 5px', fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)' }}
+                  />
+                ))}
+              </div>
+              <div style={{ width: '100%', fontFamily: 'var(--lab-font-mono)', fontSize: '0.67rem', color: '#cbd5e1', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '8px' }}>
+                <div>Target x/‖x‖: [{mottonenCheck.targetNorm.join(', ')}]</div>
+                <div>Angles [β₂,±β₁/2,±β₀/2]: [{mottonenCheck.angles.join(', ')}]</div>
+                <div style={{ color: 'var(--lab-emerald)' }}>Prepared |ψ⟩: [{mottonenCheck.preparedAmps.join(', ')}] (err {mottonenCheck.maxError})</div>
+              </div>
+            </div>
           </div>
         </>
       )}
@@ -721,7 +808,7 @@ export default function VariationalClassifierWorkbench({ externalDataset = null 
                 Train {parityRes.finalMetrics.trainAcc}% · Unseen Test {parityRes.finalMetrics.testAcc}%
               </span>
             </div>
-            <DualAxisTrainingChart history={parityRes.history} />
+            <DualAxisTrainingChart history={parityRes.history} costLabel="Cost (Square Loss)" />
           </div>
 
           <div className="lab-card">

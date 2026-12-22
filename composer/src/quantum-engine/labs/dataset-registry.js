@@ -611,3 +611,43 @@ export async function runBackendAdversarialQml(payload) {
   }
   throw lastErr || new Error('Python Adversarial QML endpoint /api/qml/adversarial/run unavailable.');
 }
+
+export async function runBackendVariationalParity(payload) {
+  const endpoints = getBackendEndpoints('/api/qml/variational/parity');
+  let lastErr = null;
+  for (const url of endpoints) {
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (resp.ok) return await resp.json();
+      const errJson = await resp.json().catch(() => ({}));
+      lastErr = new Error(errJson.detail || `HTTP ${resp.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('Python Variational Parity endpoint /api/qml/variational/parity unavailable.');
+}
+
+export async function runBackendVariationalIrisBinary(payload) {
+  const endpoints = getBackendEndpoints('/api/qml/variational/iris-binary');
+  let lastErr = null;
+  for (const url of endpoints) {
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (resp.ok) return await resp.json();
+      const errJson = await resp.json().catch(() => ({}));
+      lastErr = new Error(errJson.detail || `HTTP ${resp.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('Python Variational Iris Binary endpoint /api/qml/variational/iris-binary unavailable.');
+}

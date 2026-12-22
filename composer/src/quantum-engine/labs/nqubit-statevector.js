@@ -355,9 +355,9 @@ export function mottonenStatePrep(angles) {
   st = applyX(st, 0, 2);
   st = applyCNOT(st, 0, 1, 2);
   st = applyRy(st, 1, angles[3] || 0, 2);
-  st = applyX(st, 0, 2);
   st = applyCNOT(st, 0, 1, 2);
   st = applyRy(st, 1, angles[4] || 0, 2);
+  st = applyX(st, 0, 2);
   return st;
 }
 

@@ -232,6 +232,10 @@ $$\\boldsymbol{\\delta}^* = \\arg\\max_{\\|\\boldsymbol{\\delta}\\|_\\infty \\le
         a: 'PGD backpropagates the cross-entropy gradient with respect to input pixels (∇_x L) via the chain rule through gate angles w·x + b and takes signed L∞ steps clipped to [-ε, ε]. Because ∂(angle)/∂x = w, regularizing λ‖W‖₂² shrinks the circuit Lipschitz constant and suppresses sensitivity to unseen perturbations.'
       },
       {
+        q: 'Why must latent padding dimensions λ be added before L2 normalization in Möttönen Amplitude Encoding (2D Iris)?',
+        a: 'Normalizing a 2D vector [x₀, x₁] directly projects every point onto the unit circle (angle only), erasing vector magnitude/length information. Appending constant latent dimensions [x₀, x₁, λ, λ] embeds magnitude differences into the polar Möttönen angles β₂ before L2 normalization.'
+      },
+      {
         q: 'How does Ewin Tang’s FKV dequantization constrain claimed exponential QML speedups?',
         a: 'If classical data permits l² norm-sampling and row/column query access on low-rank (r), bounded condition-number (κ) matrices, Tang’s classical randomized algorithm reconstructs low-rank projections in O(poly(r, κ, log N)) time, eliminating exponential advantage unless matrices are full-rank or inherently quantum.'
       }
