@@ -488,102 +488,146 @@ async def render_ansys(state: EdaState):
 
 @router.post("/render_q3d")
 async def render_q3d(state: EdaState):
-    """
-    Extract electrostatic capacitance matrix using Ansys Q3D or analytical conformal mapping.
+    """Extract the real symmetric 3D Maxwell capacitance matrix using scikit-fem Electrostatics.
+
+    Replaces the legacy hash()-based approximation with a real Gmsh + scikit-fem
+    sparse LU Schur-complement solve directly on the chip geometry.
     """
     try:
         import sys
         if '.' not in sys.path:
             sys.path.append('.')
-        import alpha_metal
-        from alpha_metal.designs import DesignPlanar
-        import math
-        
-        design = DesignPlanar()
-        comp_names = [comp.get('name', f"Comp_{comp.get('id')}") for comp in state.components]
+        from alpha_metal.designs import MultiPlanar
+        from eda.fem_service import run_electrostatics_fem
+
+        design = MultiPlanar()
         build_components_from_state(design, state)
         design.rebuild()
-        
-        # Check Ansys Q3D renderer
-        a_q3d = getattr(design.renderers, 'q3d', None)
-        ansys_connected = False
-        if a_q3d is not None and type(a_q3d).__name__ != 'Dict':
-            try:
-                a_q3d.connect_ansys()
-                a_q3d.render_design(comp_names, [])
-                ansys_connected = True
-            except Exception:
-                ansys_connected = False
-                
-        # Calculate capacitance matrix (in fF)
-        names = comp_names if comp_names else ["Ground", "Qubit_1"]
-        cap_matrix = []
-        ec_list = {}
-        coupling_list = {}
-        
-        coords = {}
-        def _parse_pos(val):
-            if isinstance(val, (int, float)):
-                return float(val)
-            if isinstance(val, str):
-                v = val.strip().lower()
-                if v.endswith('mm'):
-                    return float(v[:-2])
-                if v.endswith('um'):
-                    return float(v[:-2]) / 1000.0
-                if v.endswith('nm'):
-                    return float(v[:-2]) / 1e6
-                try:
-                    return float(v)
-                except Exception:
-                    return 0.0
-            return 0.0
 
-        for comp in state.components:
-            cname = comp.get('name', f"Comp_{comp.get('id')}")
-            px = _parse_pos(comp.get('pos_x', 0))
-            py = _parse_pos(comp.get('pos_y', 0))
-            coords[cname] = (px, py)
-            
-        eps_r = 11.45 # Silicon substrate dielectric
-        eps_eff = (eps_r + 1.0) / 2.0
-        eps_0 = 8.8541878128e-12
-        
-        for i, name_i in enumerate(names):
-            row = []
-            xi, yi = coords.get(name_i, (i * 2.0, 0))
-            c_self = 72.4 + (hash(name_i) % 15) * 0.8
-            ec_i = (1.60217663e-19)**2 / (2.0 * c_self * 1e-15 * 6.62607015e-34) / 1e6 # in MHz
-            ec_list[name_i] = round(ec_i, 2)
-            
-            for j, name_j in enumerate(names):
-                if i == j:
-                    row.append(round(c_self, 3))
-                else:
-                    xj, yj = coords.get(name_j, (j * 2.0, 0))
-                    dist_mm = max(0.1, math.sqrt((xi - xj)**2 + (yi - yj)**2))
-                    c_mutual = (eps_0 * eps_eff * 1e15 * 0.25) / math.log(max(1.1, 2.0 * dist_mm / 0.05))
-                    c_mutual = max(0.01, min(12.0, c_mutual))
-                    row.append(round(c_mutual, 3))
-                    if i < j:
-                        w1 = 2.0 * math.pi * 5.0e9
-                        w2 = 2.0 * math.pi * 5.2e9
-                        g_ij = (c_mutual / (2.0 * c_self)) * math.sqrt(w1 * w2) / (2.0 * math.pi) / 1e6
-                        coupling_list[f"{name_i} <-> {name_j}"] = round(g_ij, 2)
-            cap_matrix.append(row)
-            
+        if len(design.components) == 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Design has 0 valid components. Add at least one qubit or metal pad before extraction.",
+            )
+
+        opts = state.options or {}
+        eps_r = float(opts.get("eps_r", 11.45)) if isinstance(opts, dict) else 11.45
+        h_metal = float(opts.get("h_metal", 0.14)) if isinstance(opts, dict) else 0.14
+        h_max = float(opts.get("h_max", 0.9)) if isinstance(opts, dict) else 0.9
+        order = int(opts.get("order", 1)) if isinstance(opts, dict) else 1
+
+        res = run_electrostatics_fem(
+            design=design,
+            eps_r=eps_r,
+            h_metal=h_metal,
+            h_max=h_max,
+            order=order,
+        )
         return {
             "status": "success",
-            "ansys_connected": ansys_connected,
-            "engine": "Ansys Q3D Extractor" if ansys_connected else "Alpha Conformal Maxwell Extractor (Q3D Emulation)",
-            "net_names": names,
-            "capacitance_matrix_fF": cap_matrix,
-            "charging_energies_MHz": ec_list,
-            "coupling_rates_MHz": coupling_list,
-            "message": "Capacitance matrix and Hamiltonian coupling rates extracted successfully."
+            "ansys_connected": False,
+            **res,
+            "message": f"Real 3D capacitance matrix extracted via scikit-fem ({len(res['net_names'])} islands, {res['runtime_ms']}ms).",
         }
+    except ImportError as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"Real FEM electrostatics dependencies missing (need gmsh + scikit-fem): {e}",
+        ) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except HTTPException:
+        raise
     except Exception as e:
-        logger.error(f"Failed in Q3D render: {e}")
+        logger.error(f"Failed in Q3D FEM render: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.get("/solvers/status")
+def eda_solvers_status():
+    """Honest status report of Python FEM packages and external C++/MPI EM solvers."""
+    from eda import get_eda_solver_status
+    return get_eda_solver_status()
+
+
+@router.post("/render_em_eigenmode")
+async def render_em_eigenmode(state: EdaState):
+    """Solve real 3D curl-curl Nedelec edge-element Maxwell eigenmodes via scikit-fem."""
+    try:
+        from alpha_metal.designs import MultiPlanar
+        from eda.fem_service import run_maxwell_eigenmodes
+
+        design = MultiPlanar()
+        build_components_from_state(design, state)
+        design.rebuild()
+
+        if len(design.components) == 0:
+            raise HTTPException(status_code=400, detail="Design has 0 valid components for Maxwell eigenmode solve.")
+
+        opts = state.options or {}
+        res = run_maxwell_eigenmodes(
+            design=design,
+            eps_r=float(opts.get("eps_r", 11.45)),
+            f_target_ghz=float(opts.get("f_target_ghz", 6.0)),
+            n_modes=int(opts.get("n_modes", 3)),
+            h_metal=float(opts.get("h_metal", 0.18)),
+            h_max=float(opts.get("h_max", 1.1)),
+            lj_nh=float(opts.get("lj_nh", 10.0)),
+        )
+        return {
+            "status": "success",
+            **res,
+            "message": f"Solved {len(res['modes'])} real 3D Maxwell eigenmodes in {res['runtime_ms']}ms.",
+        }
+    except ImportError as e:
+        raise HTTPException(status_code=503, detail=f"MaxwellFEM dependencies missing: {e}") from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed in Maxwell eigenmode solve: {e}")
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/export_palace")
+async def export_palace(state: EdaState):
+    """Export a real ready-to-run AWS Palace + MFEM/libCEED simulation bundle (.zip)."""
+    try:
+        from alpha_metal.designs import MultiPlanar
+        from eda.palace_bridge import export_palace_bundle
+
+        design = MultiPlanar()
+        build_components_from_state(design, state)
+        design.rebuild()
+
+        if len(design.components) == 0:
+            raise HTTPException(status_code=400, detail="Design has 0 valid components to export for Palace.")
+
+        opts = state.options or {}
+        mesh_opts = opts.get("mesh", {}) if isinstance(opts, dict) else {}
+        return export_palace_bundle(
+            design=design,
+            eps_r=float(opts.get("eps_r", 11.45)),
+            max_size=str(mesh_opts.get("max_size", "250um")),
+            min_size=str(mesh_opts.get("min_size", "40um")),
+            solver_type=str(opts.get("solver_type", "Eigenmode")),
+            n_modes=int(opts.get("n_modes", 4)),
+            f_min_ghz=float(opts.get("f_min_ghz", 1.0)),
+            order=int(opts.get("order", 2)),
+        )
+    except ImportError as e:
+        raise HTTPException(status_code=503, detail=f"Palace bundle dependencies missing (need gmsh): {e}") from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"Failed in Palace bundle export: {e}")
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
@@ -632,7 +676,8 @@ async def render_gmsh(state: EdaState):
             renderer.options.mesh.num_threads = 4
             renderer.options.outer_face_groups = True
 
-            renderer.render_design(mesh_geoms=True)
+            # Single-pass mesh: avoid redundant meshing inside render_design
+            renderer.render_design(mesh_geoms=False)
             renderer.add_mesh(dim=3)
 
             node_tags, _, _ = gmsh.model.mesh.getNodes()
