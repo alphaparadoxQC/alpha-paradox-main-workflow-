@@ -1,239 +1,341 @@
-import React, { useState, useMemo } from 'react';
-import {
-  runQbmVsRbm,
-  runQuantumReinforcementLearning,
-  runQnlpDiscocatClassifier,
-  runQuantumBayesianNetwork,
-  runQuantumReservoirForecasting
-} from '../../../quantum-engine/labs/mtech-probabilistic-nlp-engine';
+import React, { useState, useEffect, useCallback } from 'react';
+import { runLabTrack } from '../../../quantum-engine/labs/universal-labs-api';
+import { useResearchArtifact } from '../common/ResearchArtifactContext';
+import { DownloadArtifactBar, Heatmap2DSvg } from '../common/OutputChartPack';
 import MetricKpiCard from '../common/MetricKpiCard';
-import TfqQrlWorkbench from './TfqQrlWorkbench';
 
-export default function MTechQmlWorkbench() {
-  const [mtechMode, setMtechMode] = useState('qbm'); // 'qbm' | 'qrl' | 'qnlp' | 'qbn' | 'qrc'
-  const [qrlVariant, setQrlVariant] = useState('grover'); // 'grover' | 'cartpole_pqc'
+const MTECH_TRACKS = [
+  { id: 'linalg', label: 'HHL · QSVT · QPCA', backendTopic: 'linalg' },
+  { id: 'qbm', label: 'QBM & Sampling', backendTopic: 'qbm' },
+  { id: 'nonconvex', label: 'Non-Convex VQA & Landscape', backendTopic: 'nonconvex-vqa' },
+  { id: 'qrl', label: 'Quantum RL & GIF Rollout', backendTopic: 'qrl' },
+  { id: 'qfl', label: 'Federated QFL Shards', backendTopic: 'qfl' },
+  { id: 'qnlp', label: 'DisCoCat QNLP & Diagrams', backendTopic: 'qnlp' },
+  { id: 'qgnn', label: 'QGNN & CTQW Walk', backendTopic: 'qgnn' },
+  { id: 'qbn', label: 'Bayesian Causal DAG', backendTopic: 'qbn' },
+  { id: 'timeseries', label: 'Time-Series QRC', backendTopic: 'timeseries' },
+  { id: 'robotics', label: 'Robotics Motion Planning', backendTopic: 'robotics' }
+];
 
-  // QBM params
-  const [gammaT, setGammaT] = useState(1.1);
-  const [betaInv, setBetaInv] = useState(1.4);
+export default function MTechQmlWorkbench({ onOpenUniversalInput }) {
+  const { preparedArtifact, rawInspection } = useResearchArtifact();
+  const activeArtifactId = preparedArtifact?.artifact_id || rawInspection?.artifact_id || null;
 
-  // QRL params
-  const [episodes, setEpisodes] = useState(40);
+  const [track, setTrack] = useState('linalg');
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const [rolloutStep, setRolloutStep] = useState(0);
 
-  // QBN params
-  const [pRain, setPRain] = useState(0.15);
+  const runTrack = useCallback(async (target = track) => {
+    const spec = MTECH_TRACKS.find((m) => m.id === target);
+    if (!spec) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const out = await runLabTrack('mtech', spec.backendTopic, { artifact_id: activeArtifactId });
+      setRes(out);
+      setRolloutStep(0);
+    } catch (e) {
+      setErr(e.message || 'FastAPI M.Tech backend unavailable.');
+    } finally {
+      setBusy(false);
+    }
+  }, [track, activeArtifactId]);
 
-  // QRC params
-  const [coupling, setCoupling] = useState(0.85);
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      runTrack(track);
+    }, 30);
+    return () => clearTimeout(timer);
+  }, [track, activeArtifactId, runTrack]);
 
-  const qbmRes = useMemo(() => runQbmVsRbm({ gammaTransverse: gammaT, betaInvTemp: betaInv }), [gammaT, betaInv]);
-  const qrlRes = useMemo(() => runQuantumReinforcementLearning({ episodes }), [episodes]);
-  const qnlpRes = useMemo(() => runQnlpDiscocatClassifier({ epochs: 35, lr: 0.25 }), []);
-  const qbnRes = useMemo(() => runQuantumBayesianNetwork({ pRain }), [pRain]);
-  const qrcRes = useMemo(() => runQuantumReservoirForecasting({ coupling }), [coupling]);
+  const activeMeta = MTECH_TRACKS.find((m) => m.id === track);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       <div className="lab-card" style={{ padding: '12px 16px' }}>
-        <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            <button className={`lab-toggle-btn ${mtechMode === 'qbm' ? 'active' : ''}`} onClick={() => setMtechMode('qbm')}>
-              Quantum Boltzmann (QBM vs. MCMC)
-            </button>
-            <button className={`lab-toggle-btn ${mtechMode === 'qrl' ? 'active' : ''}`} onClick={() => setMtechMode('qrl')}>
-              Quantum RL (Grover Policy)
-            </button>
-            <button className={`lab-toggle-btn ${mtechMode === 'qnlp' ? 'active' : ''}`} onClick={() => setMtechMode('qnlp')}>
-              QNLP (DisCoCat Grammar)
-            </button>
-            <button className={`lab-toggle-btn ${mtechMode === 'qbn' ? 'active' : ''}`} onClick={() => setMtechMode('qbn')}>
-              Quantum Bayesian Nets (QAE)
-            </button>
-            <button className={`lab-toggle-btn ${mtechMode === 'qrc' ? 'active' : ''}`} onClick={() => setMtechMode('qrc')}>
-              Quantum Reservoir (QRC)
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+            {MTECH_TRACKS.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className={`lab-toggle-btn ${track === m.id ? 'active' : ''}`}
+                onClick={() => {
+                  setRes(null);
+                  setTrack(m.id);
+                }}
+                style={{ fontSize: '0.68rem', padding: '5px 9px' }}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: 'flex', gap: '8px' }}>
+            {onOpenUniversalInput && (
+              <button
+                type="button"
+                className="lab-action-btn"
+                onClick={onOpenUniversalInput}
+                style={{ fontSize: '0.7rem', padding: '5px 10px', borderColor: 'rgba(0, 229, 255, 0.45)', color: '#00e5ff' }}
+              >
+                Upload M.Tech Input (.mtx/.npz/.bif/.edf/.gml/.pgm)
+              </button>
+            )}
+            <button type="button" className="lab-action-btn primary" onClick={() => runTrack(track)} disabled={busy} style={{ fontSize: '0.72rem', padding: '5px 12px' }}>
+              {busy ? 'Solving...' : `Run ${activeMeta?.label}`}
             </button>
           </div>
         </div>
+        {err && <div style={{ marginTop: '8px', fontSize: '0.7rem', color: '#ef4444' }}>{err}</div>}
       </div>
 
-      {/* 1. QBM vs RBM MCMC */}
-      {mtechMode === 'qbm' && (
+      {/* 8. LINEAR ALGEBRA (HHL/QSVT) */}
+      {track === 'linalg' && res && (
         <>
-          <div className="lab-card" style={{ padding: '10px 14px', display: 'flex', gap: '16px', flexWrap: 'wrap', alignItems: 'center' }}>
-            <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
-              Transverse Tunneling Γ: {gammaT.toFixed(2)}
-              <input type="range" min="0.1" max="2.5" step="0.1" value={gammaT} onChange={(e) => setGammaT(Number(e.target.value))} style={{ marginLeft: '8px', width: '90px' }} />
-            </label>
-            <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
-              Inverse Temp β: {betaInv.toFixed(2)}
-              <input type="range" min="0.5" max="2.5" step="0.1" value={betaInv} onChange={(e) => setBetaInv(Number(e.target.value))} style={{ marginLeft: '8px', width: '90px' }} />
-            </label>
-          </div>
-
           <div className="lab-kpi-grid">
-            <MetricKpiCard label="QBM KL-Divergence" value={`${qbmRes.qbmKlDivergence}`} subtext="Transverse-Field Density ρ = e^{-βH}/Z" highlight="emerald" />
-            <MetricKpiCard label="Classical MCMC KL" value={`${qbmRes.mcmcKlDivergence}`} subtext="200-step Single-Flip Gibbs Chain" highlight="red" />
-            <MetricKpiCard label="Mode |0011⟩ Capture" value={`${qbmRes.mode0011Prob.qbm}% vs ${qbmRes.mode0011Prob.mcmc}%`} subtext="Target: 45.0% (QBM vs MCMC)" highlight="cyan" />
-            <MetricKpiCard label="Mode |1100⟩ Capture" value={`${qbmRes.mode1100Prob.qbm}% vs ${qbmRes.mode1100Prob.mcmc}%`} subtext="Target: 45.0% (Tunneling avoids trap)" highlight="emerald" />
+            <MetricKpiCard label="Fidelity vs np.linalg.solve" value={`${(res.fidelity_vs_numpy * 100).toFixed(2)}%`} subtext={`Relative Error: ${res.relative_error}`} highlight="emerald" />
+            <MetricKpiCard label="Condition Number κ(A)" value={`${res.condition_number}`} subtext={`${res.matrix_dim}×${res.matrix_dim} Hermitian System`} highlight="cyan" />
+            <MetricKpiCard label="Eigenvalue Span" value={`${res.eigenvalues?.[0]} → ${res.eigenvalues?.[res.eigenvalues.length - 1]}`} subtext="Spectral Inversion Filter" highlight="amber" />
+            <MetricKpiCard label="Runtime" value={`${res.runtime_ms}ms`} subtext={res.backend} highlight="neutral" />
           </div>
-
           <div className="lab-card">
-            <div className="lab-card-header">
-              <span className="lab-card-title">Bimodal Thermal Distribution: QBM Tunneling (Cyan) vs. Classical Gibbs MCMC (Amber)</span>
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-              {qbmRes.distributions.filter(d => d.target > 2 || d.qbm > 2 || d.mcmc > 2).map(d => (
-                <div key={d.state} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)' }}>
-                  <span style={{ minWidth: '58px' }}>|{d.state}⟩</span>
-                  <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                    <div style={{ width: `${Math.min(100, d.qbm)}%`, height: '6px', background: '#00e5ff', borderRadius: '2px' }} title={`QBM: ${d.qbm}%`} />
-                    <div style={{ width: `${Math.min(100, d.mcmc)}%`, height: '6px', background: '#f59e0b', borderRadius: '2px' }} title={`MCMC: ${d.mcmc}%`} />
+            <div className="lab-card-header"><span className="lab-card-title">Quantum State Solution Vector x_Q vs Classical Exact Solve</span></div>
+            <table className="lab-table" style={{ fontSize: '0.7rem' }}>
+              <thead><tr><th>Component i</th><th>Classical Exact xᵢ</th><th>Quantum HHL/QSVT x̂ᵢ</th></tr></thead>
+              <tbody>
+                {(res.solution_comparison || []).map((row) => (
+                  <tr key={row.index}>
+                    <td style={{ fontFamily: 'monospace' }}>x[{row.index}]</td>
+                    <td style={{ fontFamily: 'monospace' }}>{row.exact}</td>
+                    <td style={{ fontFamily: 'monospace', color: 'var(--lab-emerald)' }}>{row.quantum}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <DownloadArtifactBar runId={res.run_id} availableExports={res.available_exports} />
+        </>
+      )}
+
+      {/* 9. QBM & SAMPLING */}
+      {track === 'qbm' && res && (
+        <>
+          <div className="lab-kpi-grid">
+            <MetricKpiCard label="QBM KL Divergence" value={`${res.final_kl_qbm}`} subtext="Transverse-Field Density ρ = e^{-βH}/Z" highlight="emerald" />
+            <MetricKpiCard label="Classical MCMC KL" value={`${res.final_kl_mcmc}`} subtext="250-step Single-Flip Gibbs Chain" highlight="red" />
+            <MetricKpiCard label="Log-Likelihood" value={`${res.final_log_likelihood}`} subtext="Converged across 21 Epochs" highlight="cyan" />
+            <MetricKpiCard label="Sampled Bitstrings" value={`${res.sampled_preview?.length}+`} subtext="Downloadable .txt / .csv" highlight="neutral" />
+          </div>
+          <div className="lab-card">
+            <div className="lab-card-header"><span className="lab-card-title">Generated Thermal Distribution P_QBM(x) vs Target Data</span></div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '220px', overflowY: 'auto' }}>
+              {(res.distribution || []).map((d) => (
+                <div key={d.bitstring} style={{ display: 'grid', gridTemplateColumns: '60px 1fr 70px', gap: '8px', alignItems: 'center', fontSize: '0.68rem', fontFamily: 'monospace' }}>
+                  <span>|{d.bitstring}⟩</span>
+                  <div style={{ height: '12px', background: '#0c0e13', borderRadius: '3px', overflow: 'hidden' }}>
+                    <div style={{ width: `${Math.min(100, d.qbm_prob * 200)}%`, height: '100%', background: '#00e5ff' }} />
                   </div>
-                  <span style={{ minWidth: '140px', textAlign: 'right', color: 'var(--lab-text-secondary)' }}>
-                    T:{d.target}% · Q:{d.qbm}% · M:{d.mcmc}%
-                  </span>
+                  <span>{(d.qbm_prob * 100).toFixed(1)}%</span>
                 </div>
               ))}
             </div>
           </div>
+          <DownloadArtifactBar runId={res.run_id} availableExports={res.available_exports} />
         </>
       )}
 
-      {/* 2. QRL */}
-      {mtechMode === 'qrl' && (
+      {/* 10. NON-CONVEX VQA */}
+      {track === 'nonconvex' && res && (
         <>
-          <div className="lab-card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              <button className={`lab-toggle-btn ${qrlVariant === 'grover' ? 'active' : ''}`} onClick={() => setQrlVariant('grover')}>
-                Grover Policy (4×4 Gridworld)
-              </button>
-              <button className={`lab-toggle-btn ${qrlVariant === 'cartpole_pqc' ? 'active' : ''}`} onClick={() => setQrlVariant('cartpole_pqc')}>
-                TFQ ReUploadingPQC (CartPole-v1: REINFORCE &amp; Q-DQN)
-              </button>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <Heatmap2DSvg grid={res.landscape?.grid} title="2D Non-Convex VQA Loss Landscape Contour ⟨Z₀Z₁⟩(θ₀, θ₁)" accent="amber" />
+            <div className="lab-card">
+              <div className="lab-card-header"><span className="lab-card-title">Barren Plateau Gradient Variance vs Qubits</span></div>
+              <table className="lab-table" style={{ fontSize: '0.7rem' }}>
+                <thead><tr><th>Qubits n</th><th>Empirical Var(∂C)</th><th>Theory 2⁻ⁿ</th></tr></thead>
+                <tbody>
+                  {(res.barren_plateau_scaling || []).map((b) => (
+                    <tr key={b.qubits}>
+                      <td>{b.qubits}Q</td>
+                      <td style={{ fontFamily: 'monospace', color: 'var(--lab-cyan)' }}>{b.grad_variance}</td>
+                      <td style={{ fontFamily: 'monospace', color: 'var(--lab-amber)' }}>{b.theoretical_2_minus_n}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
-            {qrlVariant === 'grover' && (
-              <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
-                Training Episodes: {episodes}
-                <input type="range" min="20" max="80" step="10" value={episodes} onChange={(e) => setEpisodes(Number(e.target.value))} style={{ marginLeft: '8px', width: '100px' }} />
-              </label>
-            )}
           </div>
-          {qrlVariant === 'cartpole_pqc' ? (
-            <TfqQrlWorkbench />
-          ) : (
-            <>
-              <div className="lab-kpi-grid">
-                <MetricKpiCard label="QRL Avg Episode Return" value={`${qrlRes.quantumFinalAvg}`} subtext="Grover Action-Amplitude Amplification" highlight="emerald" />
-                <MetricKpiCard label="Classical ε-Greedy Avg" value={`${qrlRes.classicalFinalAvg}`} subtext="4×4 Hazard Gridworld MDP" highlight="amber" />
-                <MetricKpiCard label="Action Hilbert Space" value="4 Actions (2Q)" subtext="1 Grover reflection concentrates optimal Q" highlight="cyan" />
-                <MetricKpiCard label="Episodes Evaluated" value={`${qrlRes.episodes}`} subtext="Goal +10 · Hazard -5 · Step -0.2" highlight="neutral" />
+          <DownloadArtifactBar runId={res.run_id} availableExports={res.available_exports} />
+        </>
+      )}
+
+      {/* 11. QUANTUM RL & ROLLOUT */}
+      {track === 'qrl' && res && (
+        <>
+          <div className="lab-kpi-grid">
+            <MetricKpiCard label="Quantum Avg Reward" value={`${res.quantum_final_avg}`} subtext="Grover Action Amplification" highlight="emerald" />
+            <MetricKpiCard label="Classical ε-Greedy Avg" value={`${res.classical_final_avg}`} subtext={`${res.grid_size}×${res.grid_size} Gridworld`} highlight="amber" />
+            <MetricKpiCard label="Rollout Path Steps" value={`${res.rollout_trajectory?.length}`} subtext="Animated .gif Export Ready" highlight="cyan" />
+            <MetricKpiCard label="Runtime" value={`${res.runtime_ms}ms`} subtext="Episode Replay Built" highlight="neutral" />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <Heatmap2DSvg grid={res.value_heatmap} title="Learned Q-Value Policy Heatmap" accent="emerald" />
+            <div className="lab-card">
+              <div className="lab-card-header" style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <span className="lab-card-title">Policy Directions &amp; Interactive Rollout Step ({rolloutStep + 1}/{res.rollout_trajectory?.length || 1})</span>
+                <button type="button" className="lab-toggle-btn" onClick={() => setRolloutStep((s) => (s + 1) % Math.max(1, res.rollout_trajectory?.length || 1))} style={{ fontSize: '0.66rem', padding: '2px 8px' }}>
+                  Step Agent →
+                </button>
               </div>
-              <div className="lab-card">
-                <div className="lab-card-header">
-                  <span className="lab-card-title">Cumulative Mean Reward: Quantum RL (Emerald) vs. Classical ε-Greedy (Amber)</span>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'flex-end', gap: '3px', height: '130px', background: '#070709', padding: '10px', borderRadius: '6px' }}>
-                  {qrlRes.quantumHistory.map((qPt, idx) => {
-                    const cPt = qrlRes.classicalHistory[idx];
-                    const qH = Math.max(4, Math.min(100, (qPt.avgReward + 6) * 6.5));
-                    const cH = Math.max(4, Math.min(100, (cPt.avgReward + 6) * 6.5));
+              <div style={{ display: 'grid', gridTemplateColumns: `repeat(${res.grid_size}, 42px)`, gap: '4px', justifyContent: 'center', margin: '10px 0' }}>
+                {(res.policy_grid || []).flatMap((row, r) =>
+                  row.map((sym, c) => {
+                    const cur = res.rollout_trajectory?.[rolloutStep];
+                    const isAgent = cur && cur[0] === r && cur[1] === c;
                     return (
-                      <div key={idx} style={{ flex: 1, display: 'flex', gap: '1px', alignItems: 'flex-end', height: '100%' }}>
-                        <div style={{ flex: 1, height: `${qH}%`, background: '#10b981', borderRadius: '2px 2px 0 0' }} title={`Ep ${qPt.episode} QRL Avg: ${qPt.avgReward}`} />
-                        <div style={{ flex: 1, height: `${cH}%`, background: '#f59e0b', borderRadius: '2px 2px 0 0' }} title={`Ep ${cPt.episode} Classical Avg: ${cPt.avgReward}`} />
+                      <div key={`${r}-${c}`} style={{ width: '42px', height: '42px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '4px', fontWeight: '700', background: isAgent ? '#facc15' : (sym === 'X' ? '#7f1d1d' : (sym === 'G' ? '#065f46' : '#0f172a')), color: isAgent ? '#000' : '#f8fafc', border: '1px solid var(--lab-border)' }}>
+                        {isAgent ? '🤖' : sym}
                       </div>
                     );
-                  })}
-                </div>
+                  })
+                )}
               </div>
-            </>
-          )}
+            </div>
+          </div>
+          <DownloadArtifactBar runId={res.run_id} availableExports={res.available_exports} />
         </>
       )}
 
-      {/* 3. QNLP DisCoCat */}
-      {mtechMode === 'qnlp' && (
+      {/* 12. QUANTUM FEDERATED LEARNING */}
+      {track === 'qfl' && res && (
         <>
           <div className="lab-kpi-grid">
-            <MetricKpiCard label="DisCoCat Circuit" value={`${qnlpRes.numQubits} Qubits`} subtext="Subject + Verb Hub + Object (Bell Cups)" highlight="cyan" />
-            <MetricKpiCard label="Train / Held-Out Acc" value={`${qnlpRes.finalTrainAcc}% / ${qnlpRes.finalTestAcc}%`} subtext="Compositional Grammar Classification" highlight="emerald" />
-            <MetricKpiCard label="Vocabulary Params" value={`${qnlpRes.vocabSize} Words`} subtext="Parameter-Shift Trained Word Angles" highlight="neutral" />
-            <MetricKpiCard label="Semantic Classes" value="Food vs. Tech" subtext="⟨Z_verb⟩ Readout Probability" highlight="cyan" />
+            <MetricKpiCard label="Global Federated Acc" value={`${res.final_global_acc}%`} subtext={`${res.n_clients} Distributed Client Shards`} highlight="emerald" />
+            <MetricKpiCard label="Comm Rounds" value={`${res.rounds_history?.length}`} subtext="FedAvg Quantum Feature Weights" highlight="cyan" />
+            <MetricKpiCard label="Clients" value={(res.client_ids || []).join(', ')} subtext="Local vs Global Convergence" highlight="amber" />
+            <MetricKpiCard label="Runtime" value={`${res.runtime_ms}ms`} subtext="DP Noise Benchmark" highlight="neutral" />
           </div>
           <div className="lab-card">
-            <div className="lab-card-header"><span className="lab-card-title">DisCoCat Sentence Predictions</span></div>
-            <table className="lab-table">
-              <thead>
-                <tr><th>Sentence (SVO Grammar)</th><th>True Domain</th><th>P(Tech)</th><th>Predicted</th></tr>
-              </thead>
+            <div className="lab-card-header"><span className="lab-card-title">Privacy / Channel Noise vs Global Federated Accuracy Trade-off</span></div>
+            <table className="lab-table" style={{ fontSize: '0.7rem' }}>
+              <thead><tr><th>Noise p</th><th>DP Privacy Budget ε</th><th>Expected Global Acc</th></tr></thead>
               <tbody>
-                {qnlpRes.predictions.map((row, idx) => (
-                  <tr key={idx}>
-                    <td>{row.text}</td>
-                    <td>{row.trueDomain}</td>
-                    <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{row.probTech}</td>
-                    <td style={{ color: row.trueDomain === row.predDomain ? 'var(--lab-emerald)' : 'var(--lab-red)', fontWeight: '700' }}>
-                      {row.predDomain}
-                    </td>
+                {(res.privacy_noise_tradeoff || []).map((t) => (
+                  <tr key={t.noise_p}>
+                    <td>{t.noise_p}</td><td>{t.privacy_budget_eps}</td><td style={{ color: 'var(--lab-emerald)', fontWeight: '700' }}>{t.expected_global_acc}%</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
+          <DownloadArtifactBar runId={res.run_id} availableExports={res.available_exports} />
         </>
       )}
 
-      {/* 4. Quantum Bayesian Network */}
-      {mtechMode === 'qbn' && (
+      {/* 13. DISCOCAT QNLP */}
+      {track === 'qnlp' && res && (
         <>
-          <div className="lab-card" style={{ padding: '10px 14px' }}>
-            <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
-              Prior P(Rain = 1): {(pRain * 100).toFixed(0)}%
-              <input type="range" min="0.05" max="0.5" step="0.05" value={pRain} onChange={(e) => setPRain(Number(e.target.value))} style={{ marginLeft: '8px', width: '100px' }} />
-            </label>
-          </div>
           <div className="lab-kpi-grid">
-            <MetricKpiCard label="Exact P(Rain | Wet)" value={`${qbnRes.exactPosteriorPercent}%`} subtext="3-Qubit Controlled-Rotation DAG" highlight="emerald" />
-            <MetricKpiCard label="Monte Carlo Estimate" value={`${qbnRes.mcPosteriorPercent}%`} subtext={`${qbnRes.wetAccepts}/${qbnRes.mcShots} Accepted Samples`} highlight="amber" />
-            <MetricKpiCard label="QAE vs. MC Queries (ε=0.01)" value={`${qbnRes.qaeQueriesNeeded} vs ${qbnRes.mcQueriesNeeded}`} subtext={qbnRes.qaeSpeedupAt1PctErr} highlight="cyan" />
-            <MetricKpiCard label="Joint Basis States" value="8 States (3Q)" subtext="|Rain, Sprinkler, WetGrass⟩" highlight="neutral" />
+            <MetricKpiCard label="DisCoCat Accuracy" value={`${res.accuracy_pct}%`} subtext={`${res.vocab_size} Vocabulary Words`} highlight="emerald" />
+            <MetricKpiCard label="Circuit Export" value="3Q Cup Contraction" subtext="OpenQASM 2.0 Ready" highlight="cyan" />
+            <MetricKpiCard label="Sentences Evaluated" value={`${res.predictions?.length}`} subtext="Pregroup Grammar Auto-Tagged" highlight="amber" />
+            <MetricKpiCard label="Runtime" value={`${res.runtime_ms}ms`} subtext={res.backend} highlight="neutral" />
           </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="lab-card">
+              <div className="lab-card-header"><span className="lab-card-title">Generated DisCoCat String Diagram (SVG)</span></div>
+              <div dangerouslySetInnerHTML={{ __html: res.string_diagram_svg || '' }} />
+            </div>
+            <Heatmap2DSvg grid={res.similarity_matrix} title="Quantum Sentence State Similarity Matrix" />
+          </div>
+          <DownloadArtifactBar runId={res.run_id} availableExports={res.available_exports} />
         </>
       )}
 
-      {/* 5. QRC Time Series */}
-      {mtechMode === 'qrc' && (
+      {/* 14. QGNN & CTQW */}
+      {track === 'qgnn' && res && (
         <>
-          <div className="lab-card" style={{ padding: '10px 14px' }}>
-            <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
-              Reservoir Spin Coupling J: {coupling}
-              <input type="range" min="0.2" max="1.4" step="0.05" value={coupling} onChange={(e) => setCoupling(Number(e.target.value))} style={{ marginLeft: '8px', width: '100px' }} />
-            </label>
-          </div>
           <div className="lab-kpi-grid">
-            <MetricKpiCard label="QRC Test RMSE" value={`${qrcRes.qrcRmse}`} subtext={`${qrcRes.numQubits}Q Unitary Spin Reservoir + Ridge`} highlight="emerald" />
-            <MetricKpiCard label="Classical Lag-1 RMSE" value={`${qrcRes.classicalRmse}`} subtext="Persistence Baseline" highlight="amber" />
-            <MetricKpiCard label="Train / Test Horizon" value={`${qrcRes.trainSteps} / ${qrcRes.testSteps}`} subtext="Nonlinear Chirp Series" highlight="cyan" />
-            <MetricKpiCard label="Readout Features" value="⟨Z₀⟩, ⟨Z₁⟩, ⟨Z₂⟩, ⟨Z₀Z₁⟩" subtext="Closed-form Ridge Inversion" highlight="neutral" />
+            <MetricKpiCard label="Node Classification Acc" value={`${res.classification_report?.accuracy_pct}%`} subtext={`F1: ${res.classification_report?.f1_pct}%`} highlight="emerald" />
+            <MetricKpiCard label="Graph Size" value={`${res.n_nodes} Nodes`} subtext={`CTQW Time t = ${res.evolution_time}`} highlight="cyan" />
+            <MetricKpiCard label="CTQW Propagator" value="e^{-i A t}" subtext="Unitary Adjacency Walk" highlight="amber" />
+            <MetricKpiCard label="Runtime" value={`${res.runtime_ms}ms`} subtext={res.backend} highlight="neutral" />
+          </div>
+          <Heatmap2DSvg grid={res.transition_matrix} title="CTQW Transition Probability Matrix |⟨j|e^{-iAt}|k⟩|²" />
+          <DownloadArtifactBar runId={res.run_id} availableExports={res.available_exports} />
+        </>
+      )}
+
+      {/* 15. QUANTUM BAYESIAN NETWORKS */}
+      {track === 'qbn' && res && (
+        <>
+          <div className="lab-kpi-grid">
+            <MetricKpiCard label="Exact Posterior" value={`${res.exact_posterior_pct}%`} subtext={`P(Evidence) = ${res.p_wet_pct}%`} highlight="emerald" />
+            <MetricKpiCard label="Causal Nodes" value={`${res.nodes?.length}`} subtext={res.nodes?.join(' → ')} highlight="cyan" />
+            <MetricKpiCard label="QAE vs MC Error" value={`${res.error_vs_shots?.[res.error_vs_shots.length - 1]?.qae_error}`} subtext="Quadratic O(1/M) Convergence" highlight="amber" />
+            <MetricKpiCard label="Runtime" value={`${res.runtime_ms}ms`} subtext={res.backend} highlight="neutral" />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div className="lab-card">
+              <div className="lab-card-header"><span className="lab-card-title">Causal DAG Structure Diagram</span></div>
+              <div dangerouslySetInnerHTML={{ __html: res.dag_svg || '' }} />
+            </div>
+            <div className="lab-card">
+              <div className="lab-card-header"><span className="lab-card-title">Amplitude Estimation vs Monte Carlo Error by Shots</span></div>
+              <table className="lab-table" style={{ fontSize: '0.68rem' }}>
+                <thead><tr><th>Shots</th><th>Classical MC Error</th><th>Quantum QAE Error</th></tr></thead>
+                <tbody>
+                  {(res.error_vs_shots || []).map((r) => (
+                    <tr key={r.shots}><td>{r.shots}</td><td>{r.mc_error}</td><td style={{ color: 'var(--lab-emerald)', fontWeight: '700' }}>{r.qae_error}</td></tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <DownloadArtifactBar runId={res.run_id} availableExports={res.available_exports} />
+        </>
+      )}
+
+      {/* 16. TIME SERIES QRC */}
+      {track === 'timeseries' && res && (
+        <>
+          <div className="lab-kpi-grid">
+            <MetricKpiCard label="QRC Forecast RMSE" value={`${res.qrc_rmse}`} subtext={`Classical Baseline: ${res.classical_rmse}`} highlight="emerald" />
+            <MetricKpiCard label="MAE / MAPE" value={`${res.qrc_mae}`} subtext={`MAPE: ${res.qrc_mape_pct}%`} highlight="cyan" />
+            <MetricKpiCard label="Spin Reservoir" value={`${res.n_qubits} Qubits`} subtext="Transverse-Field Unitary + Ridge" highlight="amber" />
+            <MetricKpiCard label="Runtime" value={`${res.runtime_ms}ms`} subtext={`${res.forecast?.length} Forecast Steps`} highlight="neutral" />
+          </div>
+          <Heatmap2DSvg grid={res.reservoir_correlation} title="Quantum Reservoir Observable Correlation Matrix" />
+          <DownloadArtifactBar runId={res.run_id} availableExports={res.available_exports} />
+        </>
+      )}
+
+      {/* 17. ROBOTICS MOTION PLANNING */}
+      {track === 'robotics' && res && (
+        <>
+          <div className="lab-kpi-grid">
+            <MetricKpiCard label="Path Length" value={`${res.path_length} units`} subtext={`${res.quantum_path?.length} Waypoints`} highlight="emerald" />
+            <MetricKpiCard label="Collision Safety" value={res.collision_free ? '100% Clear' : 'Blocked'} subtext={`Grid ${res.grid_shape?.join('×')}`} highlight={res.collision_free ? 'cyan' : 'red'} />
+            <MetricKpiCard label="Compute Time (Q vs A*)" value={`${res.quantum_compute_ms}ms`} subtext={`Classical A*: ${res.astar_compute_ms}ms`} highlight="amber" />
+            <MetricKpiCard label="Exports Ready" value=".CSV & .PNG" subtext="Waypoints + Occupancy Map" highlight="neutral" />
           </div>
           <div className="lab-card">
-            <div className="lab-card-header"><span className="lab-card-title">Multi-Step Test Forecast: Actual vs. QRC Prediction</span></div>
-            <table className="lab-table">
-              <thead>
-                <tr><th>Step t</th><th>Actual y(t)</th><th>QRC Prediction</th><th>Classical Lag-1</th></tr>
-              </thead>
-              <tbody>
-                {qrcRes.forecast.slice(0, 8).map(row => (
-                  <tr key={row.t}>
-                    <td style={{ fontFamily: 'var(--lab-font-mono)' }}>t={row.t}</td>
-                    <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{row.actual}</td>
-                    <td style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)', fontWeight: '700' }}>{row.qrcPred}</td>
-                    <td style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-amber)' }}>{row.classicalPred}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+            <div className="lab-card-header"><span className="lab-card-title">Collision-Free Trajectory over Occupancy Grid (Cyan = Path, Red = Obstacle)</span></div>
+            <div style={{ display: 'grid', gridTemplateColumns: `repeat(${res.grid_shape?.[1] || 10}, 24px)`, gap: '2px', justifyContent: 'center' }}>
+              {(res.occupancy_grid || []).flatMap((row, r) =>
+                row.map((cell, c) => {
+                  const onPath = (res.quantum_path || []).some(([pr, pc]) => pr === r && pc === c);
+                  return (
+                    <div key={`${r}-${c}`} style={{ width: '24px', height: '24px', borderRadius: '3px', background: cell === 1 ? '#991b1b' : (onPath ? '#00e5ff' : '#0f172a'), border: '1px solid rgba(255,255,255,0.08)' }} title={`(${r},${c})`} />
+                  );
+                })
+              )}
+            </div>
           </div>
+          <DownloadArtifactBar runId={res.run_id} availableExports={res.available_exports} />
         </>
       )}
     </div>

@@ -28,3 +28,15 @@ gdspy
 ucimlrepo
 openml
 pandas
+openpyxl
+pyarrow
+stim
+qiskit-aer
+mne
+edfio
+ripser
+pgmpy
+trimesh
+meshio
+onnxruntime
+python-multipart

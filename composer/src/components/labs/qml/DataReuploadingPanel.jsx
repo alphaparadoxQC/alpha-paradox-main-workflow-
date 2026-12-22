@@ -5,6 +5,7 @@ import {
   DATA_REUPLOADING_NOTEBOOK_AUDITS
 } from '../../../quantum-engine/labs/data-reuploading-classifier';
 import { runBackendDataReuploading } from '../../../quantum-engine/labs/dataset-registry';
+import CustomArtifactEvalStrip from '../common/CustomArtifactEvalStrip';
 
 const CLASS_COLORS = ['#ef4444', '#38bdf8', '#10b981', '#f59e0b'];
 
@@ -226,6 +227,7 @@ export default function DataReuploadingPanel() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <CustomArtifactEvalStrip tier="btech" topic="qsvm" label="Fit & Benchmark Uploaded Tabular Data" />
       {/* Controls */}
       <div className="lab-card" style={{ padding: '12px 16px' }}>
         <div style={{ fontSize: '0.82rem', fontWeight: '600', color: '#f4f4f5' }}>

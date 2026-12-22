@@ -35,10 +35,14 @@ import {
 import { qasmToCircuit } from '../../quantum-engine/qasm-parser';
 import { useCircuitStore } from '../../stores/circuitStore';
 import useNotebookStore from '../../stores/notebookStore';
+import { inspectUploadedFiles, runLabTrack } from '../../quantum-engine/labs/universal-labs-api';
+import { DownloadArtifactBar } from '../../components/labs/common/OutputChartPack';
 import '../../styles/labs.css';
 
 export default function OptimizationLabPage({ session }) {
   const navigate = useNavigate();
+  const [pyOptRes, setPyOptRes] = useState(null);
+  const [pyOptBusy, setPyOptBusy] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [exportModalOpen, setExportModalOpen] = useState(false);
   const [activePresetId, setActivePresetId] = useState('maxcut-ring');
@@ -211,7 +215,36 @@ export default function OptimizationLabPage({ session }) {
     processFile(file);
   };
 
-  const processFile = (file) =>{
+  const processFile = async (file) =>{
+    const lower = file.name.toLowerCase();
+    // Sync graph / matrix file with FastAPI combinatorial QAOA solver
+    setPyOptBusy(true);
+    try {
+      const insp = await inspectUploadedFiles([file]);
+      const pyRes = await runLabTrack('btech', 'combinatorial', { artifact_id: insp.artifact_id, p_layers: Math.min(4, Math.max(1, qaoaDepth)) });
+      setPyOptRes(pyRes);
+      if (lower.endsWith('.gml') || lower.endsWith('.graphml') || lower.endsWith('.edgelist')) {
+        const nodesArr = (pyRes.nodes || []).map((lbl, idx) => ({ id: idx, label: lbl }));
+        const edgesArr = [];
+        const adj = pyRes.adjacency || [];
+        for (let i = 0; i < adj.length; i++) {
+          for (let j = i + 1; j < adj[i].length; j++) {
+            if (adj[i][j] !== 0) edgesArr.push({ u: i, v: j, weight: adj[i][j] });
+          }
+        }
+        setNumNodes(nodesArr.length);
+        setGraph({ numNodes: nodesArr.length, nodes: nodesArr, edges: edgesArr, domainType: 'Max-Cut Graph' });
+        setUploadedFileName(file.name);
+        setProblemType('Max-Cut Graph');
+        setPyOptBusy(false);
+        return;
+      }
+    } catch {
+      // Browser text parser fallback continues below
+    } finally {
+      setPyOptBusy(false);
+    }
+
     const reader = new FileReader();
     reader.onload = (event) =>{
       const content = event.target?.result;
@@ -556,16 +589,24 @@ export default function OptimizationLabPage({ session }) {
                   type="file"
                   ref={fileInputRef}
                   onChange={handleFileUpload}
-                  accept=".csv,.json,.lp,.mps,.txt"
+                  accept=".csv,.json,.lp,.mps,.txt,.gml,.graphml,.edgelist"
                   style={{ display: 'none'}}
                 />
 <div style={{ fontSize: '0.72rem', color: 'var(--lab-text-primary)', fontWeight: 600 }}>
-                  {uploadedFileName ? `${uploadedFileName}`: 'Drop Distance Matrix or Manifest'}
+                  {pyOptBusy ? 'Compiling Graph on FastAPI...' : (uploadedFileName ? `${uploadedFileName}`: 'Drop Matrix / Graph (.csv, .gml, .json, .lp)')}
  </div>
  <div style={{ fontSize: '0.62rem', color: 'var(--lab-text-muted)', marginTop: '2px'}}>
-                  Supports CSV (Cost Matrix), JSON (Routing), LP/MPS
+                  Supports CSV, JSON, GML/GraphML/Edgelist, LP/MPS
  </div>
  </div>
+              {pyOptRes && (
+                <div style={{ marginBottom: '10px' }}>
+                  <div style={{ fontSize: '0.68rem', color: '#34d399', marginBottom: '4px', fontFamily: 'var(--lab-font-mono)' }}>
+                    FastAPI QAOA: |{pyOptRes.best_bitstring}⟩ · Cut={pyOptRes.cut_value}
+                  </div>
+                  <DownloadArtifactBar runId={pyOptRes.run_id} availableExports={pyOptRes.available_exports} label="QAOA Exports" />
+                </div>
+              )}
 
               {/* Business Domain Selector */}
  <div className="lab-form-group">

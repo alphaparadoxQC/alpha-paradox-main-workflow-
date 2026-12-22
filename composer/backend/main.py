@@ -1,3 +1,5 @@
+import os
+os.environ.setdefault("KMP_DUPLICATE_LIB_OK", "TRUE")
 import asyncio
 import json
 import logging
@@ -67,6 +69,10 @@ from low_depth_images_router import router as low_depth_images_router
 from adversarial_qml_router import router as adversarial_qml_router
 from variational_classifier_router import router as variational_classifier_router
 from ensemble_multi_qpu_router import router as ensemble_multi_qpu_router
+from ingest_router import router as ingest_api_router
+from btech_router import router as btech_api_router
+from mtech_router import router as mtech_api_router
+from phd_router import router as phd_api_router
 app.include_router(eda_api_router)
 app.include_router(qml_datasets_router)
 app.include_router(photonic_qonn_router)
@@ -84,6 +90,10 @@ app.include_router(low_depth_images_router)
 app.include_router(adversarial_qml_router)
 app.include_router(variational_classifier_router)
 app.include_router(ensemble_multi_qpu_router)
+app.include_router(ingest_api_router)
+app.include_router(btech_api_router)
+app.include_router(mtech_api_router)
+app.include_router(phd_api_router)
 
 
 class ExecuteRequest(BaseModel):

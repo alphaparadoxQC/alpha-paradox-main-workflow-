@@ -76,9 +76,13 @@ import AdversarialQmlWorkbench from '../../components/labs/qml/AdversarialQmlWor
 import EnsembleMultiQpuWorkbench from '../../components/labs/qml/EnsembleMultiQpuWorkbench';
 import TfqSuiteWorkbench from '../../components/labs/qml/TfqSuiteWorkbench';
 import QiskitMlWorkbench from '../../components/labs/qml/QiskitMlWorkbench';
+import { ResearchArtifactProvider, useResearchArtifact } from '../../components/labs/common/ResearchArtifactContext';
+import UniversalInputDrawer, { ActiveArtifactBanner } from '../../components/labs/common/UniversalInputDrawer';
 import '../../styles/labs.css';
 
-export default function QmlLabPage({ session }) {
+function QmlLabPageInner({ session }) {
+  const { clearArtifact } = useResearchArtifact();
+  const [universalDrawerOpen, setUniversalDrawerOpen] = useState(false);
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activePresetId, setActivePresetId] = useState('google-pqk');
@@ -1046,6 +1050,13 @@ export default function QmlLabPage({ session }) {
                 </button>
                 <button
                   className="lab-action-btn"
+                  onClick={() => setUniversalDrawerOpen(true)}
+                  style={{ width: '100%', fontSize: '0.72rem', justifyContent: 'center', marginTop: '6px', borderColor: 'rgba(16, 185, 129, 0.45)', color: '#34d399' }}
+                >
+                  <span>Universal Custom Studio (30+ Formats)</span>
+                </button>
+                <button
+                  className="lab-action-btn"
                   onClick={() => setCatalogModalOpen(true)}
                   style={{ width: '100%', fontSize: '0.72rem', justifyContent: 'center', marginTop: '6px', borderColor: 'rgba(0, 229, 255, 0.35)', color: 'var(--lab-cyan)' }}
                 >
@@ -1475,19 +1486,19 @@ export default function QmlLabPage({ session }) {
               className={`qml-mode-tab ${activeTab === 'btech' ? 'active' : ''}`}
               onClick={() => setActiveTab('btech')}
             >
-              <span>Q-Means · Q-SMOTE · QAE Anomaly</span>
+              <span>B.Tech (7 Labs): QSVM · k-NN · Q-Means · QUBO · Vision · QAE</span>
             </button>
             <button
               className={`qml-mode-tab ${activeTab === 'mtech' ? 'active' : ''}`}
               onClick={() => setActiveTab('mtech')}
             >
-              <span>M.Tech: QBM · QRL · QNLP · QBN · QRC</span>
+              <span>M.Tech (10 Labs): HHL · QBM · QRL · QFL · QNLP · QGNN · QBN · QRC · Robotics</span>
             </button>
             <button
               className={`qml-mode-tab ${activeTab === 'phd' ? 'active' : ''}`}
               onClick={() => setActiveTab('phd')}
             >
-              <span>PhD: QCBM · TDA · Tang · DQC · XAI</span>
+              <span>PhD (9 Labs): QCBM · TDA · PySCF · Tang · Noise · PINN · QNAS · XAI · Stim</span>
             </button>
             <button
               className={`qml-mode-tab ${activeTab === 'quanvolution' ? 'active' : ''}`}
@@ -1642,21 +1653,31 @@ export default function QmlLabPage({ session }) {
             )}
           </div>
 
+          <div style={{ marginBottom: '0.85rem' }}>
+            <ActiveArtifactBanner
+              onOpenUploader={() => setUniversalDrawerOpen(true)}
+              onClear={() => {
+                clearArtifact();
+                setLoadedExternalDataset(null);
+              }}
+            />
+          </div>
+
           {/* TAB 1: VQC & QUANTUM KERNELS WORKSPACE */}
           {activeTab === 'variational' && (
             <VariationalClassifierWorkbench externalDataset={loadedExternalDataset} />
           )}
 
           {activeTab === 'btech' && (
-            <BTechQmlWorkbench externalDataset={loadedExternalDataset} />
+            <BTechQmlWorkbench externalDataset={loadedExternalDataset} onOpenUniversalInput={() => setUniversalDrawerOpen(true)} />
           )}
 
           {activeTab === 'mtech' && (
-            <MTechQmlWorkbench />
+            <MTechQmlWorkbench onOpenUniversalInput={() => setUniversalDrawerOpen(true)} />
           )}
 
           {activeTab === 'phd' && (
-            <PhdFrontiersQmlWorkbench />
+            <PhdFrontiersQmlWorkbench onOpenUniversalInput={() => setUniversalDrawerOpen(true)} />
           )}
 
           {activeTab === 'frqi' && (
@@ -2737,7 +2758,30 @@ export default function QmlLabPage({ session }) {
         />
       )}
 
+      <UniversalInputDrawer
+        isOpen={universalDrawerOpen}
+        onClose={() => setUniversalDrawerOpen(false)}
+        onPrepared={(prep) => {
+          if (prep?.modality === 'tabular' && prep?.X_preview_2d) {
+            setLoadedExternalDataset({
+              X_raw: prep.X_preview_2d,
+              y: prep.y_preview,
+              class_names: prep.meta?.class_names || [],
+              feature_count: prep.n_qubits
+            });
+          }
+        }}
+      />
+
       <UnifiedNavbar session={session} />
     </div>
+  );
+}
+
+export default function QmlLabPage(props) {
+  return (
+    <ResearchArtifactProvider>
+      <QmlLabPageInner {...props} />
+    </ResearchArtifactProvider>
   );
 }

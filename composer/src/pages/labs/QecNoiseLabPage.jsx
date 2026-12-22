@@ -35,10 +35,14 @@ import { qasmToCircuit } from '../../quantum-engine/qasm-parser';
 import { useCircuitStore } from '../../stores/circuitStore';
 import { useBackendStore } from '../../stores/backendStore';
 import { useNotebookStore } from '../../stores/notebookStore';
+import { inspectUploadedFiles, runLabTrack } from '../../quantum-engine/labs/universal-labs-api';
+import { DownloadArtifactBar } from '../../components/labs/common/OutputChartPack';
 import '../../styles/labs.css';
 
 export default function QecNoiseLabPage({ session }) {
   const navigate = useNavigate();
+  const [pyQecRes, setPyQecRes] = useState(null);
+  const [pyQecBusy, setPyQecBusy] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activePresetId, setActivePresetId] = useState('exp2-syndrome');
 
@@ -670,16 +674,30 @@ export default function QecNoiseLabPage({ session }) {
                       cursor: 'pointer',
                       background: 'rgba(255,255,255,0.05)'
                     }}
-                    title="Upload JSON calibration data (p_gate, p_meas, T1, T2)"
+                    title="Upload JSON calibration or Stim/DEM/B8 QEC syndrome files"
                   >
-                     Upload JSON
+                     {pyQecBusy ? 'Running Stim...' : 'Upload JSON / .stim / .dem'}
  <input
                       type="file"
-                      accept=".json"
+                      accept=".json,.stim,.b8,.dem,.hdf5,.h5"
                       style={{ display: 'none'}}
-                      onChange={(e) =>{
+                      onChange={async (e) =>{
                         const file = e.target.files?.[0];
                         if (!file) return;
+                        const lower = file.name.toLowerCase();
+                        if (!lower.endsWith('.json')) {
+                          setPyQecBusy(true);
+                          try {
+                            const insp = await inspectUploadedFiles([file], { modalityHint: 'quantum_native' });
+                            const out = await runLabTrack('phd', 'qec-pulse', { artifact_id: insp.artifact_id, distance, shots });
+                            setPyQecRes(out);
+                          } catch (err) {
+                            console.error('FastAPI Stim ingestion error:', err);
+                          } finally {
+                            setPyQecBusy(false);
+                          }
+                          return;
+                        }
                         const reader = new FileReader();
                         reader.onload = (event) =>{
                           try {
@@ -721,6 +739,14 @@ export default function QecNoiseLabPage({ session }) {
                      Silicon EDA
  </button>
  </div>
+                {pyQecRes && (
+                  <div style={{ marginTop: '8px' }}>
+                    <div style={{ fontSize: '0.68rem', color: '#34d399', fontFamily: 'var(--lab-font-mono)' }}>
+                      Stim Backend: Fidelity {pyQecRes.pulse_fidelity_pct}% · Latency {pyQecRes.decoder_latency_us}µs
+                    </div>
+                    <DownloadArtifactBar runId={pyQecRes.run_id} availableExports={pyQecRes.available_exports} label="Stim & Pulse Exports" />
+                  </div>
+                )}
  </div>
             )}
  </div>

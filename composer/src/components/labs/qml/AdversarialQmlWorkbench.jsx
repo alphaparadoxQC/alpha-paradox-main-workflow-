@@ -4,6 +4,7 @@ import {
   runAdversarialQmlExperiment
 } from '../../../quantum-engine/labs/adversarial-qml-engine';
 import { runBackendAdversarialQml } from '../../../quantum-engine/labs/dataset-registry';
+import CustomArtifactEvalStrip from '../common/CustomArtifactEvalStrip';
 import MetricKpiCard from '../common/MetricKpiCard';
 
 function Pixel16Canvas({ matrix, size = 92, mode = 'gray' }) {
@@ -164,6 +165,7 @@ export default function AdversarialQmlWorkbench() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <CustomArtifactEvalStrip tier="btech" topic="vision" label="Train & Segment Uploaded Vision Batch" />
       {/* Header & Controls */}
       <div className="lab-card" style={{ padding: '12px 16px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>

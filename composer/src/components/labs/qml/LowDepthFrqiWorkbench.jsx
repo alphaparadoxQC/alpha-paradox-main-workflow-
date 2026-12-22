@@ -19,6 +19,7 @@ import {
   runBackendLowDepthReconstruct,
   runBackendLowDepthSo4Vqc
 } from '../../../quantum-engine/labs/dataset-registry';
+import CustomArtifactEvalStrip from '../common/CustomArtifactEvalStrip';
 
 function GrayscaleGridCanvas({ matrix, size = 200, palette = 'grayscale', interactive = false, onPaint = null }) {
   const canvasRef = useRef(null);
@@ -445,6 +446,7 @@ export default function LowDepthFrqiWorkbench() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <CustomArtifactEvalStrip tier="btech" topic="vision" label="Evaluate Uploaded Images (QCNN / FRQI Batch)" />
       {/* Sub-navigation across all 4 sections of low_depth_circuits_mnist.ipynb */}
       <div className="lab-card" style={{ padding: '12px 16px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>

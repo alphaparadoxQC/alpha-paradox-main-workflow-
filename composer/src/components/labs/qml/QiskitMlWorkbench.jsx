@@ -6,6 +6,7 @@ import {
   runQiskitAutoencoderDenoising
 } from '../../../quantum-engine/labs/qiskit-ml-engine';
 import { runBackendQiskitMl } from '../../../quantum-engine/labs/dataset-registry';
+import CustomArtifactEvalStrip from '../common/CustomArtifactEvalStrip';
 import MetricKpiCard from '../common/MetricKpiCard';
 
 function Pixel4x4Card({ title, grid, accent = '#38bdf8' }) {
@@ -116,6 +117,7 @@ export default function QiskitMlWorkbench() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <CustomArtifactEvalStrip tier="btech" topic="qsvm" label="Run Qiskit Fidelity Kernel & QSVC on Uploaded CSV" />
       <div className="lab-card" style={{ padding: '12px 16px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>

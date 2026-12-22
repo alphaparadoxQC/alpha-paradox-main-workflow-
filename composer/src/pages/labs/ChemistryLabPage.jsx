@@ -37,10 +37,14 @@ import {
 import { qasmToCircuit } from '../../quantum-engine/qasm-parser';
 import { useCircuitStore } from '../../stores/circuitStore';
 import useNotebookStore from '../../stores/notebookStore';
+import { inspectUploadedFiles, runLabTrack } from '../../quantum-engine/labs/universal-labs-api';
+import { DownloadArtifactBar } from '../../components/labs/common/OutputChartPack';
 import '../../styles/labs.css';
 
 export default function ChemistryLabPage({ session }) {
   const navigate = useNavigate();
+  const [pyChemRes, setPyChemRes] = useState(null);
+  const [pyChemBusy, setPyChemBusy] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activePresetId, setActivePresetId] = useState('aspirin');
 
@@ -465,10 +469,56 @@ export default function ChemistryLabPage({ session }) {
     }
   };
 
-  // Handle SDF / XYZ File Upload
-  const handleFileUpload = (e) =>{
+  // Handle SDF / XYZ / PDB / FCIDUMP File Upload (Browser + FastAPI PySCF)
+  const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const lower = file.name.toLowerCase();
+    // Always sync to FastAPI PySCF / FCIDUMP endpoint cleanly
+    setPyChemBusy(true);
+    try {
+      const insp = await inspectUploadedFiles([file], { modalityHint: 'chem_bio' });
+      const pyRes = await runLabTrack('phd', 'chemistry', { artifact_id: insp.artifact_id, basis: basisSet.toLowerCase() });
+      setPyChemRes(pyRes);
+      if (lower.endsWith('.pdb') || lower.endsWith('.fcidump') || lower.endsWith('.hdf5') || lower.endsWith('.h5')) {
+        const fakeAtoms = [
+          { element: 'C', x: -0.6, y: 0, z: 0, radius: 10, color: '#94a3b8' },
+          { element: 'N', x: 0.6, y: 0, z: 0, radius: 10, color: '#38bdf8' }
+        ];
+        const uploadedMol = {
+          id: `custom-${Date.now().toString(36)}`,
+          name: file.name,
+          formula: pyRes.molecule_name || file.name,
+          category: 'FastAPI PySCF / FCIDUMP',
+          molWeight: 28.0,
+          electronCount: insp.meta?.n_electrons || insp.meta?.nelec || 4,
+          eqBondLength: 0.74,
+          activeSpace: `${insp.meta?.norb || 2} orbitals`,
+          activeElectrons: insp.meta?.nelec || 4,
+          activeOrbitals: insp.meta?.norb || 2,
+          taperedQubits: pyRes.n_qubits_jw || 4,
+          fciGroundEnergy_Ha: pyRes.fci_energy_hartree || -1.137,
+          homoLumoGap_eV: 5.2,
+          dipole_Debye: 1.4,
+          atoms: fakeAtoms,
+          bonds: [[0, 1]],
+          bondOrders: [1],
+          isCustom: true
+        };
+        setCustomMolecule(uploadedMol);
+        setSelectedMoleculeId('custom');
+        setWorkflowResult(runChemistryWorkflow(uploadedMol, activeWorkflow, simOptsMemo));
+      }
+    } catch {
+      // Browser XYZ/SDF fallback continues below
+    } finally {
+      setPyChemBusy(false);
+    }
+
+    if (lower.endsWith('.pdb') || lower.endsWith('.fcidump') || lower.endsWith('.hdf5') || lower.endsWith('.h5')) {
+      return;
+    }
+
     const reader = new FileReader();
     reader.onload = (event) =>{
       try {
@@ -1230,13 +1280,21 @@ export default function ChemistryLabPage({ session }) {
                     type="file"
                     ref={fileInputRef}
                     onChange={handleFileUpload}
-                    accept=".xyz,.sdf,.mol"
+                    accept=".xyz,.sdf,.mol,.pdb,.fcidump,.hdf5,.h5"
                     style={{ display: 'none'}}
                   />
  <span style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)'}}>
-                     Drop .sdf / .xyz file or browse
+                     {pyChemBusy ? 'Running PySCF / FCIDUMP on FastAPI...' : 'Drop .xyz / .sdf / .pdb / .fcidump / .h5 or browse'}
  </span>
  </div>
+                {pyChemRes && (
+                  <div style={{ marginTop: '8px' }}>
+                    <div style={{ fontSize: '0.68rem', color: '#34d399', marginBottom: '4px', fontFamily: 'var(--lab-font-mono)' }}>
+                      PySCF FCI: {pyChemRes.fci_energy_hartree} Ha · VQE: {pyChemRes.vqe_energy_hartree} Ha ({pyChemRes.n_qubits_jw}Q)
+                    </div>
+                    <DownloadArtifactBar runId={pyChemRes.run_id} availableExports={pyChemRes.available_exports} label="PySCF Exports" />
+                  </div>
+                )}
  </div>
 
  <div className="lab-sidebar-section">

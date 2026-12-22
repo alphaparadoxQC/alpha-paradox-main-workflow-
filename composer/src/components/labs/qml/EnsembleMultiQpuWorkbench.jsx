@@ -4,6 +4,7 @@ import {
   runMultiQpuEnsembleExperiment
 } from '../../../quantum-engine/labs/ensemble-multi-qpu-engine';
 import { runBackendEnsembleMultiQpu } from '../../../quantum-engine/labs/dataset-registry';
+import CustomArtifactEvalStrip from '../common/CustomArtifactEvalStrip';
 import MetricKpiCard from '../common/MetricKpiCard';
 
 function PcaPredictionScatter({ title, points, predKey, accLabel }) {
@@ -110,6 +111,7 @@ export default function EnsembleMultiQpuWorkbench() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <CustomArtifactEvalStrip tier="btech" topic="qsvm" label="Evaluate Ensemble Baseline on Uploaded CSV" />
       {/* Header & Controls */}
       <div className="lab-card" style={{ padding: '12px 16px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>

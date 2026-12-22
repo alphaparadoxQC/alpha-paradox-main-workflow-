@@ -5,6 +5,7 @@ import {
   TFQ_MNIST_4X4_PRESETS
 } from '../../../quantum-engine/labs/tfq-suite-engine';
 import { runBackendTfqMnist } from '../../../quantum-engine/labs/dataset-registry';
+import CustomArtifactEvalStrip from '../common/CustomArtifactEvalStrip';
 import MetricKpiCard from '../common/MetricKpiCard';
 import TfqQuantumDataWorkbench from './TfqQuantumDataWorkbench';
 import TfqGradientsWorkbench from './TfqGradientsWorkbench';
@@ -101,6 +102,7 @@ export default function TfqSuiteWorkbench() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <CustomArtifactEvalStrip tier="btech" topic="vision" label="Evaluate Uploaded Vision/Tabular Data via FastAPI" />
       <div className="lab-card" style={{ padding: '12px 16px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
