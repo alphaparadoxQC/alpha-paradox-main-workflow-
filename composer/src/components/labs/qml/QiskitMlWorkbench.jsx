@@ -9,6 +9,9 @@ import { runBackendQiskitMl } from '../../../quantum-engine/labs/dataset-registr
 import CustomArtifactEvalStrip from '../common/CustomArtifactEvalStrip';
 import MetricKpiCard from '../common/MetricKpiCard';
 import QiskitRealBenchmarkTab from './QiskitRealBenchmarkTab';
+import QiskitPegasosQsvcTab from './QiskitPegasosQsvcTab';
+import QiskitTrainableKernelTab from './QiskitTrainableKernelTab';
+import QiskitQcnnTab from './QiskitQcnnTab';
 
 function Pixel4x4Card({ title, grid, accent = '#38bdf8' }) {
   return (
@@ -46,7 +49,8 @@ function Pixel4x4Card({ title, grid, accent = '#38bdf8' }) {
 }
 
 export default function QiskitMlWorkbench() {
-  const [subMode, setSubMode] = useState('real02a'); // 'real02a' | 'vqr' | 'kernel' | 'vqc' | 'autoencoder'
+  const [subMode, setSubMode] = useState('real02a'); // 'real02a' | 'pegasos07' | 'qkt08' | 'qcnn11' | 'vqr' | 'kernel' | 'vqc' | 'autoencoder'
+  const isSelfManagedTab = ['real02a', 'pegasos07', 'qkt08', 'qcnn11'].includes(subMode);
 
   // 1. VQR
   const [vqrFunc, setVqrFunc] = useState('sin');
@@ -84,7 +88,7 @@ export default function QiskitMlWorkbench() {
     }
     const timer = setTimeout(() => {
       setBackendStatus(null);
-      if (subMode === 'real02a') return;
+      if (['real02a', 'pegasos07', 'qkt08', 'qcnn11'].includes(subMode)) return;
       if (subMode === 'vqr') setVqrRes(runQiskitVqrRegression({ funcType: vqrFunc, reps: vqrReps, optimizer: vqrOpt }));
       else if (subMode === 'kernel') setKernRes(runQiskitKernelSuite({ nSamples, zzReps, entanglement }));
       else if (subMode === 'vqc') setVqcRes(runQiskitVqcIris({ zzReps: vqcZzReps, ansatzReps: vqcAnsatzReps, optimizer: vqcOpt }));
@@ -119,7 +123,7 @@ export default function QiskitMlWorkbench() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      {subMode !== 'real02a' && (
+      {!isSelfManagedTab && (
         <CustomArtifactEvalStrip tier="btech" topic="qsvm" label="Run Qiskit Fidelity Kernel & QSVC on Uploaded CSV" />
       )}
       <div className="lab-card" style={{ padding: '12px 16px' }}>
@@ -127,6 +131,15 @@ export default function QiskitMlWorkbench() {
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
             <button className={`lab-toggle-btn ${subMode === 'real02a' ? 'active' : ''}`} onClick={() => setSubMode('real02a')}>
               02a. Classical vs Quantum (Real Data)
+            </button>
+            <button className={`lab-toggle-btn ${subMode === 'pegasos07' ? 'active' : ''}`} onClick={() => setSubMode('pegasos07')}>
+              07. PegasosQSVC
+            </button>
+            <button className={`lab-toggle-btn ${subMode === 'qkt08' ? 'active' : ''}`} onClick={() => setSubMode('qkt08')}>
+              08. Trainable Kernel (SPSA)
+            </button>
+            <button className={`lab-toggle-btn ${subMode === 'qcnn11' ? 'active' : ''}`} onClick={() => setSubMode('qcnn11')}>
+              11. QCNN (8Q→1Q)
             </button>
             <button className={`lab-toggle-btn ${subMode === 'autoencoder' ? 'active' : ''}`} onClick={() => setSubMode('autoencoder')}>
               12. Quantum Autoencoder (Swap-Test Denoising)
@@ -142,13 +155,13 @@ export default function QiskitMlWorkbench() {
             </button>
           </div>
 
-          {subMode !== 'real02a' && (
+          {!isSelfManagedTab && (
             <button className="lab-action-btn" onClick={handleRunPythonBackend} disabled={isBackendRunning} style={{ fontSize: '0.72rem', padding: '5px 10px' }}>
               {isBackendRunning ? 'Running Python Qiskit ML...' : 'Verify on Python Backend'}
             </button>
           )}
         </div>
-        {backendStatus && (
+        {backendStatus && !isSelfManagedTab && (
           <div style={{ marginTop: '8px', fontSize: '0.7rem', color: 'var(--lab-cyan)', fontFamily: 'var(--lab-font-mono)' }}>
             {backendStatus}
           </div>
@@ -157,6 +170,15 @@ export default function QiskitMlWorkbench() {
 
       {/* 02a. CLASSICAL SVC vs QUANTUM VQC (REAL DATASET BENCHMARK) */}
       {subMode === 'real02a' && <QiskitRealBenchmarkTab />}
+
+      {/* 07. PEGASOS QSVC */}
+      {subMode === 'pegasos07' && <QiskitPegasosQsvcTab />}
+
+      {/* 08. TRAINABLE QUANTUM KERNEL */}
+      {subMode === 'qkt08' && <QiskitTrainableKernelTab />}
+
+      {/* 11. QCNN (8Q -> 4Q -> 2Q -> 1Q) */}
+      {subMode === 'qcnn11' && <QiskitQcnnTab />}
 
       {/* 12. QUANTUM AUTOENCODER */}
       {subMode === 'autoencoder' && (

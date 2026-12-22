@@ -22,6 +22,14 @@ from pydantic import BaseModel
 from scipy.optimize import minimize
 
 from qiskit_real_benchmark import RealBenchmarkRequest, run_real_dataset_benchmark
+from qiskit_phase2_labs import (
+    PegasosQsvcRequest,
+    QcnnRequest,
+    TrainableKernelRequest,
+    run_pegasos_qsvc_lab,
+    run_qcnn_lab,
+    run_trainable_kernel_lab,
+)
 
 router = APIRouter(prefix="/api/qml/qiskit", tags=["Qiskit Machine Learning"])
 alias_router = APIRouter(prefix="/api/qiskit-ml", tags=["Qiskit Machine Learning"])
@@ -405,3 +413,24 @@ def run_qiskit_vqc_backend(req: VqcRequest) -> dict[str, Any]:
 def run_qiskit_real_benchmark_endpoint(req: RealBenchmarkRequest) -> dict[str, Any]:
     """Tutorial 02a: Classical SVC vs Quantum VQC (4D & 2D PCA) on real/custom datasets."""
     return run_real_dataset_benchmark(req)
+
+
+@router.post("/pegasos-qsvc")
+@alias_router.post("/pegasos-qsvc")
+def run_qiskit_pegasos_endpoint(req: PegasosQsvcRequest) -> dict[str, Any]:
+    """Tutorial 07: PegasosQSVC (FidelityQuantumKernel + ComputeUncompute) + RdBu decision grid."""
+    return run_pegasos_qsvc_lab(req)
+
+
+@router.post("/trainable-kernel")
+@alias_router.post("/trainable-kernel")
+def run_qiskit_trainable_kernel_endpoint(req: TrainableKernelRequest) -> dict[str, Any]:
+    """Tutorial 08: TrainableFidelityQuantumKernel + QuantumKernelTrainer (SPSA) + QSVC."""
+    return run_trainable_kernel_lab(req)
+
+
+@router.post("/qcnn")
+@alias_router.post("/qcnn")
+def run_qiskit_qcnn_endpoint(req: QcnnRequest) -> dict[str, Any]:
+    """Tutorial 11: Hierarchical 8-Qubit QCNN Classifier vs Classical SVC on 2x4 patterns."""
+    return run_qcnn_lab(req)
