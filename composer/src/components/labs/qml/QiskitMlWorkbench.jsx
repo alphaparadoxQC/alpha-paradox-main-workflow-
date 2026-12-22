@@ -8,6 +8,7 @@ import {
 import { runBackendQiskitMl } from '../../../quantum-engine/labs/dataset-registry';
 import CustomArtifactEvalStrip from '../common/CustomArtifactEvalStrip';
 import MetricKpiCard from '../common/MetricKpiCard';
+import QiskitRealBenchmarkTab from './QiskitRealBenchmarkTab';
 
 function Pixel4x4Card({ title, grid, accent = '#38bdf8' }) {
   return (
@@ -45,7 +46,7 @@ function Pixel4x4Card({ title, grid, accent = '#38bdf8' }) {
 }
 
 export default function QiskitMlWorkbench() {
-  const [subMode, setSubMode] = useState('autoencoder'); // 'vqr' | 'kernel' | 'vqc' | 'autoencoder'
+  const [subMode, setSubMode] = useState('real02a'); // 'real02a' | 'vqr' | 'kernel' | 'vqc' | 'autoencoder'
 
   // 1. VQR
   const [vqrFunc, setVqrFunc] = useState('sin');
@@ -83,6 +84,7 @@ export default function QiskitMlWorkbench() {
     }
     const timer = setTimeout(() => {
       setBackendStatus(null);
+      if (subMode === 'real02a') return;
       if (subMode === 'vqr') setVqrRes(runQiskitVqrRegression({ funcType: vqrFunc, reps: vqrReps, optimizer: vqrOpt }));
       else if (subMode === 'kernel') setKernRes(runQiskitKernelSuite({ nSamples, zzReps, entanglement }));
       else if (subMode === 'vqc') setVqcRes(runQiskitVqcIris({ zzReps: vqcZzReps, ansatzReps: vqcAnsatzReps, optimizer: vqcOpt }));
@@ -117,10 +119,15 @@ export default function QiskitMlWorkbench() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <CustomArtifactEvalStrip tier="btech" topic="qsvm" label="Run Qiskit Fidelity Kernel & QSVC on Uploaded CSV" />
+      {subMode !== 'real02a' && (
+        <CustomArtifactEvalStrip tier="btech" topic="qsvm" label="Run Qiskit Fidelity Kernel & QSVC on Uploaded CSV" />
+      )}
       <div className="lab-card" style={{ padding: '12px 16px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            <button className={`lab-toggle-btn ${subMode === 'real02a' ? 'active' : ''}`} onClick={() => setSubMode('real02a')}>
+              02a. Classical vs Quantum (Real Data)
+            </button>
             <button className={`lab-toggle-btn ${subMode === 'autoencoder' ? 'active' : ''}`} onClick={() => setSubMode('autoencoder')}>
               12. Quantum Autoencoder (Swap-Test Denoising)
             </button>
@@ -135,9 +142,11 @@ export default function QiskitMlWorkbench() {
             </button>
           </div>
 
-          <button className="lab-action-btn" onClick={handleRunPythonBackend} disabled={isBackendRunning} style={{ fontSize: '0.72rem', padding: '5px 10px' }}>
-            {isBackendRunning ? 'Running Python Qiskit ML...' : 'Verify on Python Backend'}
-          </button>
+          {subMode !== 'real02a' && (
+            <button className="lab-action-btn" onClick={handleRunPythonBackend} disabled={isBackendRunning} style={{ fontSize: '0.72rem', padding: '5px 10px' }}>
+              {isBackendRunning ? 'Running Python Qiskit ML...' : 'Verify on Python Backend'}
+            </button>
+          )}
         </div>
         {backendStatus && (
           <div style={{ marginTop: '8px', fontSize: '0.7rem', color: 'var(--lab-cyan)', fontFamily: 'var(--lab-font-mono)' }}>
@@ -145,6 +154,9 @@ export default function QiskitMlWorkbench() {
           </div>
         )}
       </div>
+
+      {/* 02a. CLASSICAL SVC vs QUANTUM VQC (REAL DATASET BENCHMARK) */}
+      {subMode === 'real02a' && <QiskitRealBenchmarkTab />}
 
       {/* 12. QUANTUM AUTOENCODER */}
       {subMode === 'autoencoder' && (

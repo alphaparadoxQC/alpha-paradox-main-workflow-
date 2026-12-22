@@ -55,6 +55,7 @@ app.add_middleware(
 from eda_router import router as eda_api_router
 from qml_datasets import router as qml_datasets_router
 from photonic_qonn import router as photonic_qonn_router
+from qiskit_ml_router import alias_router as qiskit_ml_alias_router
 from qiskit_ml_router import router as qiskit_ml_router
 from tfq_mnist_router import router as tfq_mnist_router
 from tfq_quantum_data_router import router as tfq_quantum_data_router
@@ -73,10 +74,12 @@ from ingest_router import router as ingest_api_router
 from btech_router import router as btech_api_router
 from mtech_router import router as mtech_api_router
 from phd_router import router as phd_api_router
+from dvae_grbm_router import router as dvae_grbm_api_router
 app.include_router(eda_api_router)
 app.include_router(qml_datasets_router)
 app.include_router(photonic_qonn_router)
 app.include_router(qiskit_ml_router)
+app.include_router(qiskit_ml_alias_router)
 app.include_router(tfq_mnist_router)
 app.include_router(tfq_quantum_data_router)
 app.include_router(tfq_gradients_router)
@@ -94,6 +97,7 @@ app.include_router(ingest_api_router)
 app.include_router(btech_api_router)
 app.include_router(mtech_api_router)
 app.include_router(phd_api_router)
+app.include_router(dvae_grbm_api_router)
 
 
 class ExecuteRequest(BaseModel):

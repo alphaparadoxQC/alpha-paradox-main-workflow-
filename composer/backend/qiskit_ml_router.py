@@ -21,7 +21,10 @@ from fastapi import APIRouter
 from pydantic import BaseModel
 from scipy.optimize import minimize
 
+from qiskit_real_benchmark import RealBenchmarkRequest, run_real_dataset_benchmark
+
 router = APIRouter(prefix="/api/qml/qiskit", tags=["Qiskit Machine Learning"])
+alias_router = APIRouter(prefix="/api/qiskit-ml", tags=["Qiskit Machine Learning"])
 
 
 class VqrRequest(BaseModel):
@@ -395,3 +398,10 @@ def run_qiskit_vqc_backend(req: VqcRequest) -> dict[str, Any]:
         "history": history,
         "runtime_ms": round((time.perf_counter() - t0) * 1000.0, 2),
     }
+
+
+@router.post("/real-benchmark")
+@alias_router.post("/real-benchmark")
+def run_qiskit_real_benchmark_endpoint(req: RealBenchmarkRequest) -> dict[str, Any]:
+    """Tutorial 02a: Classical SVC vs Quantum VQC (4D & 2D PCA) on real/custom datasets."""
+    return run_real_dataset_benchmark(req)
