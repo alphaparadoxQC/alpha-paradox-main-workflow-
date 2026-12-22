@@ -59,6 +59,9 @@ from tfq_quantum_data_router import router as tfq_quantum_data_router
 from tfq_gradients_router import router as tfq_gradients_router
 from tfq_barren_plateaus_router import router as tfq_barren_plateaus_router
 from tfq_qcnn_router import router as tfq_qcnn_router
+from tfq_noise_router import router as tfq_noise_router
+from tfq_research_tools_router import router as tfq_research_tools_router
+from tfq_qrl_router import router as tfq_qrl_router
 app.include_router(eda_api_router)
 app.include_router(qml_datasets_router)
 app.include_router(photonic_qonn_router)
@@ -68,6 +71,9 @@ app.include_router(tfq_quantum_data_router)
 app.include_router(tfq_gradients_router)
 app.include_router(tfq_barren_plateaus_router)
 app.include_router(tfq_qcnn_router)
+app.include_router(tfq_noise_router)
+app.include_router(tfq_research_tools_router)
+app.include_router(tfq_qrl_router)
 
 
 class ExecuteRequest(BaseModel):

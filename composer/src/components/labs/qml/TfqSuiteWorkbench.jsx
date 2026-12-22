@@ -10,6 +10,9 @@ import TfqQuantumDataWorkbench from './TfqQuantumDataWorkbench';
 import TfqGradientsWorkbench from './TfqGradientsWorkbench';
 import TfqQcnnWorkbench from './TfqQcnnWorkbench';
 import TfqBarrenPlateausWorkbench from './TfqBarrenPlateausWorkbench';
+import TfqNoiseWorkbench from './TfqNoiseWorkbench';
+import TfqResearchToolsWorkbench from './TfqResearchToolsWorkbench';
+import TfqQrlWorkbench from './TfqQrlWorkbench';
 
 export default function TfqSuiteWorkbench() {
   const [subMode, setSubMode] = useState('hello_many_worlds'); // 'hello_many_worlds' | 'mnist' | 'qcnn' | 'quantum_data' | 'gradients' | 'barren_plateaus'
@@ -119,9 +122,18 @@ export default function TfqSuiteWorkbench() {
             <button className={`lab-toggle-btn ${subMode === 'barren_plateaus' ? 'active' : ''}`} onClick={() => setSubMode('barren_plateaus')}>
               6. Barren Plateaus (McClean vs Grant)
             </button>
+            <button className={`lab-toggle-btn ${subMode === 'noise' ? 'active' : ''}`} onClick={() => setSubMode('noise')}>
+              7. Noise (Kraus ρ &amp; MC)
+            </button>
+            <button className={`lab-toggle-btn ${subMode === 'research_tools' ? 'active' : ''}`} onClick={() => setSubMode('research_tools')}>
+              8. Research Tools (XEB &amp; GAN)
+            </button>
+            <button className={`lab-toggle-btn ${subMode === 'qrl' ? 'active' : ''}`} onClick={() => setSubMode('qrl')}>
+              9. Quantum RL (CartPole-v1)
+            </button>
           </div>
           <span style={{ fontSize: '0.68rem', color: 'var(--lab-cyan)', fontFamily: 'var(--lab-font-mono)' }}>
-            Exact 17Q Star-Graph, 11Q PQK, 2×2 Density Matrix &amp; N-Qubit Cirq/TFQ Engine
+            All 9 Official TFQ Labs · Exact Statevector, Density-Matrix Kraus &amp; CartPole-v1 Engine
           </span>
         </div>
       </div>
@@ -560,6 +572,15 @@ export default function TfqSuiteWorkbench() {
 
       {/* 6. TFQ BARREN PLATEAUS (MCCLEAN RANDOM VS GRANT IDENTITY-BLOCK) */}
       {subMode === 'barren_plateaus' && <TfqBarrenPlateausWorkbench />}
+
+      {/* 7. TFQ NOISE (EXACT DENSITY-MATRIX KRAUS, MC CONVERGENCE & NOISY PQC) */}
+      {subMode === 'noise' && <TfqNoiseWorkbench />}
+
+      {/* 8. TFQ RESEARCH TOOLS (LINEAR XEB, GAN EMULATION & PROFILER) */}
+      {subMode === 'research_tools' && <TfqResearchToolsWorkbench />}
+
+      {/* 9. TFQ QUANTUM RL (CARTPOLE-V1 REINFORCE & Q-DQN) */}
+      {subMode === 'qrl' && <TfqQrlWorkbench />}
     </div>
   );
 }

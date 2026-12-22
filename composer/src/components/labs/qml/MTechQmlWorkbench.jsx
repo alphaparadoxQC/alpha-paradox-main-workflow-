@@ -7,9 +7,11 @@ import {
   runQuantumReservoirForecasting
 } from '../../../quantum-engine/labs/mtech-probabilistic-nlp-engine';
 import MetricKpiCard from '../common/MetricKpiCard';
+import TfqQrlWorkbench from './TfqQrlWorkbench';
 
 export default function MTechQmlWorkbench() {
   const [mtechMode, setMtechMode] = useState('qbm'); // 'qbm' | 'qrl' | 'qnlp' | 'qbn' | 'qrc'
+  const [qrlVariant, setQrlVariant] = useState('grover'); // 'grover' | 'cartpole_pqc'
 
   // QBM params
   const [gammaT, setGammaT] = useState(1.1);
@@ -100,36 +102,52 @@ export default function MTechQmlWorkbench() {
       {/* 2. QRL */}
       {mtechMode === 'qrl' && (
         <>
-          <div className="lab-card" style={{ padding: '10px 14px' }}>
-            <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
-              Training Episodes: {episodes}
-              <input type="range" min="20" max="80" step="10" value={episodes} onChange={(e) => setEpisodes(Number(e.target.value))} style={{ marginLeft: '8px', width: '100px' }} />
-            </label>
-          </div>
-          <div className="lab-kpi-grid">
-            <MetricKpiCard label="QRL Avg Episode Return" value={`${qrlRes.quantumFinalAvg}`} subtext="Grover Action-Amplitude Amplification" highlight="emerald" />
-            <MetricKpiCard label="Classical ε-Greedy Avg" value={`${qrlRes.classicalFinalAvg}`} subtext="4×4 Hazard Gridworld MDP" highlight="amber" />
-            <MetricKpiCard label="Action Hilbert Space" value="4 Actions (2Q)" subtext="1 Grover reflection concentrates optimal Q" highlight="cyan" />
-            <MetricKpiCard label="Episodes Evaluated" value={`${qrlRes.episodes}`} subtext="Goal +10 · Hazard -5 · Step -0.2" highlight="neutral" />
-          </div>
-          <div className="lab-card">
-            <div className="lab-card-header">
-              <span className="lab-card-title">Cumulative Mean Reward: Quantum RL (Emerald) vs. Classical ε-Greedy (Amber)</span>
+          <div className="lab-card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+              <button className={`lab-toggle-btn ${qrlVariant === 'grover' ? 'active' : ''}`} onClick={() => setQrlVariant('grover')}>
+                Grover Policy (4×4 Gridworld)
+              </button>
+              <button className={`lab-toggle-btn ${qrlVariant === 'cartpole_pqc' ? 'active' : ''}`} onClick={() => setQrlVariant('cartpole_pqc')}>
+                TFQ ReUploadingPQC (CartPole-v1: REINFORCE &amp; Q-DQN)
+              </button>
             </div>
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: '3px', height: '130px', background: '#070709', padding: '10px', borderRadius: '6px' }}>
-              {qrlRes.quantumHistory.map((qPt, idx) => {
-                const cPt = qrlRes.classicalHistory[idx];
-                const qH = Math.max(4, Math.min(100, (qPt.avgReward + 6) * 6.5));
-                const cH = Math.max(4, Math.min(100, (cPt.avgReward + 6) * 6.5));
-                return (
-                  <div key={idx} style={{ flex: 1, display: 'flex', gap: '1px', alignItems: 'flex-end', height: '100%' }}>
-                    <div style={{ flex: 1, height: `${qH}%`, background: '#10b981', borderRadius: '2px 2px 0 0' }} title={`Ep ${qPt.episode} QRL Avg: ${qPt.avgReward}`} />
-                    <div style={{ flex: 1, height: `${cH}%`, background: '#f59e0b', borderRadius: '2px 2px 0 0' }} title={`Ep ${cPt.episode} Classical Avg: ${cPt.avgReward}`} />
-                  </div>
-                );
-              })}
-            </div>
+            {qrlVariant === 'grover' && (
+              <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
+                Training Episodes: {episodes}
+                <input type="range" min="20" max="80" step="10" value={episodes} onChange={(e) => setEpisodes(Number(e.target.value))} style={{ marginLeft: '8px', width: '100px' }} />
+              </label>
+            )}
           </div>
+          {qrlVariant === 'cartpole_pqc' ? (
+            <TfqQrlWorkbench />
+          ) : (
+            <>
+              <div className="lab-kpi-grid">
+                <MetricKpiCard label="QRL Avg Episode Return" value={`${qrlRes.quantumFinalAvg}`} subtext="Grover Action-Amplitude Amplification" highlight="emerald" />
+                <MetricKpiCard label="Classical ε-Greedy Avg" value={`${qrlRes.classicalFinalAvg}`} subtext="4×4 Hazard Gridworld MDP" highlight="amber" />
+                <MetricKpiCard label="Action Hilbert Space" value="4 Actions (2Q)" subtext="1 Grover reflection concentrates optimal Q" highlight="cyan" />
+                <MetricKpiCard label="Episodes Evaluated" value={`${qrlRes.episodes}`} subtext="Goal +10 · Hazard -5 · Step -0.2" highlight="neutral" />
+              </div>
+              <div className="lab-card">
+                <div className="lab-card-header">
+                  <span className="lab-card-title">Cumulative Mean Reward: Quantum RL (Emerald) vs. Classical ε-Greedy (Amber)</span>
+                </div>
+                <div style={{ display: 'flex', alignItems: 'flex-end', gap: '3px', height: '130px', background: '#070709', padding: '10px', borderRadius: '6px' }}>
+                  {qrlRes.quantumHistory.map((qPt, idx) => {
+                    const cPt = qrlRes.classicalHistory[idx];
+                    const qH = Math.max(4, Math.min(100, (qPt.avgReward + 6) * 6.5));
+                    const cH = Math.max(4, Math.min(100, (cPt.avgReward + 6) * 6.5));
+                    return (
+                      <div key={idx} style={{ flex: 1, display: 'flex', gap: '1px', alignItems: 'flex-end', height: '100%' }}>
+                        <div style={{ flex: 1, height: `${qH}%`, background: '#10b981', borderRadius: '2px 2px 0 0' }} title={`Ep ${qPt.episode} QRL Avg: ${qPt.avgReward}`} />
+                        <div style={{ flex: 1, height: `${cH}%`, background: '#f59e0b', borderRadius: '2px 2px 0 0' }} title={`Ep ${cPt.episode} Classical Avg: ${cPt.avgReward}`} />
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </>
+          )}
         </>
       )}
 

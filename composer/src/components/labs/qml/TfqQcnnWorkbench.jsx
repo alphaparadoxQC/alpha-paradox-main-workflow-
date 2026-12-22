@@ -207,7 +207,7 @@ export default function TfqQcnnWorkbench() {
                     ))}
                     {modelKeys.map(k => {
                       const hist = displayModels[k].history || [];
-                      const d = hist.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${xAt(pt.epoch)} ${yAt(pt.valAcc)}`).join(' ');
+                      const d = hist.map((pt, i) => `${i === 0 ? 'M' : 'L'} ${xAt(pt.epoch)} ${yAcc(pt.valAcc)}`).join(' ');
                       return <path key={k} d={d} fill="none" stroke={ARCH_COLORS[k] || '#f59e0b'} strokeWidth="2.3" />;
                     })}
                     <text x={w / 2} y={h - 6} fill="#94a3b8" fontSize="8.8" textAnchor="middle">

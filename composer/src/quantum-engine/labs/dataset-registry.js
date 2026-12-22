@@ -467,3 +467,63 @@ export async function runBackendTfqQcnn(payload) {
   }
   throw lastErr || new Error('Python TFQ QCNN endpoint /api/qml/tfq/qcnn unavailable.');
 }
+
+export async function runBackendTfqNoise(payload) {
+  const endpoints = getBackendEndpoints('/api/qml/tfq/noise');
+  let lastErr = null;
+  for (const url of endpoints) {
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (resp.ok) return await resp.json();
+      const errJson = await resp.json().catch(() => ({}));
+      lastErr = new Error(errJson.detail || `HTTP ${resp.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('Python TFQ Noise endpoint /api/qml/tfq/noise unavailable.');
+}
+
+export async function runBackendTfqResearchTools(payload) {
+  const endpoints = getBackendEndpoints('/api/qml/tfq/research-tools');
+  let lastErr = null;
+  for (const url of endpoints) {
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (resp.ok) return await resp.json();
+      const errJson = await resp.json().catch(() => ({}));
+      lastErr = new Error(errJson.detail || `HTTP ${resp.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('Python TFQ Research Tools endpoint /api/qml/tfq/research-tools unavailable.');
+}
+
+export async function runBackendTfqQrl(payload) {
+  const endpoints = getBackendEndpoints('/api/qml/tfq/qrl');
+  let lastErr = null;
+  for (const url of endpoints) {
+    try {
+      const resp = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (resp.ok) return await resp.json();
+      const errJson = await resp.json().catch(() => ({}));
+      lastErr = new Error(errJson.detail || `HTTP ${resp.status}`);
+    } catch (e) {
+      lastErr = e;
+    }
+  }
+  throw lastErr || new Error('Python TFQ Quantum RL endpoint /api/qml/tfq/qrl unavailable.');
+}

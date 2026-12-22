@@ -1461,7 +1461,7 @@ export default function QmlLabPage({ session }) {
               className={`qml-mode-tab ${activeTab === 'tfq_suite' ? 'active' : ''}`}
               onClick={() => setActiveTab('tfq_suite')}
             >
-              <span>TFQ: Hello Worlds · MNIST · QCNN · Quantum Data · Gradients · Barren Plateaus</span>
+              <span>TFQ (9 Labs): MNIST · QCNN · Gradients · Barren · Noise · XEB/GAN · QRL</span>
             </button>
             <button
               className={`qml-mode-tab ${activeTab === 'qiskit_ml' ? 'active' : ''}`}
@@ -1488,7 +1488,7 @@ export default function QmlLabPage({ session }) {
                           : activeTab === 'phd'
                             ? 'PhD Frontiers Guide: QCBM Sampling, LGZ Topological Homology, Tang Dequantization, DQC PDEs, EWC Continual Learning & QAE Shapley'
                             : activeTab === 'tfq_suite'
-                              ? 'TensorFlow Quantum Suite: Hello Many Worlds · 17Q MNIST · 8Q QCNN (3 Models + SPT) · PQK Quantum Data · Gradients · Barren Plateaus'
+                              ? 'TensorFlow Quantum Complete 9-Lab Suite: Hello Worlds · MNIST · QCNN · PQK · Gradients · Barren Plateaus · Noise (Kraus ρ) · XEB & GAN · CartPole QRL'
                               : activeTab === 'qiskit_ml'
                                 ? 'Qiskit ML Suite: EstimatorQNN / SamplerQNN VQR · ZZ Ad-Hoc Kernel & PCA · 4Q Iris VQC · Quantum Autoencoder Denoising'
                                 : activeTab === 'gradients'
