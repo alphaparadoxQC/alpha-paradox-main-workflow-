@@ -306,6 +306,8 @@ export async function runBackendPhotonicQonn({
   gateTask = 'cnot_dual_rail',
   numLayers = 2,
   optimizer = 'lbfgs',
+  mesh = 'triangular',
+  kerrPhi = Math.PI / 2,
   maxIters = 80,
   seed = 1234
 }) {
@@ -320,6 +322,8 @@ export async function runBackendPhotonicQonn({
           gate_task: gateTask,
           num_layers: numLayers,
           optimizer,
+          mesh,
+          kerr_phi: kerrPhi,
           max_iters: maxIters,
           seed
         })

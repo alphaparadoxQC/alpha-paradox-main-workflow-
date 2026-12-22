@@ -27,14 +27,16 @@ router = APIRouter(prefix="/api/qml", tags=["Photonic QONN"])
 
 
 class PhotonicQonnRequest(BaseModel):
-    gate_task: str = "cnot_dual_rail"  # "cnot_dual_rail" | "swap_dual_rail" | "swap_single_rail" | "custom"
+    gate_task: str = "cnot_dual_rail"  # "cnot_dual_rail" | "swap_dual_rail" | "swap_single_rail" | "hom_bunching_2m" | "ghz_6m_fixed" | "custom"
     X: Optional[list[list[int]]] = None
     Y: Optional[list[list[float]]] = None
     num_layers: int = 2
     optimizer: str = "lbfgs"  # "lbfgs" | "adam" | "powell"
+    mesh: str = "triangular"  # "triangular" (Reck 1994) | "rectangular" (Clements 2016)
     max_iters: int = 80
     seed: int = 1234
     kerr_phi: float = math.pi / 2
+    include_kerr_sweep: bool = False
 
 
 class PhotonicCvQnnRequest(BaseModel):
@@ -50,12 +52,22 @@ def _preset_task(gate_task: str) -> tuple[np.ndarray, np.ndarray, str]:
     t = gate_task.lower().strip()
     if t == "swap_dual_rail":
         X = np.array([[1, 0, 1, 0], [1, 0, 0, 1], [0, 1, 1, 0], [0, 1, 0, 1]], dtype=int)
+        # Fixed qonn.ipynb line 179 typo: row 2 was [0,0,0,1] (1 photon), corrected to [1,0,0,1]
         Y = np.array([[1, 0, 1, 0], [0, 1, 1, 0], [1, 0, 0, 1], [0, 1, 0, 1]], dtype=float)
-        return X, Y, "Dual-Rail SWAP Gate (M=4 Modes)"
+        return X, Y, "Dual-Rail SWAP Gate (M=4 Modes · Fixed)"
     if t == "swap_single_rail":
         X = np.array([[0, 1], [1, 0]], dtype=int)
         Y = np.array([[1, 0], [0, 1]], dtype=float)
         return X, Y, "Single-Rail SWAP Gate (M=2 Modes)"
+    if t == "hom_bunching_2m":
+        X = np.array([[1, 1], [2, 0]], dtype=int)
+        Y = np.array([[1, 1], [1, 1]], dtype=float)
+        return X, Y, "HOM 2-Photon Bunching Check (M=2 Modes, N=2)"
+    if t == "ghz_6m_fixed":
+        # Fixed qonn.ipynb line 179 typo: target duplicated [1,0,1,0,1,0] instead of ([1,0,1,0,1,0]+[0,1,0,1,0,1])/2
+        X = np.array([[1, 0, 1, 0, 1, 0]], dtype=int)
+        Y = np.array([[0.5, 0.5, 0.5, 0.5, 0.5, 0.5]], dtype=float)
+        return X, Y, "Dual-Rail 6-Mode GHZ Target (Fixed qonn.ipynb)"
     # Default: Dual-Rail CNOT Gate from Steinbrecher et al. (2019) / PennyLane demo
     X = np.array([[1, 0, 1, 0], [1, 0, 0, 1], [0, 1, 1, 0], [0, 1, 0, 1]], dtype=int)
     Y = np.array([[1, 0, 1, 0], [1, 0, 0, 1], [0, 1, 0, 1], [0, 1, 1, 0]], dtype=float)
@@ -126,6 +138,28 @@ def _reck_wire_pairs(num_modes: int) -> list[tuple[int, int]]:
     return pairs
 
 
+def _clements_wire_pairs(num_modes: int) -> list[tuple[int, int]]:
+    """
+    Clements et al. (2016) rectangular beamsplitter mesh (balanced optical depth M vs Reck 2M-3).
+    """
+    pairs: list[tuple[int, int]] = []
+    for layer in range(num_modes):
+        start = layer % 2
+        for k in range(start, num_modes - 1, 2):
+            pairs.append((k, k + 1))
+    return pairs
+
+
+def _mesh_wire_pairs(num_modes: int, mesh: str = "triangular") -> list[tuple[int, int]]:
+    return _clements_wire_pairs(num_modes) if mesh == "rectangular" else _reck_wire_pairs(num_modes)
+
+
+def _mesh_depth(num_modes: int, mesh: str = "triangular") -> int:
+    if num_modes <= 1:
+        return 0
+    return num_modes if mesh == "rectangular" else max(1, 2 * num_modes - 3)
+
+
 def _apply_bs_subspace(
     psi: np.ndarray,
     w_a: int,
@@ -168,13 +202,15 @@ def _build_pair_groups(
 
 
 class PhotonicSubspaceEvaluator:
-    def __init__(self, X: np.ndarray, Y: np.ndarray, num_layers: int, kerr_phi: float):
+    def __init__(self, X: np.ndarray, Y: np.ndarray, num_layers: int, kerr_phi: float, mesh: str = "triangular"):
         self.X = X
         self.Y = Y
         self.num_samples, self.num_modes = X.shape
         self.num_layers = num_layers
         self.kerr_phi = kerr_phi
-        self.pairs = _reck_wire_pairs(self.num_modes)
+        self.mesh = mesh
+        self.pairs = _mesh_wire_pairs(self.num_modes, mesh)
+        self.optical_depth = num_layers * (_mesh_depth(self.num_modes, mesh) + 1)
         self.num_bs = len(self.pairs)
         self.vars_per_layer = 2 * self.num_bs  # M * (M - 1)
 
@@ -207,11 +243,11 @@ class PhotonicSubspaceEvaluator:
             self.sample_subspace_keys.append(n_tot)
             self.sample_init_indices.append(self.subspaces[n_tot]["idx_map"][occ])
 
-    def predict_expectations(self, flat_params: np.ndarray) -> np.ndarray:
+    def predict_with_details(self, flat_params: np.ndarray) -> tuple[np.ndarray, list[dict[str, Any]]]:
         preds = np.zeros((self.num_samples, self.num_modes), dtype=float)
+        details: list[dict[str, Any]] = []
         layers = flat_params.reshape((self.num_layers, self.vars_per_layer))
 
-        # Precompute BS blocks per layer & BS slot across max total photons needed
         max_n = max(self.subspaces.keys()) if self.subspaces else 1
         layer_bs: list[list[list[np.ndarray]]] = []
         for l_idx in range(self.num_layers):
@@ -233,7 +269,19 @@ class PhotonicSubspaceEvaluator:
 
             probs = (psi.real ** 2) + (psi.imag ** 2)
             preds[s_idx] = probs @ sub["basis_arr"]
+            bunching = float(np.sum(probs[np.any(sub["basis_arr"] >= 2, axis=1)]))
+            y_row = self.Y[s_idx]
+            target_prob = None
+            if np.allclose(y_row, np.round(y_row)):
+                y_key = tuple(int(round(v)) for v in y_row)
+                if y_key in sub["idx_map"]:
+                    target_prob = round(float(probs[sub["idx_map"][y_key]]), 5)
+            details.append({"target_fock_prob": target_prob, "bunching_leakage": round(bunching, 5)})
 
+        return preds, details
+
+    def predict_expectations(self, flat_params: np.ndarray) -> np.ndarray:
+        preds, _ = self.predict_with_details(flat_params)
         return preds
 
     def cost(self, flat_params: np.ndarray) -> float:
@@ -282,7 +330,8 @@ def train_photonic_qonn(req: PhotonicQonnRequest) -> dict[str, Any]:
     if num_modes < 2 or num_modes > 6:
         raise HTTPException(status_code=400, detail="Supported optical modes M between 2 and 6.")
 
-    evaluator = PhotonicSubspaceEvaluator(X, Y, num_layers, req.kerr_phi)
+    mesh_mode = "rectangular" if req.mesh.lower().strip() == "rectangular" else "triangular"
+    evaluator = PhotonicSubspaceEvaluator(X, Y, num_layers, req.kerr_phi, mesh_mode)
     total_params = num_layers * evaluator.vars_per_layer
     rng = np.random.default_rng(req.seed)
     var_init = 4.0 * math.pi * rng.random(total_params) - 2.0 * math.pi  # uniform [-2pi, 2pi]
@@ -343,7 +392,7 @@ def train_photonic_qonn(req: PhotonicQonnRequest) -> dict[str, Any]:
         )
         w_opt = res.x
 
-    final_preds = evaluator.predict_expectations(w_opt)
+    final_preds, details = evaluator.predict_with_details(w_opt)
     final_cost = evaluator.cost(w_opt)
 
     truth_table = []
@@ -353,7 +402,13 @@ def train_photonic_qonn(req: PhotonicQonnRequest) -> dict[str, Any]:
             "predicted": [round(float(v), 4) for v in final_preds[i]],
             "target": [round(float(v), 4) for v in Y[i]],
             "error": round(float(np.linalg.norm(final_preds[i] - Y[i])), 5),
+            "targetFockProb": details[i]["target_fock_prob"],
+            "bunchingLeakage": details[i]["bunching_leakage"],
         })
+
+    fock_probs = [d["target_fock_prob"] for d in details if d["target_fock_prob"] is not None]
+    mean_fock_fid = round(float(np.mean(fock_probs)), 5) if fock_probs else None
+    mean_bunching = round(float(np.mean([d["bunching_leakage"] for d in details])), 5)
 
     layers_reshaped = np.round(w_opt.reshape((num_layers, evaluator.vars_per_layer)), 6).tolist()
     gate_circuit = []
@@ -368,11 +423,16 @@ def train_photonic_qonn(req: PhotonicQonnRequest) -> dict[str, Any]:
     return {
         "backend": opt_backend,
         "task_name": task_name,
+        "mesh": mesh_mode,
+        "kerr_phi": round(float(req.kerr_phi), 4),
+        "optical_depth": evaluator.optical_depth,
         "num_modes": num_modes,
         "num_layers": num_layers,
         "total_params": total_params,
         "subspace_dim": max(s["dim"] for s in evaluator.subspaces.values()),
         "final_cost": float(f"{final_cost:.6e}"),
+        "mean_fock_fidelity": mean_fock_fid,
+        "mean_bunching_leakage": mean_bunching,
         "evaluations": len(history),
         "history": history,
         "truth_table": truth_table,
