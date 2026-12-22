@@ -30,6 +30,14 @@ from qiskit_phase2_labs import (
     run_qcnn_lab,
     run_trainable_kernel_lab,
 )
+from qiskit_phase3_labs import (
+    CheckpointResumeRequest,
+    EffectiveDimensionRequest,
+    TorchConnectorRequest,
+    run_checkpoint_train_resume_lab,
+    run_effective_dimension_lab,
+    run_torch_connector_lab,
+)
 
 router = APIRouter(prefix="/api/qml/qiskit", tags=["Qiskit Machine Learning"])
 alias_router = APIRouter(prefix="/api/qiskit-ml", tags=["Qiskit Machine Learning"])
@@ -434,3 +442,24 @@ def run_qiskit_trainable_kernel_endpoint(req: TrainableKernelRequest) -> dict[st
 def run_qiskit_qcnn_endpoint(req: QcnnRequest) -> dict[str, Any]:
     """Tutorial 11: Hierarchical 8-Qubit QCNN Classifier vs Classical SVC on 2x4 patterns."""
     return run_qcnn_lab(req)
+
+
+@router.post("/effective-dimension")
+@alias_router.post("/effective-dimension")
+def run_qiskit_effective_dim_endpoint(req: EffectiveDimensionRequest) -> dict[str, Any]:
+    """Tutorial 10: Global SamplerQNN Effective Dimension & Local ED before/after training."""
+    return run_effective_dimension_lab(req)
+
+
+@router.post("/checkpoint-resume")
+@alias_router.post("/checkpoint-resume")
+def run_qiskit_checkpoint_endpoint(req: CheckpointResumeRequest) -> dict[str, Any]:
+    """Tutorial 09: VQC Checkpoint Save (.dill + JSON) & Warm-Start Resume Training."""
+    return run_checkpoint_train_resume_lab(req)
+
+
+@router.post("/torch-connector")
+@alias_router.post("/torch-connector")
+def run_qiskit_torch_connector_endpoint(req: TorchConnectorRequest) -> dict[str, Any]:
+    """Tutorial 05: PyTorch + TorchConnector Hybrid QNN vs Classical PyTorch."""
+    return run_torch_connector_lab(req)
