@@ -13,6 +13,7 @@ from tc_qml_phase1 import (
     run_expressibility_lab,
     run_gradient_benchmark_lab,
 )
+from tc_qml_phase2 import run_nnvqe_lab
 
 router = APIRouter(prefix="/api/tc/qml", tags=["TensorCircuit QML Phase 1"])
 
@@ -115,3 +116,33 @@ def encoding_ablation_endpoint(req: EncodingAblationRequest):
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Encoding ablation error: {exc}") from exc
+
+
+class NnVqeRequest(BaseModel):
+    n_qubits: int = Field(default=4, ge=4, le=6)
+    depth: int = Field(default=1, ge=1, le=2)
+    lamb: float = Field(default=0.75, ge=0.0, le=2.5)
+    hidden_units: int = Field(default=16, ge=8, le=48)
+    epochs: int = Field(default=120, ge=30, le=300)
+    lr: float = Field(default=0.03, gt=0.001, le=0.2)
+    n_train: int = Field(default=11, ge=5, le=21)
+    n_test: int = Field(default=33, ge=17, le=65)
+    seed: int = Field(default=42)
+
+
+@router.post("/nnvqe")
+def nnvqe_endpoint(req: NnVqeRequest):
+    try:
+        return run_nnvqe_lab(
+            n_qubits=req.n_qubits,
+            depth=req.depth,
+            lamb=req.lamb,
+            hidden_units=req.hidden_units,
+            epochs=req.epochs,
+            lr=req.lr,
+            n_train=req.n_train,
+            n_test=req.n_test,
+            seed=req.seed,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"NN-VQE simulation error: {exc}") from exc
