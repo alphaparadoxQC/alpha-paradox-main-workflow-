@@ -130,6 +130,16 @@ export const SYLLABUS_MODULES = [
     route: '/labs/cryptography',
     datasets: 'Decentralized 3-Client Split Classification + BB84 Key Stream'
   },
+  {
+    id: 'mt-adv-qml',
+    track: 'mtech',
+    topic: 'Adversarial Robustness in QML (FGSM, PGD & Lipschitz Defense)',
+    classicalWall: 'Imperceptible L∞ perturbations (‖δ‖∞ ≤ ε) cause catastrophic misclassification in high-D classifiers.',
+    quantumMethod: 'StronglyEntanglingLayers Input-Gradient PGD/FGSM (∇ₓℒ), Fixed Adv Retraining & Lipschitz λ‖W‖².',
+    labId: 'qml',
+    route: '/labs/qml',
+    datasets: 'PennyLane PlusMinus 16×16 (4 Symbol Classes) vs Classical MLP'
+  },
 
   // ── PHD RESEARCH LEVEL ───────────────────────────────────────────────────────
   {
@@ -198,6 +208,9 @@ $$\\boldsymbol{\\theta}_{t+1} = \\boldsymbol{\\theta}_t - \\eta\\, g^+(\\boldsym
 
 3. **Low-Depth FRQI / MCRQI Image States & Mixed-Canonical MPS Scaling:**
 $$|\\psi(\\mathbf{x})\\rangle = \\frac{1}{\\sqrt{2^n}}\\sum_{j=0}^{2^n-1}|c(x_j)\\rangle\\otimes|j\\rangle, \\qquad \\text{Exact: } \\mathcal{O}(4^n) \\;\\longrightarrow\\; \\text{MPS } (\\chi): \\mathcal{O}(\\chi^2 n)$$
+
+4. **Adversarial PGD Attack & Lipschitz Robustness Objective:**
+$$\\boldsymbol{\\delta}^* = \\arg\\max_{\\|\\boldsymbol{\\delta}\\|_\\infty \\le \\varepsilon} \\mathcal{L}\\big(f(\\mathbf{x}+\\boldsymbol{\\delta};\\boldsymbol{\\theta}^*), y\\big), \\qquad \\boldsymbol{\\delta}_{t+1} = \\Pi_{[-\\varepsilon,\\varepsilon]}\\!\\big(\\boldsymbol{\\delta}_t + \\alpha\\,\\operatorname{sign}(\\nabla_{\\mathbf{x}}\\mathcal{L})\\big)$$
 `,
     realityCheck:
       'Academic Reality Check: Classical well-tuned RBF/XGBoost baselines often match or exceed variational classifiers on low-dimensional tabular datasets in the NISQ regime. Authentic near-term edge emerges on quantum-native states, projected kernels avoiding global exponential concentration, and structured low-depth optical/image encodings.',
@@ -213,6 +226,10 @@ $$|\\psi(\\mathbf{x})\\rangle = \\frac{1}{\\sqrt{2^n}}\\sum_{j=0}^{2^n-1}|c(x_j)
       {
         q: 'Why can typical natural images (FRQI/MCRQI) be loaded in O(χ²n) low-depth circuits, and why does Mixed-Canonical Center-Sequential beat Right-Canonical Staircase?',
         a: 'Natural images carry bounded spatial entanglement entropy in hierarchical quadtree bit order, so an MPS of small bond dimension χ approximates them accurately. Applying 2-qubit gates outward from the center qubit runs both halves in parallel, cutting circuit depth roughly in half without losing expressivity.'
+      },
+      {
+        q: 'How do PGD adversarial perturbations attack a StronglyEntanglingLayers QML classifier, and why does Lipschitz weight regularization help?',
+        a: 'PGD backpropagates the cross-entropy gradient with respect to input pixels (∇_x L) via the chain rule through gate angles w·x + b and takes signed L∞ steps clipped to [-ε, ε]. Because ∂(angle)/∂x = w, regularizing λ‖W‖₂² shrinks the circuit Lipschitz constant and suppresses sensitivity to unseen perturbations.'
       },
       {
         q: 'How does Ewin Tang’s FKV dequantization constrain claimed exponential QML speedups?',
