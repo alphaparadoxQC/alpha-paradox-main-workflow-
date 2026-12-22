@@ -74,6 +74,7 @@ import PhdFrontiersQmlWorkbench from '../../components/labs/qml/PhdFrontiersQmlW
 import LowDepthFrqiWorkbench from '../../components/labs/qml/LowDepthFrqiWorkbench';
 import AdversarialQmlWorkbench from '../../components/labs/qml/AdversarialQmlWorkbench';
 import EnsembleMultiQpuWorkbench from '../../components/labs/qml/EnsembleMultiQpuWorkbench';
+import HonestCompareWorkbench from '../../components/labs/qml/HonestCompareWorkbench';
 import TfqSuiteWorkbench from '../../components/labs/qml/TfqSuiteWorkbench';
 import QiskitMlWorkbench from '../../components/labs/qml/QiskitMlWorkbench';
 import { ResearchArtifactProvider, useResearchArtifact } from '../../components/labs/common/ResearchArtifactContext';
@@ -920,6 +921,13 @@ function QmlLabPageInner({ session }) {
                 Adversarial QML (FGSM · PGD · Defense)
               </button>
               <button
+                className={`lab-toggle-btn ${activeTab === 'honest_compare' ? 'active' : ''}`}
+                onClick={() => setActiveTab('honest_compare')}
+                style={{ textAlign: 'left', padding: '6px 10px', borderColor: 'rgba(16,185,129,0.35)', color: '#6ee7b7' }}
+              >
+                ★ Honest Compare (CSV + Real Data)
+              </button>
+              <button
                 className={`lab-toggle-btn ${activeTab === 'ensemble' ? 'active' : ''}`}
                 onClick={() => setActiveTab('ensemble')}
                 style={{ textAlign: 'left', padding: '6px 10px' }}
@@ -1519,6 +1527,13 @@ function QmlLabPageInner({ session }) {
               <span>Adversarial QML (FGSM · PGD · Defense)</span>
             </button>
             <button
+              className={`qml-mode-tab ${activeTab === 'honest_compare' ? 'active' : ''}`}
+              onClick={() => setActiveTab('honest_compare')}
+              style={{ color: '#6ee7b7' }}
+            >
+              <span>★ Honest Compare (CSV + Real Data)</span>
+            </button>
+            <button
               className={`qml-mode-tab ${activeTab === 'ensemble' ? 'active' : ''}`}
               onClick={() => setActiveTab('ensemble')}
             >
@@ -1686,6 +1701,10 @@ function QmlLabPageInner({ session }) {
 
           {activeTab === 'adversarial' && (
             <AdversarialQmlWorkbench />
+          )}
+
+          {activeTab === 'honest_compare' && (
+            <HonestCompareWorkbench />
           )}
 
           {activeTab === 'ensemble' && (

@@ -10,7 +10,10 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
-from PIL import Image
+try:
+    from PIL import Image
+except ImportError:
+    Image = None
 
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".pgm", ".webp", ".bmp"}
@@ -28,6 +31,8 @@ def parse_idx_images(content: bytes, max_images: int = 200) -> np.ndarray:
 
 
 def _decode_image_bytes(content: bytes, target_size: int = 16, rgb: bool = False) -> Dict[str, Any]:
+    if Image is None:
+        raise RuntimeError("Pillow is required for image parsing. Install it with: pip install pillow")
     with Image.open(io.BytesIO(content)) as im:
         orig_size = im.size
         gray = im.convert("L").resize((target_size, target_size), Image.Resampling.BILINEAR)

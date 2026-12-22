@@ -20,6 +20,7 @@ export default function NotebookPage({ session }) {
   const [showVideoBg, setShowVideoBg] = useState(true);
   const [rightDrawerOpen, setRightDrawerOpen] = useState(false);
   const [rightDrawerTab, setRightDrawerTab] = useState('terminal');
+  const [wideMode, setWideMode] = useState(false);
 
   // Initialize live quantum kernel session on mount
   useEffect(() => {
@@ -101,26 +102,63 @@ export default function NotebookPage({ session }) {
         {/* Main Editor Area */}
         <div className="nb-main-content">
           <div className="nb-content">
-            {cells.length === 0 ? (
-              <div className="nb-empty">
-                <div className="nb-empty__icon">📒</div>
-                <h2>Empty Notebook</h2>
-                <p>Add a cell to get started.</p>
-                <div className="nb-empty__actions">
-                  <button className="nb-empty__btn" onClick={() => addCell('code')}>+ Code Cell</button>
-                  <button className="nb-empty__btn" onClick={() => addCell('markdown')}>+ Markdown Cell</button>
+            <div className={`nb-sheet ${wideMode ? 'nb-sheet--wide' : ''}`}>
+              <div className="nb-sheet__topbar">
+                <div className="nb-sheet__hint">
+                  <span>{cells.length} {cells.length === 1 ? 'cell' : 'cells'}</span>
+                  <span>·</span>
+                  <span>Press <kbd>Shift</kbd>+<kbd>Enter</kbd> to run a cell</span>
+                </div>
+                <div className="nb-sheet__actions">
+                  <button
+                    className="nb-sheet__btn"
+                    onClick={() => addCell('code')}
+                    title="Add a new code cell"
+                  >
+                    + Code
+                  </button>
+                  <button
+                    className="nb-sheet__btn"
+                    onClick={() => addCell('markdown')}
+                    title="Add a new markdown cell"
+                  >
+                    + Text
+                  </button>
+                  <button
+                    className="nb-sheet__btn"
+                    onClick={() => setWideMode((w) => !w)}
+                    title={wideMode ? 'Switch to centered layout' : 'Expand notebook width'}
+                  >
+                    {wideMode ? 'Centered' : 'Wide'}
+                  </button>
                 </div>
               </div>
-            ) : (
-              <>
-                {cells.map((cell) => (
-                  cell.type === 'code'
-                    ? <CodeCell key={cell.id} cell={cell} />
-                    : <MarkdownCell key={cell.id} cell={cell} />
-                ))}
-                <div className="nb-bottom-spacer" />
-              </>
-            )}
+
+              {cells.length === 0 ? (
+                <div className="nb-empty">
+                  <div className="nb-empty__icon">📒</div>
+                  <h2>Empty Notebook</h2>
+                  <p>Add a cell to get started.</p>
+                  <div className="nb-empty__actions">
+                    <button className="nb-empty__btn" onClick={() => addCell('code')}>+ Code Cell</button>
+                    <button className="nb-empty__btn" onClick={() => addCell('markdown')}>+ Markdown Cell</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {cells.map((cell) => (
+                    cell.type === 'code'
+                      ? <CodeCell key={cell.id} cell={cell} />
+                      : <MarkdownCell key={cell.id} cell={cell} />
+                  ))}
+                  <div className="nb-sheet__footer-add">
+                    <button onClick={() => addCell('code')}>+ Add Code Cell</button>
+                    <button onClick={() => addCell('markdown')}>+ Add Text Cell</button>
+                  </div>
+                </>
+              )}
+            </div>
+            <div className="nb-bottom-spacer" />
           </div>
         </div>
 
