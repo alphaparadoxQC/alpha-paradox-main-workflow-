@@ -3,12 +3,16 @@ import TrackAChemistryTab from './TrackAChemistryTab';
 import TrackBPharmaTab from './TrackBPharmaTab';
 import TrackBDockingTab from './TrackBDockingTab';
 import TrackCBiotechTab from './TrackCBiotechTab';
+import TrackCMultiOmicsTab from './TrackCMultiOmicsTab';
+import TrackDMicrobiologyTab from './TrackDMicrobiologyTab';
 
 const TABS = [
   { id: 'track_a', label: 'Track A · Chemistry & ChemEng', sub: 'Reaction Barrier · NMR J-Coupling' },
   { id: 'track_b', label: 'Track B · Pharma QSAR & ADMET', sub: 'QUBO+QSVM · One-Class QKernel' },
   { id: 'track_b_dock', label: 'Track B.3 · QM/MM Docking', sub: 'PDB Pocket · PySCF Polarization' },
-  { id: 'track_c', label: 'Track C · Biotechnology', sub: 'Protein Folding QUBO · Bioprocess QAOA' }
+  { id: 'track_c', label: 'Track C · Biotechnology', sub: 'Protein Folding QUBO · Bioprocess QAOA' },
+  { id: 'track_c_omics', label: 'Track C.3 · Multi-Omics', sub: 'RNA-seq QUBO · Biomarker QSVM' },
+  { id: 'track_d', label: 'Track D · Microbiology', sub: 'AMR ΔΔG · Phylo QUBO · Epitope' }
 ];
 
 export default function ChemBioWorkbench() {
@@ -26,10 +30,10 @@ export default function ChemBioWorkbench() {
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <div>
             <div style={{ fontSize: '0.96rem', fontWeight: 700, color: '#f4f4f5' }}>
-              Quantum Chemistry, Pharma &amp; Bio-Simulation Lab (Phases 1–2)
+              Quantum Chemistry, Pharma &amp; Bio-Simulation Lab (Phases 1–3)
             </div>
             <div style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)', marginTop: '2px' }}>
-              Dual-mode execution with verified local <code>qiskit_nature 0.8.0</code> + <code>PySCF</code> benchmarks, zero-RDKit <code>.smi</code>/<code>.fasta</code>/<code>.pdb</code> parsing, and offline browser fallbacks.
+              Dual-mode execution with verified local <code>qiskit_nature 0.8.0</code> + <code>PySCF</code> benchmarks, zero-RDKit <code>.smi</code>/<code>.fasta</code>/<code>.pdb</code>/<code>.csv</code> parsing, and offline browser fallbacks.
             </div>
           </div>
           <span style={{ fontSize: '0.62rem', color: '#94a3b8', border: '1px solid var(--lab-border)', borderRadius: '10px', padding: '2px 8px' }}>
@@ -56,6 +60,8 @@ export default function ChemBioWorkbench() {
       {tab === 'track_b' && <TrackBPharmaTab />}
       {tab === 'track_b_dock' && <TrackBDockingTab />}
       {tab === 'track_c' && <TrackCBiotechTab />}
+      {tab === 'track_c_omics' && <TrackCMultiOmicsTab />}
+      {tab === 'track_d' && <TrackDMicrobiologyTab />}
     </div>
   );
 }

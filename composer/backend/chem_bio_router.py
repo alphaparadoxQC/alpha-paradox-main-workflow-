@@ -19,6 +19,12 @@ from chem_bio_phase2 import (
     run_protein_folding_lab,
     run_qmmm_docking_lab,
 )
+from chem_bio_phase3 import (
+    run_amr_mutation_lab,
+    run_epitope_rank_lab,
+    run_multi_omics_lab,
+    run_phylo_motif_lab,
+)
 
 router = APIRouter(prefix="/api/chem-bio", tags=["Chem-Bio Phase 1"])
 
@@ -75,6 +81,32 @@ class BioprocessQaoaRequest(BaseModel):
     cost_penalty: float = Field(default=1.0, ge=0.0, le=5.0)
     p_layers: int = Field(default=2, ge=1, le=3)
     max_iter: int = Field(default=60, ge=20, le=120)
+    seed: int = Field(default=42)
+
+
+class AmrMutationRequest(BaseModel):
+    preset: str = Field(default="beta_lactamase_g238s")
+    custom_wt_pdb: Optional[str] = Field(default=None)
+    custom_mut_pdb: Optional[str] = Field(default=None)
+    seed: int = Field(default=42)
+    dielectric: float = Field(default=4.0, ge=1.0, le=20.0)
+
+
+class PhyloMotifRequest(BaseModel):
+    fasta_text: Optional[str] = Field(default=None)
+    motif_k: int = Field(default=4, ge=3, le=6)
+    p_layers: int = Field(default=2, ge=1, le=3)
+    seed: int = Field(default=42)
+
+
+class MultiOmicsRequest(BaseModel):
+    custom_csv_text: Optional[str] = Field(default=None)
+    seed: int = Field(default=42)
+    k_genes: int = Field(default=4, ge=2, le=4)
+
+
+class EpitopeRankRequest(BaseModel):
+    custom_input_text: Optional[str] = Field(default=None)
     seed: int = Field(default=42)
 
 
@@ -179,6 +211,56 @@ async def post_bioprocess_qaoa(req: BioprocessQaoaRequest):
             cost_penalty=req.cost_penalty,
             p_layers=req.p_layers,
             max_iter=req.max_iter,
+            seed=req.seed,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/amr-mutation")
+async def post_amr_mutation(req: AmrMutationRequest):
+    try:
+        return run_amr_mutation_lab(
+            preset=req.preset,
+            custom_wt_pdb=req.custom_wt_pdb,
+            custom_mut_pdb=req.custom_mut_pdb,
+            seed=req.seed,
+            dielectric=req.dielectric,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/phylo-motif")
+async def post_phylo_motif(req: PhyloMotifRequest):
+    try:
+        return run_phylo_motif_lab(
+            fasta_text=req.fasta_text,
+            motif_k=req.motif_k,
+            p_layers=req.p_layers,
+            seed=req.seed,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/multi-omics")
+async def post_multi_omics(req: MultiOmicsRequest):
+    try:
+        return run_multi_omics_lab(
+            custom_csv_text=req.custom_csv_text,
+            seed=req.seed,
+            k_genes=req.k_genes,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/epitope-rank")
+async def post_epitope_rank(req: EpitopeRankRequest):
+    try:
+        return run_epitope_rank_lab(
+            custom_input_text=req.custom_input_text,
             seed=req.seed,
         )
     except Exception as exc:
