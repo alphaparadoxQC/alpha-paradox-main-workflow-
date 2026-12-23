@@ -38,6 +38,12 @@ from chem_pennylane_new import (
     run_vibronic_dynamics_lab,
     run_xas_rixs_lab,
 )
+from chem_bio_surfaces import (
+    compute_frequencies,
+    compute_orbitals,
+    compute_relax_geometry,
+    compute_surface_cube,
+)
 
 router = APIRouter(prefix="/api/chem-bio", tags=["Chem-Bio Phase 1"])
 
@@ -181,6 +187,46 @@ class DiffGeoOptRequest(BaseModel):
     initial_bond_a: float = Field(default=1.45, ge=0.45, le=2.2)
     learning_rate: float = Field(default=0.25, ge=0.05, le=0.6)
     max_steps: int = Field(default=24, ge=6, le=35)
+
+
+class OrbitalsRequest(BaseModel):
+    atoms_xyz: Optional[object] = Field(default=None)
+    preset: Optional[str] = Field(default="H2O")
+    basis: str = Field(default="sto3g")
+    charge: Optional[int] = Field(default=None)
+    spin: Optional[int] = Field(default=None)
+    method: str = Field(default="RHF")
+
+
+class SurfaceCubeRequest(BaseModel):
+    atoms_xyz: Optional[object] = Field(default=None)
+    preset: Optional[str] = Field(default="H2O")
+    basis: str = Field(default="sto3g")
+    charge: Optional[int] = Field(default=None)
+    spin: Optional[int] = Field(default=None)
+    surface_type: str = Field(default="mo")
+    mo_index: Optional[int] = Field(default=None)
+    spin_channel: str = Field(default="alpha")
+    resolution: str = Field(default="low")
+
+
+class FrequenciesRequest(BaseModel):
+    atoms_xyz: Optional[object] = Field(default=None)
+    preset: Optional[str] = Field(default="H2O")
+    basis: str = Field(default="sto3g")
+    charge: Optional[int] = Field(default=None)
+    spin: Optional[int] = Field(default=None)
+    peak_width: float = Field(default=40.0, ge=5.0, le=200.0)
+    scale_factor: float = Field(default=1.0, ge=0.8, le=1.15)
+
+
+class RelaxGeometryRequest(BaseModel):
+    atoms_xyz: Optional[object] = Field(default=None)
+    preset: Optional[str] = Field(default="H2O")
+    basis: str = Field(default="sto3g")
+    charge: Optional[int] = Field(default=None)
+    spin: Optional[int] = Field(default=None)
+    max_steps: int = Field(default=15, ge=2, le=40)
 
 
 @router.get("/presets")
@@ -448,6 +494,70 @@ async def post_diff_geo_opt(req: DiffGeoOptRequest):
             molecule=req.molecule,
             initial_bond_a=req.initial_bond_a,
             learning_rate=req.learning_rate,
+            max_steps=req.max_steps,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/orbitals")
+def post_orbitals(req: OrbitalsRequest):
+    try:
+        return compute_orbitals(
+            atoms_xyz=req.atoms_xyz,
+            preset=req.preset,
+            basis=req.basis,
+            charge=req.charge,
+            spin=req.spin,
+            method=req.method,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/surface-cube")
+def post_surface_cube(req: SurfaceCubeRequest):
+    try:
+        return compute_surface_cube(
+            atoms_xyz=req.atoms_xyz,
+            preset=req.preset,
+            basis=req.basis,
+            charge=req.charge,
+            spin=req.spin,
+            surface_type=req.surface_type,
+            mo_index=req.mo_index,
+            spin_channel=req.spin_channel,
+            resolution=req.resolution,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/frequencies")
+def post_frequencies(req: FrequenciesRequest):
+    try:
+        return compute_frequencies(
+            atoms_xyz=req.atoms_xyz,
+            preset=req.preset,
+            basis=req.basis,
+            charge=req.charge,
+            spin=req.spin,
+            peak_width=req.peak_width,
+            scale_factor=req.scale_factor,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/relax-geometry")
+def post_relax_geometry(req: RelaxGeometryRequest):
+    try:
+        return compute_relax_geometry(
+            atoms_xyz=req.atoms_xyz,
+            preset=req.preset,
+            basis=req.basis,
+            charge=req.charge,
+            spin=req.spin,
             max_steps=req.max_steps,
         )
     except Exception as exc:

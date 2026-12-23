@@ -162,6 +162,7 @@ def run_organometallics_st_lab(
         "gap_st_cas": round(gap_cas, 6),
         "gap_st_hf": round(gap_hf, 6),
         "gap_st_cas_kcal": round(gap_kcal, 3),
+        "gap_singlet_minus_triplet_kcal": round(-gap_kcal, 3),
         "gap_st_hf_kcal": round(hf_kcal, 3),
         "ground_spin_state": ground,
         "crossover_curve": crossover_curve,
