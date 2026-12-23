@@ -14,6 +14,11 @@ from chem_bio_phase1 import (
     run_qsar_screen_lab,
     run_reaction_barrier_lab,
 )
+from chem_bio_phase2 import (
+    run_bioprocess_qaoa_lab,
+    run_protein_folding_lab,
+    run_qmmm_docking_lab,
+)
 
 router = APIRouter(prefix="/api/chem-bio", tags=["Chem-Bio Phase 1"])
 
@@ -45,6 +50,32 @@ class AdmetAnomalyRequest(BaseModel):
     custom_smiles_text: Optional[str] = Field(default=None)
     seed: int = Field(default=42)
     threshold_pct: float = Field(default=55.0, ge=10.0, le=95.0)
+
+
+class QmmmDockingRequest(BaseModel):
+    pocket_preset: str = Field(default="serine_protease")
+    custom_pdb_text: Optional[str] = Field(default=None)
+    custom_ligand_text: Optional[str] = Field(default=None)
+    custom_ligand_filename: str = Field(default="uploaded_ligand.xyz")
+    dielectric: float = Field(default=4.0, ge=1.0, le=20.0)
+    qm_weight: float = Field(default=1.0, ge=0.0, le=3.0)
+
+
+class ProteinFoldingRequest(BaseModel):
+    sequence: str = Field(default="HPPHPH")
+    model: str = Field(default="HP")
+    p_layers: int = Field(default=2, ge=1, le=3)
+    max_iter: int = Field(default=55, ge=20, le=120)
+    overlap_penalty: float = Field(default=4.0, ge=1.0, le=10.0)
+    seed: int = Field(default=42)
+
+
+class BioprocessQaoaRequest(BaseModel):
+    preset: str = Field(default="ecoli_protein")
+    cost_penalty: float = Field(default=1.0, ge=0.0, le=5.0)
+    p_layers: int = Field(default=2, ge=1, le=3)
+    max_iter: int = Field(default=60, ge=20, le=120)
+    seed: int = Field(default=42)
 
 
 @router.get("/presets")
@@ -105,6 +136,50 @@ async def post_admet_anomaly(req: AdmetAnomalyRequest):
             custom_smiles_text=req.custom_smiles_text,
             seed=req.seed,
             threshold_pct=req.threshold_pct,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/qmmm-docking")
+async def post_qmmm_docking(req: QmmmDockingRequest):
+    try:
+        return run_qmmm_docking_lab(
+            pocket_preset=req.pocket_preset,
+            custom_pdb_text=req.custom_pdb_text,
+            custom_ligand_text=req.custom_ligand_text,
+            custom_ligand_filename=req.custom_ligand_filename,
+            dielectric=req.dielectric,
+            qm_weight=req.qm_weight,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/protein-folding")
+async def post_protein_folding(req: ProteinFoldingRequest):
+    try:
+        return run_protein_folding_lab(
+            sequence=req.sequence,
+            model=req.model,
+            p_layers=req.p_layers,
+            max_iter=req.max_iter,
+            overlap_penalty=req.overlap_penalty,
+            seed=req.seed,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/bioprocess-qaoa")
+async def post_bioprocess_qaoa(req: BioprocessQaoaRequest):
+    try:
+        return run_bioprocess_qaoa_lab(
+            preset=req.preset,
+            cost_penalty=req.cost_penalty,
+            p_layers=req.p_layers,
+            max_iter=req.max_iter,
+            seed=req.seed,
         )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
