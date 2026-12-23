@@ -14,6 +14,12 @@ from tc_qml_phase1 import (
     run_gradient_benchmark_lab,
 )
 from tc_qml_phase2 import run_nnvqe_lab
+from tc_qml_phase3 import (
+    run_clifford_search_lab,
+    run_noisy_qml_lab,
+    run_readout_mitigation_lab,
+    run_shot_gradient_lab,
+)
 
 router = APIRouter(prefix="/api/tc/qml", tags=["TensorCircuit QML Phase 1"])
 
@@ -146,3 +152,103 @@ def nnvqe_endpoint(req: NnVqeRequest):
         )
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"NN-VQE simulation error: {exc}") from exc
+
+
+class NoisyQmlRequest(BaseModel):
+    dataset: str = Field(default="digits_01")
+    p_noise: float = Field(default=0.05, ge=0.0, le=0.15)
+    layers: int = Field(default=2, ge=1, le=3)
+    noc: int = Field(default=8, ge=2, le=16)
+    epochs: int = Field(default=16, ge=6, le=30)
+    max_samples: int = Field(default=60, ge=36, le=100)
+    lr: float = Field(default=0.14, gt=0.005, le=0.5)
+    beta_init: float = Field(default=8.0, ge=1.0, le=30.0)
+    seed: int = Field(default=42)
+    artifact_id: Optional[str] = Field(default=None)
+
+
+class CliffordSearchRequest(BaseModel):
+    n_qubits: int = Field(default=4, ge=4, le=6)
+    layers: int = Field(default=4, ge=2, le=6)
+    epochs: int = Field(default=40, ge=15, le=100)
+    lr: float = Field(default=0.2, gt=0.01, le=0.8)
+    random_trials: int = Field(default=20, ge=10, le=50)
+    seed: int = Field(default=42)
+
+
+class ReadoutMitigationRequest(BaseModel):
+    n_qubits: int = Field(default=3, ge=2, le=4)
+    target_state: str = Field(default="ghz")
+    p01: float = Field(default=0.08, ge=0.0, le=0.35)
+    p10: float = Field(default=0.05, ge=0.0, le=0.35)
+    shots: int = Field(default=2048, ge=128, le=16384)
+    seed: int = Field(default=42)
+
+
+class ShotGradientRequest(BaseModel):
+    n_qubits: int = Field(default=4, ge=4, le=5)
+    layers: int = Field(default=2, ge=1, le=3)
+    repeats: int = Field(default=10, ge=4, le=20)
+    seed: int = Field(default=42)
+
+
+@router.post("/noisy-qml")
+def noisy_qml_endpoint(req: NoisyQmlRequest):
+    try:
+        return run_noisy_qml_lab(
+            dataset=req.dataset,
+            p_noise=req.p_noise,
+            layers=req.layers,
+            noc=req.noc,
+            epochs=req.epochs,
+            max_samples=req.max_samples,
+            lr=req.lr,
+            beta_init=req.beta_init,
+            seed=req.seed,
+            artifact_id=req.artifact_id,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Noisy QML error: {exc}") from exc
+
+
+@router.post("/clifford-search")
+def clifford_search_endpoint(req: CliffordSearchRequest):
+    try:
+        return run_clifford_search_lab(
+            n_qubits=req.n_qubits,
+            layers=req.layers,
+            epochs=req.epochs,
+            lr=req.lr,
+            random_trials=req.random_trials,
+            seed=req.seed,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Clifford search error: {exc}") from exc
+
+
+@router.post("/readout-mitigation")
+def readout_mitigation_endpoint(req: ReadoutMitigationRequest):
+    try:
+        return run_readout_mitigation_lab(
+            n_qubits=req.n_qubits,
+            target_state=req.target_state,
+            p01=req.p01,
+            p10=req.p10,
+            shots=req.shots,
+            seed=req.seed,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Readout mitigation error: {exc}") from exc
+
+
+@router.post("/shot-gradient")
+def shot_gradient_endpoint(req: ShotGradientRequest):
+    try:
+        return run_shot_gradient_lab(
+            n_qubits=req.n_qubits,
+            layers=req.layers,
+            repeats=req.repeats,
+            seed=req.seed,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Shot gradient error: {exc}") from exc
