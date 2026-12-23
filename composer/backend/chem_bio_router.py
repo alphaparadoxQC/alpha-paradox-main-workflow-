@@ -25,6 +25,13 @@ from chem_bio_phase3 import (
     run_multi_omics_lab,
     run_phylo_motif_lab,
 )
+from chem_bio_phase4 import (
+    run_enzyme_tunneling_lab,
+    run_exciton_lindblad_lab,
+    run_fba_knockout_lab,
+    run_lattice_explorer_lab,
+    run_organometallics_st_lab,
+)
 
 router = APIRouter(prefix="/api/chem-bio", tags=["Chem-Bio Phase 1"])
 
@@ -108,6 +115,37 @@ class MultiOmicsRequest(BaseModel):
 class EpitopeRankRequest(BaseModel):
     custom_input_text: Optional[str] = Field(default=None)
     seed: int = Field(default=42)
+
+
+class OrganometallicsRequest(BaseModel):
+    preset: str = Field(default="carbenes_ch2")
+    ligand_field_ev: float = Field(default=1.2, ge=0.1, le=4.0)
+    hund_j_ev: float = Field(default=1.5, ge=0.2, le=3.5)
+    custom_fcidump_text: Optional[str] = Field(default=None)
+
+
+class LatticeExplorerRequest(BaseModel):
+    model: str = Field(default="fermi_hubbard")
+    param_max: float = Field(default=8.0, ge=1.5, le=12.0)
+
+
+class EnzymeTunnelingRequest(BaseModel):
+    barrier_kcal: float = Field(default=12.0, ge=3.0, le=30.0)
+    width_a: float = Field(default=0.65, ge=0.3, le=1.5)
+    temp_k: float = Field(default=300.0, ge=150.0, le=600.0)
+
+
+class FbaKnockoutRequest(BaseModel):
+    ko_penalty: float = Field(default=0.25, ge=0.0, le=2.0)
+    min_biomass: float = Field(default=2.0, ge=0.5, le=4.5)
+    p_layers: int = Field(default=2, ge=1, le=3)
+    seed: int = Field(default=42)
+
+
+class ExcitonLindbladRequest(BaseModel):
+    dephasing_rate: float = Field(default=2.0, ge=0.0, le=40.0)
+    sink_rate: float = Field(default=1.0, ge=0.1, le=5.0)
+    t_max_ps: float = Field(default=3.0, ge=0.5, le=6.0)
 
 
 @router.get("/presets")
@@ -262,6 +300,67 @@ async def post_epitope_rank(req: EpitopeRankRequest):
         return run_epitope_rank_lab(
             custom_input_text=req.custom_input_text,
             seed=req.seed,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/organometallics-st")
+async def post_organometallics_st(req: OrganometallicsRequest):
+    try:
+        return run_organometallics_st_lab(
+            preset=req.preset,
+            ligand_field_ev=req.ligand_field_ev,
+            hund_j_ev=req.hund_j_ev,
+            custom_fcidump_text=req.custom_fcidump_text,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/lattice-explorer")
+async def post_lattice_explorer(req: LatticeExplorerRequest):
+    try:
+        return run_lattice_explorer_lab(
+            model=req.model,
+            param_max=req.param_max,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/enzyme-tunneling")
+async def post_enzyme_tunneling(req: EnzymeTunnelingRequest):
+    try:
+        return run_enzyme_tunneling_lab(
+            barrier_kcal=req.barrier_kcal,
+            width_a=req.width_a,
+            temp_k=req.temp_k,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/fba-knockout")
+async def post_fba_knockout(req: FbaKnockoutRequest):
+    try:
+        return run_fba_knockout_lab(
+            ko_penalty=req.ko_penalty,
+            min_biomass=req.min_biomass,
+            p_layers=req.p_layers,
+            seed=req.seed,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/exciton-lindblad")
+async def post_exciton_lindblad(req: ExcitonLindbladRequest):
+    try:
+        return run_exciton_lindblad_lab(
+            dephasing_rate=req.dephasing_rate,
+            sink_rate=req.sink_rate,
+            t_max_ps=req.t_max_ps,
         )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
