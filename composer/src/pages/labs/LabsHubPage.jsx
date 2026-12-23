@@ -36,28 +36,15 @@ export default function LabsHubPage({ session }) {
     },
     {
       id: 'chemistry',
-      title: 'Quantum Chemistry & Molecular Lab',
+      title: 'Quantum Chemistry, Pharma, Biotech & Microbiology Lab',
       path: '/labs/chemistry',
-      domain: 'Quantum Chemistry',
-      tag: 'VQE · STO-3G · Chemical Accuracy',
-      description: 'Simulate molecular ground state energies with Variational Quantum Eigensolver (VQE). Sweep potential energy surfaces (PES) across bond lengths and compare against exact FCI reference curves.',
+      domain: 'Chemistry · Pharma · Biotech · Micro',
+      tag: 'VQE · NMR · QSAR · Docking · Folding · AMR · ENAQT',
+      description: 'Unified virtual lab: VQE/PES & 3D conformers, reaction kinetics & NMR J-coupling, QSAR QSVM & ADMET, QM/MM PDB docking, HP/MJ protein folding, multi-omics biomarkers, AMR ΔΔG, phylogenetic QUBO, enzyme tunneling KIE, FBA knockouts & FMO ENAQT.',
       kpis: [
-        { label: 'Molecules', val: 'H₂, LiH, BeH₂, H₂O'},
-        { label: 'Accuracy Band', val: '1.6 mHa'},
-        { label: 'Ansatz', val: 'UCCSD / HEA'}
-      ]
-    },
-    {
-      id: 'chem-bio',
-      title: 'Chemistry, Pharma & Bio-Simulation Lab',
-      path: '/labs/chem-bio',
-      domain: 'ChemEng · Pharma · Biotech · Micro',
-      tag: 'Kinetics · NMR · QSAR QSVM · ADMET',
-      description: 'University practicals for Chemistry, Pharma & Biotech: reaction barrier Eyring/Arrhenius kinetics, NMR J-coupling exact ED, QSAR ligand screening (QUBO+QSVM), and ADMET toxicity anomaly detection with .smi/.fasta upload.',
-      kpis: [
-        { label: 'Track A', val: 'Barrier & NMR'},
-        { label: 'Track B', val: 'QSAR & ADMET'},
-        { label: 'Formats', val: '.smi · .fasta · .xyz'}
+        { label: 'Tracks', val: 'Core + Phases 1–4'},
+        { label: 'Formats', val: '.xyz · .pdb · .smi · .fasta'},
+        { label: 'Solvers', val: 'PySCF · QSVM · QAOA'}
       ]
     },
     {

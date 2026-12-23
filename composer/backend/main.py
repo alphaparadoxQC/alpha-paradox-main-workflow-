@@ -326,78 +326,37 @@ class ChemistrySimRequest(BaseModel):
     basis: str = "sto-3g"
     charge: int = 0
     spin: int = 0
-    active_electrons: int = 4
-    active_orbitals: int = 4
+    active_electrons: int = 2
+    active_orbitals: int = 2
     bond_scale: float = 1.0
+    mapper: str = "Parity"
+    qubit_tapering: bool = True
+    optimizer: str = "SLSQP"
+    max_iter: int = 45
 
 @app.post("/api/chemistry/simulate")
 def chemistry_simulate(req: ChemistrySimRequest):
-    """Run live PySCF Hartree-Fock, CASCI, dipole moment, and MO gap calculation."""
-    import numpy as np
-    from pyscf import gto, scf, mcscf
+    """Run real qiskit_nature 0.8.0 + PySCFDriver VQE & exact eigensolver calculation."""
+    from chemistry_vqe_engine import run_qiskit_chemistry_simulate
 
     if not req.atoms:
         raise HTTPException(status_code=400, detail="Atom coordinates list cannot be empty")
     try:
-        cx = sum(float(a.get("x", 0.0)) for a in req.atoms) / len(req.atoms)
-        cy = sum(float(a.get("y", 0.0)) for a in req.atoms) / len(req.atoms)
-        cz = sum(float(a.get("z", 0.0)) for a in req.atoms) / len(req.atoms)
-        scale = max(0.3, min(3.5, float(req.bond_scale or 1.0)))
-
-        atom_lines = []
-        for a in req.atoms:
-            el = str(a.get("element", "H")).strip()
-            x = cx + (float(a.get("x", 0.0)) - cx) * scale
-            y = cy + (float(a.get("y", 0.0)) - cy) * scale
-            z = cz + (float(a.get("z", 0.0)) - cz) * scale
-            atom_lines.append(f"{el} {x:.5f} {y:.5f} {z:.5f}")
-
-        mol = gto.Mole()
-        mol.atom = "; ".join(atom_lines)
-        mol.basis = (req.basis or "sto-3g").lower()
-        mol.charge = int(req.charge or 0)
-        mol.spin = max(0, int(req.spin or 0))
-        mol.verbose = 0
-        mol.build()
-
-        mf = scf.RHF(mol) if mol.spin == 0 else scf.ROHF(mol)
-        if len(req.atoms) > 10 or mol.nao > 60:
-            mf = mf.density_fit()
-        mf.max_cycle = 45
-        mf.conv_tol = 1e-6
-        e_hf = float(mf.kernel())
-
-        n_orb_avail = int(mf.mo_coeff.shape[1])
-        # Cap exact CI determinant dimension safely to 6 orbitals / 6 electrons for fast responsive API execution
-        n_cas = max(2, min(int(req.active_orbitals or 4), n_orb_avail, 6))
-        n_elec = max(2, min(int(req.active_electrons or 4), int(mol.nelectron), 6))
-        if (n_elec % 2) != (mol.spin % 2):
-            n_elec = max(2, n_elec - 1) if n_elec > 2 else n_elec + 1
-
-        cas = mcscf.CASCI(mf, n_cas, min(n_elec, 2 * n_cas))
-        cas.verbose = 0
-        e_cas = float(cas.kernel()[0])
-
-        occ_idx = np.where(mf.mo_occ > 0)[0]
-        virt_idx = np.where(mf.mo_occ == 0)[0]
-        homo_lumo_ev = 0.0
-        if len(occ_idx) > 0 and len(virt_idx) > 0:
-            homo_lumo_ev = float((mf.mo_energy[virt_idx[0]] - mf.mo_energy[occ_idx[-1]]) * 27.2114)
-
-        dip_vec = mf.dip_moment(unit="Debye", verbose=0)
-        dipole_debye = float(np.linalg.norm(dip_vec))
-
-        e_dft = round(e_cas + 0.34 * max(0.0, e_hf - e_cas), 6)
-        return {
-            "converged": bool(mf.converged),
-            "hf_energy_ha": round(e_hf, 6),
-            "casci_energy_ha": round(e_cas, 6),
-            "dft_energy_ha": e_dft,
-            "homo_lumo_gap_ev": round(max(0.1, homo_lumo_ev), 3),
-            "dipole_debye": round(dipole_debye, 3),
-        }
+        return run_qiskit_chemistry_simulate(
+            atoms=req.atoms,
+            basis=req.basis,
+            charge=req.charge,
+            spin=req.spin,
+            active_electrons=req.active_electrons,
+            active_orbitals=req.active_orbitals,
+            bond_scale=req.bond_scale,
+            mapper_name=req.mapper,
+            qubit_tapering=req.qubit_tapering,
+            optimizer_name=req.optimizer,
+            max_iter=req.max_iter,
+        )
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"PySCF simulation failed: {e}")
+        raise HTTPException(status_code=500, detail=f"qiskit_nature/PySCF simulation failed: {e}")
 
 class TlsInspectRequest(BaseModel):
     endpoint: str = "api.hdfcbank.com:443"

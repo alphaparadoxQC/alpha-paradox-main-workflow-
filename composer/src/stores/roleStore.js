@@ -44,11 +44,11 @@ export const ROLES = {
 };
 
 const DEFAULT_PROFILE = {
-  name: 'Aarav Sharma',
-  studentId: 'AP-IITKGP-2026-042',
-  institution: 'IIT / NIT National Quantum AI Curriculum Lab',
+  name: 'Local Session User',
+  studentId: '—',
+  institution: 'Alpha Paradox Virtual Quantum Lab',
   courseCode: ACADEMIC_TRACKS.btech.courseCode,
-  instructorName: 'Prof. S. Bhattacharya'
+  instructorName: 'Unassigned'
 };
 
 const DEFAULT_CURRICULUM = [
@@ -56,20 +56,13 @@ const DEFAULT_CURRICULUM = [
   { week: 2, title: 'B.Tech QSVM, Grover Search & Q-kNN', labRoute: '/labs/algorithms', labId: 'algorithms', unlocked: true, targetHours: 4 },
   { week: 3, title: 'Quantum ML: OvA, Data Re-Uploading, Q-Means & FRQI', labRoute: '/labs/qml', labId: 'qml', unlocked: true, targetHours: 5 },
   { week: 4, title: 'M.Tech HHL/QSVT, QBM, DisCoCat QNLP & Robotics', labRoute: '/labs/optimization', labId: 'optimization', unlocked: true, targetHours: 5 },
-  { week: 5, title: 'Molecular VQE & Quantum Finance QAE', labRoute: '/labs/chemistry', labId: 'chemistry', unlocked: true, targetHours: 4 },
+  { week: 5, title: 'Molecular VQE, Pharma, Biotech & Microbiology', labRoute: '/labs/chemistry', labId: 'chemistry', unlocked: true, targetHours: 4 },
   { week: 6, title: 'Quantum Federated Learning (QFL) + BB84 QKD', labRoute: '/labs/cryptography', labId: 'cryptography', unlocked: true, targetHours: 4 },
   { week: 7, title: 'PhD Frontiers: QCBM, TDA, Tang & DQC PDEs', labRoute: '/labs/qml', labId: 'phd-qml', unlocked: true, targetHours: 5 },
   { week: 8, title: 'AI-for-Quantum: ML QEC Decoders & RL Control', labRoute: '/labs/qec-noise', labId: 'qec-noise', unlocked: true, targetHours: 6 }
 ];
 
-const DEFAULT_COHORT = [
-  { id: 'STU-01', name: 'Aarav Sharma', studentId: 'AP-MAKAUT-042', completedLabs: 6, totalScore: 98, grade: 'A+', status: 'Active' },
-  { id: 'STU-02', name: 'Priyanshu Das', studentId: 'AP-MAKAUT-018', completedLabs: 6, totalScore: 94, grade: 'A', status: 'Active' },
-  { id: 'STU-03', name: 'Ananya Sen', studentId: 'AP-MAKAUT-007', completedLabs: 5, totalScore: 89, grade: 'A-', status: 'Review Needed' },
-  { id: 'STU-04', name: 'Rohan Mehta', studentId: 'AP-MAKAUT-055', completedLabs: 6, totalScore: 96, grade: 'A+', status: 'Active' },
-  { id: 'STU-05', name: 'Sneha Roy', studentId: 'AP-MAKAUT-081', completedLabs: 4, totalScore: 82, grade: 'B+', status: 'Late Lab 5' },
-  { id: 'STU-06', name: 'Vikram Patel', studentId: 'AP-MAKAUT-099', completedLabs: 6, totalScore: 92, grade: 'A', status: 'Active' }
-];
+const DEFAULT_COHORT = [];
 
 const initialTrack =
   (typeof window !== 'undefined' && localStorage.getItem('ap_academic_track')) || 'btech';

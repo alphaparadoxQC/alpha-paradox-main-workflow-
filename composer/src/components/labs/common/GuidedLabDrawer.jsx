@@ -34,7 +34,8 @@ export default function GuidedLabDrawer({
   steps = [],
   reportData = {},
   onOpenComposer,
-  onClose
+  onClose,
+  session = null
 }) {
   const [downloadSuccess, setDownloadSuccess] = useState(false);
   const [certificateModalOpen, setCertificateModalOpen] = useState(false);
@@ -49,12 +50,17 @@ export default function GuidedLabDrawer({
   const gradePercent = steps.length >0 ? Math.round((passedCount / steps.length) * 100) : 0;
   const letterGrade = gradePercent === 100 ? 'A+': gradePercent >= 75 ? 'A': gradePercent >= 50 ? 'B+': 'INCOMPLETE';
 
-  // Deterministic Verification Hash
-  const verificationHash = `SHA256:${Math.abs(
-    JSON.stringify(reportData)
-      .split('')
-      .reduce((a, b) =>((a << 5) - a + b.charCodeAt(0)) | 0, 0)
-  ).toString(16).padStart(12, '0')}`;
+  const displayName = session?.user?.user_metadata?.full_name || session?.user?.email || profile.name;
+  const displayId = session?.user?.id ? `UID:${session.user.id.slice(0, 8)}` : profile.studentId;
+  const hasTelemetry = reportData && Object.keys(reportData).length > 0;
+  // Lightweight local checksum (not cryptographic SHA-256)
+  const verificationHash = hasTelemetry
+    ? `LOCAL-CHK:${Math.abs(
+        JSON.stringify(reportData)
+          .split('')
+          .reduce((a, b) => ((a << 5) - a + b.charCodeAt(0)) | 0, 0)
+      ).toString(16).padStart(8, '0').toUpperCase()}`
+    : 'Awaiting live run telemetry';
 
   const handleExportJson = () =>{
     const report = {
@@ -62,16 +68,16 @@ export default function GuidedLabDrawer({
       course: profile.courseCode,
       lab: labName,
       submittedBy: {
-        name: profile.name,
-        studentId: profile.studentId,
+        name: displayName,
+        studentId: displayId,
         instructor: profile.instructorName
       },
       evaluation: {
         score: gradePercent,
         grade: letterGrade,
         passedSteps: `${passedCount} / ${steps.length}`,
-        verificationHash,
-        verifiedAt: new Date().toISOString()
+        checksum: verificationHash,
+        exportedAt: new Date().toISOString()
       },
       checklist: steps.map(s =>({ step: s.title, status: s.pass ? 'PASS': 'PENDING'})),
       telemetry: reportData
@@ -126,12 +132,12 @@ export default function GuidedLabDrawer({
           fontSize: '0.7rem'
         }}>
  <div style={{ display: 'flex', justifyContent: 'space-between'}}>
- <span style={{ color: 'var(--lab-text-secondary)'}}>Student:</span>
- <span style={{ color: 'var(--lab-cyan)', fontWeight: '600'}}>{profile.name}</span>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>User:</span>
+ <span style={{ color: 'var(--lab-cyan)', fontWeight: '600'}}>{displayName}</span>
  </div>
  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px'}}>
- <span style={{ color: 'var(--lab-text-secondary)'}}>ID:</span>
- <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-text-primary)'}}>{profile.studentId}</span>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Session ID:</span>
+ <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-text-primary)'}}>{displayId}</span>
  </div>
  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '2px'}}>
  <span style={{ color: 'var(--lab-text-secondary)'}}>Track:</span>
@@ -254,7 +260,7 @@ export default function GuidedLabDrawer({
  </button>
 
  <span style={{ fontSize: '0.64rem', color: 'var(--lab-text-muted)', textAlign: 'center'}}>
-            Telemetry signed: {verificationHash.slice(0, 18)}...
+            {hasTelemetry ? `Local checksum: ${verificationHash}` : 'Run a simulation to populate telemetry'}
  </span>
  </div>
  </aside>
@@ -306,12 +312,12 @@ export default function GuidedLabDrawer({
 
  <div style={{ background: '#070709', padding: '14px', borderRadius: '6px', border: '1px solid var(--lab-border)', fontSize: '0.78rem', display: 'flex', flexDirection: 'column', gap: '8px'}}>
  <div style={{ display: 'flex', justifyContent: 'space-between'}}>
- <span style={{ color: 'var(--lab-text-secondary)'}}>Student Name:</span>
- <span style={{ color: '#ffffff', fontWeight: '600'}}>{profile.name}</span>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>User / Session:</span>
+ <span style={{ color: '#ffffff', fontWeight: '600'}}>{displayName}</span>
  </div>
  <div style={{ display: 'flex', justifyContent: 'space-between'}}>
- <span style={{ color: 'var(--lab-text-secondary)'}}>Student Enrollment ID:</span>
- <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>{profile.studentId}</span>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Session ID:</span>
+ <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>{displayId}</span>
  </div>
  <div style={{ display: 'flex', justifyContent: 'space-between'}}>
  <span style={{ color: 'var(--lab-text-secondary)'}}>Laboratory Workbench:</span>
@@ -328,7 +334,7 @@ export default function GuidedLabDrawer({
  <span>{profile.instructorName}</span>
  </div>
  <div style={{ display: 'flex', justifyContent: 'space-between'}}>
- <span style={{ color: 'var(--lab-text-secondary)'}}>Cryptographic Verification:</span>
+ <span style={{ color: 'var(--lab-text-secondary)'}}>Local Report Checksum:</span>
  <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', fontSize: '0.7rem'}}>
                   {verificationHash}
  </span>

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Routes, Route, useLocation } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { supabase } from './supabaseClient';
 import { useJobStore } from './stores/jobStore';
 import useAIChatStore from './stores/aiChatStore';
@@ -22,7 +22,6 @@ import EdaPage from './pages/EdaPage';
 import LabsHubPage from './pages/labs/LabsHubPage';
 import QmlLabPage from './pages/labs/QmlLabPage';
 import ChemistryLabPage from './pages/labs/ChemistryLabPage';
-import ChemBioLabPage from './pages/labs/ChemBioLabPage';
 import OptimizationLabPage from './pages/labs/OptimizationLabPage';
 import FinanceLabPage from './pages/labs/FinanceLabPage';
 import CryptographyLabPage from './pages/labs/CryptographyLabPage';
@@ -150,7 +149,7 @@ function App() {
         <Route path="/labs" element={<LabsHubPage session={session} />} />
         <Route path="/labs/qml" element={<QmlLabPage session={session} />} />
         <Route path="/labs/chemistry" element={<ChemistryLabPage session={session} />} />
-        <Route path="/labs/chem-bio" element={<ChemBioLabPage session={session} />} />
+        <Route path="/labs/chem-bio" element={<Navigate to="/labs/chemistry" replace />} />
         <Route path="/labs/optimization" element={<OptimizationLabPage session={session} />} />
         <Route path="/labs/finance" element={<FinanceLabPage session={session} />} />
         <Route path="/labs/cryptography" element={<CryptographyLabPage session={session} />} />

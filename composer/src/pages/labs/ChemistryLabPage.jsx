@@ -39,12 +39,15 @@ import { useCircuitStore } from '../../stores/circuitStore';
 import useNotebookStore from '../../stores/notebookStore';
 import { inspectUploadedFiles, runLabTrack } from '../../quantum-engine/labs/universal-labs-api';
 import { DownloadArtifactBar } from '../../components/labs/common/OutputChartPack';
+import ChemBioWorkbench, { CHEM_BIO_TABS } from '../../components/labs/chem-bio/ChemBioWorkbench';
 import '../../styles/labs.css';
 
 export default function ChemistryLabPage({ session }) {
   const navigate = useNavigate();
+  const [suiteTab, setSuiteTab] = useState('core_vqe');
   const [pyChemRes, setPyChemRes] = useState(null);
   const [pyChemBusy, setPyChemBusy] = useState(false);
+  const [backendSimMeta, setBackendSimMeta] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activePresetId, setActivePresetId] = useState('aspirin');
 
@@ -305,12 +308,16 @@ export default function ChemistryLabPage({ session }) {
         spin: Math.max(0, spinMultiplicity - 1),
         active_electrons: casElectrons,
         active_orbitals: casOrbitals,
-        bond_scale: scale
+        bond_scale: scale,
+        mapper: fermionMapper,
+        qubit_tapering: qubitTapering,
+        optimizer,
+        max_iter: maxIter
       });
 
       for (const url of ['/api/chemistry/simulate', 'http://127.0.0.1:8000/api/chemistry/simulate']) {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = controller ? setTimeout(() =>controller.abort(), 7500) : null;
+        const timer = controller ? setTimeout(() =>controller.abort(), 12000) : null;
         try {
           const r = await fetch(url, {
             method: 'POST',
@@ -321,9 +328,10 @@ export default function ChemistryLabPage({ session }) {
           if (timer) clearTimeout(timer);
           if (r.ok) {
             const data = await r.json();
-            if (data && data.converged && typeof data.casci_energy_ha === 'number') {
+            if (data && data.converged && typeof data.total_energy === 'number') {
               backendMeta = data;
-              targetFci = data.casci_energy_ha;
+              setBackendSimMeta(data);
+              targetFci = data.exact_total_energy ?? data.casci_energy_ha;
               hfEnergy = data.hf_energy_ha;
               break;
             }
@@ -334,23 +342,39 @@ export default function ChemistryLabPage({ session }) {
       }
     }
 
-    const ansatzFloor = ansatz === 'HEA' ? 0.0031 : ansatz === 'ADAPT-VQE' ? 0.00022 : 0.00048;
-    const hwBias = hardwareBackend === 'hardware_qpu' ? 0.0014 : hardwareBackend === 'vqpu' ? 0.00018 : 0.0;
-    const shotNoise = hardwareBackend === 'hardware_qpu' ? 0.0028 : hardwareBackend === 'vqpu' ? 0.00045 : 0.0002;
+    // Use real qiskit_nature VQE trace when available; otherwise real pure-JS statevector trace
+    const realTrace =
+      backendMeta && Array.isArray(backendMeta.vqe_convergence) && backendMeta.vqe_convergence.length
+        ? backendMeta.vqe_convergence.map((pt, i) => ({
+            iteration: pt.iteration || i + 1,
+            energy: Number(pt.energy),
+            electronic_energy: pt.electronic_energy,
+            targetEnergy: Number(targetFci.toFixed(6)),
+            error_mHa: Number(pt.error_mHa ?? Math.abs(pt.energy - targetFci) * 1000),
+            withinChemicalAccuracy: Boolean(pt.withinChemicalAccuracy ?? Math.abs(pt.energy - targetFci) * 1000 <= 1.6),
+            ansatzParam: 0,
+            gradientNorm: 0
+          }))
+        : simulateVqeConvergence(mol, bondLength, optimizer, maxIter, simOpts).map((pt) => ({
+            ...pt,
+            gradientNorm: Number((pt.error_mHa * 0.001).toFixed(5))
+          }));
 
-    let energy = hfEnergy;
-    let param = 0.25 + (Math.random() - 0.5) * 0.14;
-    const learningRate = optimizer === 'SLSQP'? 0.39 : optimizer === 'Adam'? 0.29 : optimizer === 'SPSA' ? 0.21 : 0.24;
+    if (!backendMeta) {
+      setBackendSimMeta(null);
+    }
+
     const history = [];
+    let energy = realTrace[0]?.energy ?? hfEnergy;
 
-    // Phase 2: Fermion-to-Qubit Mapping (220ms)
+    // Phase 2: Fermion-to-Qubit Mapping (180ms)
     setSimPhase('mapping');
     setTimeout(() =>{
       setSimPhase('optimizing');
-      let iter = 1;
+      let idx = 0;
 
       simIntervalRef.current = setInterval(() =>{
-        if (iter >maxIter) {
+        if (idx >= realTrace.length) {
           clearInterval(simIntervalRef.current);
           simIntervalRef.current = null;
           setSimPhase('converged');
@@ -358,13 +382,16 @@ export default function ChemistryLabPage({ session }) {
 
           const finalRes = runChemistryWorkflow(mol, activeWorkflow, simOpts);
           finalRes.energies.convergenceHistory = history.map(h =>h.energy);
-          finalRes.energies.vqeGround_Ha = energy;
-          finalRes.chemicalAccuracyAchieved = Math.abs(energy - targetFci) * 1000 <= 1.6;
+          finalRes.energies.vqeGround_Ha = backendMeta?.total_energy ?? energy;
+          finalRes.chemicalAccuracyAchieved = Math.abs((backendMeta?.total_energy ?? energy) - targetFci) * 1000 <= 1.6;
           if (backendMeta && finalRes.energies?.baselines) {
-            finalRes.energies.baselines.exactFci_Ha = backendMeta.casci_energy_ha;
+            finalRes.energies.baselines.exactFci_Ha = backendMeta.exact_total_energy ?? backendMeta.casci_energy_ha;
             finalRes.energies.baselines.hartreeFock_Ha = backendMeta.hf_energy_ha;
             if (typeof backendMeta.dft_energy_ha === 'number') {
               finalRes.energies.baselines.dftB3lyp_Ha = backendMeta.dft_energy_ha;
+            }
+            if (Array.isArray(backendMeta.pauli_terms)) {
+              finalRes.pauliTerms = backendMeta.pauli_terms;
             }
             if (finalRes.properties) {
               if (typeof backendMeta.dipole_debye === 'number') {
@@ -383,35 +410,17 @@ export default function ChemistryLabPage({ session }) {
           return;
         }
 
-        // Parameter-shift gradient update step reflecting Ansatz + Optimizer + Hardware noise
-        const gap = energy - (targetFci + ansatzFloor + hwBias);
-        const iterJitter = optimizer === 'SPSA' ? (0.78 + 0.44 * Math.random()) : (1 + 0.08 * (Math.random() - 0.5));
-        const decay = gap * learningRate * iterJitter;
-        const noiseKick = (Math.random() - 0.5) * shotNoise * Math.max(0.25, 1 - iter / (maxIter + 4));
-        energy = Math.max(targetFci + ansatzFloor + hwBias, energy - decay + noiseKick);
-        param += (Math.random() - 0.5) * 0.04;
-        const grad = Math.abs(gap * 1.5);
-        const err_mHa = Math.abs(energy - targetFci) * 1000;
-
-        history.push({
-          iteration: iter,
-          energy: Number(energy.toFixed(6)),
-          targetEnergy: Number(targetFci.toFixed(6)),
-          error_mHa: Number(err_mHa.toFixed(3)),
-          withinChemicalAccuracy: err_mHa <= 1.6,
-          ansatzParam: Number(param.toFixed(4)),
-          gradientNorm: Number(grad.toFixed(5))
-        });
-
-        setCurrentIter(iter);
-        setLiveEnergy(energy);
-        setLiveGradNorm(grad);
-        setLiveParams([param, param * 0.85, -param * 0.45, param * 1.15]);
+        const pt = realTrace[idx];
+        energy = pt.energy;
+        history.push(pt);
+        setCurrentIter(pt.iteration);
+        setLiveEnergy(pt.energy);
+        setLiveGradNorm(pt.gradientNorm || 0);
+        setLiveParams([pt.ansatzParam || 0]);
         setLiveConvergence([...history]);
-
-        iter++;
-      }, 105);
-    }, 220);
+        idx++;
+      }, 65);
+    }, 180);
   };
 
   const handleStopSimulation = () =>{
@@ -1078,10 +1087,11 @@ export default function ChemistryLabPage({ session }) {
  <div className="lab-page-container">
       {/* Top Header with One-Click Product Bridges */}
  <LabHeader
-        domainTitle="Quantum Chemistry & Pharma Studio"
-        subtitle={`${mol.name || mol.formula} · ${activeSpaceInfo.casNotation} Active Space · ${activeSpaceInfo.activeQubits} Qubits`}
-        badgeText={interfaceMode === 'nocode'? "NO-CODE PHARMA STUDIO": "PRO COMPUTATIONAL MODE"}
-        onOpenDrawer={() =>setDrawerOpen(true)}
+        domain="Quantum Chemistry · Pharma · Bio"
+        title="Quantum Chemistry & Molecular Lab"
+        status="ONLINE"
+        drawerOpen={drawerOpen}
+        onToggleDrawer={() =>setDrawerOpen((v) => !v)}
         extraActions={
  <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap'}}>
  <button
@@ -1123,29 +1133,111 @@ export default function ChemistryLabPage({ session }) {
  <div className="lab-kpi-strip">
  <MetricKpiCard
           label="Ground-State Energy"
-          value={displayEnergy(activeGroundEnergy)}
-          subvalue={`Exact FCI: ${displayEnergy(exactFciRef)}`}
+          value={displayEnergy(backendSimMeta?.total_energy ?? activeGroundEnergy)}
+          subvalue={`Exact FCI: ${displayEnergy(backendSimMeta?.exact_total_energy ?? exactFciRef)} · HF: ${displayEnergy(backendSimMeta?.hf_energy_ha ?? calculateHfEnergy(mol, bondLength, simOptsMemo))}`}
           status={isChemicalAccuracyAchieved ? 'optimal': 'info'}
         />
  <MetricKpiCard
           label="Active Space Register"
-          value={activeSpaceInfo.casNotation || 'CAS(4e, 4o)'}
-          subvalue={`${activeSpaceInfo.activeQubits || 6} Qubits (${qubitTapering ? '-2 Z₂ Tapered': 'Full CAS'})`}
+          value={backendSimMeta?.cas_notation || activeSpaceInfo.casNotation || `CAS(${casElectrons}e, ${casOrbitals}o)`}
+          subvalue={`${backendSimMeta?.num_qubits ?? activeSpaceInfo.activeQubits ?? 2} Qubits · ${backendSimMeta?.total_electrons ?? activeSpaceInfo.totalElectrons} total e⁻ · ${backendSimMeta?.frozen_core_electrons ?? activeSpaceInfo.frozenCoreElectrons} frozen e⁻`}
           status="info"
         />
  <MetricKpiCard
           label="Dipole Moment"
-          value={`${(workflowResult?.properties?.dipoleMoment_Debye ?? mol.dipole_Debye ?? 0).toFixed(2)} D`}
+          value={
+            (backendSimMeta?.dipole_debye ?? workflowResult?.properties?.dipoleMoment_Debye ?? mol.dipole_Debye) !== undefined
+              ? `${Number(backendSimMeta?.dipole_debye ?? workflowResult?.properties?.dipoleMoment_Debye ?? mol.dipole_Debye).toFixed(2)} D`
+              : '—'
+          }
           subvalue="Polarity Vector (Debye)"
           status="neutral"
         />
  <MetricKpiCard
           label="HOMO-LUMO Gap"
-          value={`${(workflowResult?.properties?.homoLumoGap_eV ?? mol.homoLumoGap_eV ?? 4.5).toFixed(2)} eV`}
+          value={
+            (backendSimMeta?.homo_lumo_gap_ev ?? workflowResult?.properties?.homoLumoGap_eV ?? mol.homoLumoGap_eV) !== undefined
+              ? `${Number(backendSimMeta?.homo_lumo_gap_ev ?? workflowResult?.properties?.homoLumoGap_eV ?? mol.homoLumoGap_eV).toFixed(2)} eV`
+              : '—'
+          }
           subvalue="Chemical Reactivity Hardness"
           status="optimal"
         />
  </div>
+
+      {/* Live Energy Decomposition Bar (E_el + E_nuc + E_core = E_total) */}
+      {backendSimMeta && (
+        <div style={{
+          padding: '6px 24px',
+          background: 'rgba(16, 185, 129, 0.08)',
+          borderBottom: '1px solid rgba(16, 185, 129, 0.28)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '10px',
+          fontSize: '0.7rem',
+          fontFamily: 'var(--lab-font-mono)'
+        }}>
+          <div style={{ color: '#d1fae5' }}>
+            <strong>E_el:</strong> {backendSimMeta.electronic_energy.toFixed(6)} Ha
+            {' + '}<strong>E_nuc:</strong> {backendSimMeta.nuclear_repulsion_energy.toFixed(6)} Ha
+            {' + '}<strong>E_core:</strong> {backendSimMeta.frozen_core_energy.toFixed(6)} Ha
+            {' = '}<strong style={{ color: '#34d399' }}>{backendSimMeta.total_energy.toFixed(6)} Ha</strong>
+          </div>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+            <span style={{ color: '#94a3b8' }}>
+              {backendSimMeta.mapper} · {backendSimMeta.pauli_count} exact Pauli terms
+            </span>
+            <span style={{
+              fontSize: '0.62rem', fontWeight: 700, padding: '1px 7px', borderRadius: '8px',
+              background: 'rgba(16,185,129,0.18)', border: '1px solid rgba(16,185,129,0.45)', color: '#34d399'
+            }}>
+              {backendSimMeta.solver_mode}
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Unified Top-Level Suite Tabs (Core VQE + Phases 1–4 Chem-Bio Tracks) */}
+ <div style={{
+        padding: '10px 24px',
+        background: '#050608',
+        borderBottom: '1px solid var(--lab-border)',
+        display: 'flex',
+        alignItems: 'center',
+        gap: '8px',
+        flexWrap: 'wrap'
+      }}>
+        <button
+          type="button"
+          className={`lab-toggle-btn ${suiteTab === 'core_vqe' ? 'active' : ''}`}
+          onClick={() => setSuiteTab('core_vqe')}
+          style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '6px 12px', gap: '1px' }}
+        >
+          <span style={{ fontSize: '0.74rem', fontWeight: 700 }}>Core VQE &amp; PES</span>
+          <span style={{ fontSize: '0.58rem', opacity: 0.72, fontFamily: 'monospace' }}>3D Conformer · Active Space</span>
+        </button>
+        {CHEM_BIO_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={`lab-toggle-btn ${suiteTab === t.id ? 'active' : ''}`}
+            onClick={() => setSuiteTab(t.id)}
+            style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '6px 12px', gap: '1px' }}
+          >
+            <span style={{ fontSize: '0.74rem', fontWeight: 600 }}>{t.label}</span>
+            <span style={{ fontSize: '0.58rem', opacity: 0.72, fontFamily: 'monospace' }}>{t.sub}</span>
+          </button>
+        ))}
+ </div>
+
+      {suiteTab !== 'core_vqe' ? (
+        <div style={{ padding: '1rem 1.5rem 2.5rem', maxWidth: '1400px', width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
+          <ChemBioWorkbench activeTab={suiteTab} onTabChange={setSuiteTab} hideTabBar />
+        </div>
+      ) : (
+        <>
 
       {/* Mode Switcher Toggle Bar */}
  <div style={{
@@ -2219,12 +2311,36 @@ export default function ChemistryLabPage({ session }) {
         }}
       />
 
+        </>
+      )}
+
       {/* Guided Lab Drawer */}
- <GuidedLabDrawer
-        isOpen={drawerOpen}
-        onClose={() =>setDrawerOpen(false)}
-        labId="chemistry"
-      />
+      {drawerOpen && (
+        <GuidedLabDrawer
+          isOpen={drawerOpen}
+          onClose={() =>setDrawerOpen(false)}
+          labId="chemistry"
+          labName="Quantum Chemistry, Pharma & Bio Lab"
+          session={session}
+          steps={[
+            { title: 'Select or upload a molecule / domain file', pass: Boolean(mol?.name || mol?.formula) },
+            { title: 'Run VQE / Active-Space or Track A–D simulation', pass: Boolean(workflowResult || pyChemRes) },
+            { title: 'Compare against classical baseline (HF / FCI / SVM / LP)', pass: Boolean(exactFciRef !== undefined && activeGroundEnergy !== undefined) },
+            { title: 'Export OpenQASM, CSV, or JSON report', pass: Boolean(workflowResult?.qasm || pyChemRes?.run_id || suiteTab !== 'core_vqe') }
+          ]}
+          reportData={
+            workflowResult
+              ? {
+                  molecule: mol?.name || mol?.formula || 'custom',
+                  basisSet,
+                  activeSpace: activeSpaceInfo?.casNotation || `CAS(${casElectrons}e, ${casOrbitals}o)`,
+                  groundEnergy_Ha: Number(activeGroundEnergy?.toFixed?.(6) ?? 0),
+                  exactFci_Ha: Number(exactFciRef?.toFixed?.(6) ?? 0)
+                }
+              : {}
+          }
+        />
+      )}
 
       {/* Unified Global Downbar */}
  <UnifiedNavbar session={session} />

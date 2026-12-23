@@ -32,6 +32,12 @@ from chem_bio_phase4 import (
     run_lattice_explorer_lab,
     run_organometallics_st_lab,
 )
+from chem_pennylane_new import (
+    run_diff_geo_opt_lab,
+    run_qpe_resource_estimator_lab,
+    run_vibronic_dynamics_lab,
+    run_xas_rixs_lab,
+)
 
 router = APIRouter(prefix="/api/chem-bio", tags=["Chem-Bio Phase 1"])
 
@@ -146,6 +152,35 @@ class ExcitonLindbladRequest(BaseModel):
     dephasing_rate: float = Field(default=2.0, ge=0.0, le=40.0)
     sink_rate: float = Field(default=1.0, ge=0.1, le=5.0)
     t_max_ps: float = Field(default=3.0, ge=0.5, le=6.0)
+
+
+class VibronicDynamicsRequest(BaseModel):
+    omega_cm1: float = Field(default=1200.0, ge=400.0, le=2600.0)
+    displacement_d: float = Field(default=1.4, ge=0.2, le=2.6)
+    vibronic_coupling: float = Field(default=0.25, ge=0.0, le=0.8)
+    n_fock: int = Field(default=8, ge=6, le=10)
+    t_max_fs: float = Field(default=60.0, ge=15.0, le=120.0)
+
+
+class XasRixsRequest(BaseModel):
+    preset: str = Field(default="li_excess_o_kedge")
+    broadening_ev: float = Field(default=0.65, ge=0.2, le=2.5)
+    oxidation_shift_ev: float = Field(default=0.0, ge=-2.5, le=2.5)
+
+
+class QpeResourceEstimatorRequest(BaseModel):
+    preset: str = Field(default="femoco")
+    precision_mha: float = Field(default=1.6, ge=0.1, le=10.0)
+    n_batches: int = Field(default=8, ge=1, le=64)
+    sel_swap_width: int = Field(default=8, ge=1, le=32)
+    evolution_time: float = Field(default=5.0, ge=0.5, le=50.0)
+
+
+class DiffGeoOptRequest(BaseModel):
+    molecule: str = Field(default="H2")
+    initial_bond_a: float = Field(default=1.45, ge=0.45, le=2.2)
+    learning_rate: float = Field(default=0.25, ge=0.05, le=0.6)
+    max_steps: int = Field(default=24, ge=6, le=35)
 
 
 @router.get("/presets")
@@ -361,6 +396,59 @@ async def post_exciton_lindblad(req: ExcitonLindbladRequest):
             dephasing_rate=req.dephasing_rate,
             sink_rate=req.sink_rate,
             t_max_ps=req.t_max_ps,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/vibronic-dynamics")
+async def post_vibronic_dynamics(req: VibronicDynamicsRequest):
+    try:
+        return run_vibronic_dynamics_lab(
+            omega_cm1=req.omega_cm1,
+            displacement_d=req.displacement_d,
+            vibronic_coupling=req.vibronic_coupling,
+            n_fock=req.n_fock,
+            t_max_fs=req.t_max_fs,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/xas-rixs")
+async def post_xas_rixs(req: XasRixsRequest):
+    try:
+        return run_xas_rixs_lab(
+            preset=req.preset,
+            broadening_ev=req.broadening_ev,
+            oxidation_shift_ev=req.oxidation_shift_ev,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/qpe-resource-estimator")
+async def post_qpe_resource_estimator(req: QpeResourceEstimatorRequest):
+    try:
+        return run_qpe_resource_estimator_lab(
+            preset=req.preset,
+            precision_mha=req.precision_mha,
+            n_batches=req.n_batches,
+            sel_swap_width=req.sel_swap_width,
+            evolution_time=req.evolution_time,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/diff-geo-opt")
+async def post_diff_geo_opt(req: DiffGeoOptRequest):
+    try:
+        return run_diff_geo_opt_lab(
+            molecule=req.molecule,
+            initial_bond_a=req.initial_bond_a,
+            learning_rate=req.learning_rate,
+            max_steps=req.max_steps,
         )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
