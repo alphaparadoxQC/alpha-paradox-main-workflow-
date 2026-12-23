@@ -48,6 +48,7 @@ export default function ChemistryLabPage({ session }) {
   const [pyChemRes, setPyChemRes] = useState(null);
   const [pyChemBusy, setPyChemBusy] = useState(false);
   const [backendSimMeta, setBackendSimMeta] = useState(null);
+  const [backendSimError, setBackendSimError] = useState(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activePresetId, setActivePresetId] = useState('aspirin');
 
@@ -142,8 +143,10 @@ export default function ChemistryLabPage({ session }) {
     if (mol.smiles && !selectedMoleculeId.startsWith('custom')) {
       setSmilesInput(mol.smiles);
     }
-    setCurrentIter(0);
-    setSimPhase('idle');
+    if (!isSimulating) {
+      setCurrentIter(0);
+      setSimPhase('idle');
+    }
   }, [selectedMoleculeId, mol]);
 
   // Recompute real-time quantum chemistry workflow whenever ANY physical parameter changes
@@ -269,18 +272,23 @@ export default function ChemistryLabPage({ session }) {
   }, [mol, bondLength, interfaceMode, ansatz]);
 
   // ── Execute Real-Time Quantum VQE Solver ──
-  const handleRunSimulation = async () =>{
+  const handleRunSimulation = async (overrideMol = null, overrideBond = null) =>{
     if (simIntervalRef.current) clearInterval(simIntervalRef.current);
+    const activeMol = overrideMol && overrideMol.atoms ? overrideMol : mol;
+    const activeBond = typeof overrideBond === 'number' ? overrideBond : bondLength;
     setIsSimulating(true);
     setSimPhase('integrals');
     setCurrentIter(0);
     setLiveConvergence([]);
+    setBackendSimError(null);
 
+    const reqActiveE = overrideMol ? (overrideMol.activeElectrons || overrideMol.activeSpace?.electrons || casElectrons) : casElectrons;
+    const reqActiveO = overrideMol ? (overrideMol.activeOrbitals || overrideMol.activeSpace?.orbitals || casOrbitals) : casOrbitals;
     const simOpts = {
       basisSet,
       solvent,
-      casElectrons,
-      casOrbitals,
+      casElectrons: reqActiveE,
+      casOrbitals: reqActiveO,
       charge: netCharge,
       multiplicity: spinMultiplicity,
       qubitTapering,
@@ -289,15 +297,15 @@ export default function ChemistryLabPage({ session }) {
       optimizer,
       hardwareBackend
     };
-    let targetFci = calculateFciEnergy(mol, bondLength, simOpts);
-    let hfEnergy = calculateHfEnergy(mol, bondLength, simOpts);
+    let targetFci = calculateFciEnergy(activeMol, activeBond, simOpts);
+    let hfEnergy = calculateHfEnergy(activeMol, activeBond, simOpts);
     let backendMeta = null;
 
-    // Await real PySCF integral & CASCI calculation if local backend is reachable
-    if (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
-      const eqB = Number(mol.eqBondLength || 1.0);
-      const scale = eqB > 0 ? Number(bondLength || eqB) / eqB : 1.0;
-      const rawAtoms = mol.atoms || [
+    // Await real PySCF integral & qiskit_nature VQE calculation from local/configured backend
+    if (typeof window !== 'undefined') {
+      const eqB = Number(activeMol.eqBondLength || 1.0);
+      const scale = eqB > 0 ? Number(activeBond || eqB) / eqB : 1.0;
+      const rawAtoms = activeMol.atoms || [
         { element: 'H', x: 0.0, y: 0.0, z: 0.0 },
         { element: 'H', x: 0.0, y: 0.0, z: eqB }
       ];
@@ -306,8 +314,8 @@ export default function ChemistryLabPage({ session }) {
         basis: basisSet.toLowerCase(),
         charge: netCharge,
         spin: Math.max(0, spinMultiplicity - 1),
-        active_electrons: casElectrons,
-        active_orbitals: casOrbitals,
+        active_electrons: reqActiveE,
+        active_orbitals: reqActiveO,
         bond_scale: scale,
         mapper: fermionMapper,
         qubit_tapering: qubitTapering,
@@ -315,9 +323,14 @@ export default function ChemistryLabPage({ session }) {
         max_iter: maxIter
       });
 
-      for (const url of ['/api/chemistry/simulate', 'http://127.0.0.1:8000/api/chemistry/simulate']) {
+      const urls =
+        window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
+          ? ['/api/chemistry/simulate', 'http://127.0.0.1:8000/api/chemistry/simulate']
+          : ['/api/chemistry/simulate'];
+
+      for (const url of urls) {
         const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-        const timer = controller ? setTimeout(() =>controller.abort(), 12000) : null;
+        const timer = controller ? setTimeout(() =>controller.abort(), 35000) : null;
         try {
           const r = await fetch(url, {
             method: 'POST',
@@ -335,9 +348,13 @@ export default function ChemistryLabPage({ session }) {
               hfEnergy = data.hf_energy_ha;
               break;
             }
+          } else {
+            const errTxt = await r.text().catch(() => `HTTP ${r.status}`);
+            setBackendSimError(errTxt.slice(0, 180));
           }
-        } catch {
+        } catch (err) {
           if (timer) clearTimeout(timer);
+          setBackendSimError(err?.message || 'Backend unreachable');
         }
       }
     }
@@ -355,7 +372,7 @@ export default function ChemistryLabPage({ session }) {
             ansatzParam: 0,
             gradientNorm: 0
           }))
-        : simulateVqeConvergence(mol, bondLength, optimizer, maxIter, simOpts).map((pt) => ({
+        : simulateVqeConvergence(activeMol, activeBond, optimizer, maxIter, simOpts).map((pt) => ({
             ...pt,
             gradientNorm: Number((pt.error_mHa * 0.001).toFixed(5))
           }));
@@ -380,7 +397,7 @@ export default function ChemistryLabPage({ session }) {
           setSimPhase('converged');
           setIsSimulating(false);
 
-          const finalRes = runChemistryWorkflow(mol, activeWorkflow, simOpts);
+          const finalRes = runChemistryWorkflow(activeMol, activeWorkflow, simOpts);
           finalRes.energies.convergenceHistory = history.map(h =>h.energy);
           finalRes.energies.vqeGround_Ha = backendMeta?.total_energy ?? energy;
           finalRes.chemicalAccuracyAchieved = Math.abs((backendMeta?.total_energy ?? energy) - targetFci) * 1000 <= 1.6;
@@ -454,25 +471,21 @@ export default function ChemistryLabPage({ session }) {
     }, 250);
   };
 
-  // Parse custom SMILES string
+  // Parse custom SMILES string & immediately trigger live qiskit_nature + PySCF solve
   const handleParseSmiles = () =>{
     if (!smilesInput || !smilesInput.trim()) return;
     try {
       setSmilesError(null);
+      setBackendSimMeta(null);
+      setBackendSimError(null);
       const parsedMol = parseSmilesToMolecule(smilesInput.trim(), { charge: netCharge });
       setCustomMolecule(parsedMol);
       setSelectedMoleculeId('custom');
       setBondLength(parsedMol.eqBondLength || 1.40);
       setActiveHighlightAtom(null);
       setRelaxTrace(null);
-      const res = runChemistryWorkflow(parsedMol, activeWorkflow, {
-        ...simOptsMemo,
-        bondLength: parsedMol.eqBondLength || 1.40,
-        casElectrons: parsedMol.activeElectrons || casElectrons,
-        casOrbitals: parsedMol.activeOrbitals || casOrbitals
-      });
-      setWorkflowResult(res);
-      setLiveEnergy(res?.energies?.vqeGround_Ha ?? parsedMol.fciGroundEnergy_Ha);
+      // Immediately launch real-time backend qiskit_nature + PySCF matrix & VQE calculation
+      handleRunSimulation(parsedMol, parsedMol.eqBondLength || 1.40);
     } catch (err) {
       setSmilesError(`Failed to parse SMILES: ${err.message}`);
     }
@@ -1077,11 +1090,11 @@ export default function ChemistryLabPage({ session }) {
     }
   };
 
-  const exactFciRef = workflowResult?.energies?.baselines?.exactFci_Ha ?? mol.fciGroundEnergy_Ha ?? -1.1372;
-  const activeGroundEnergy = liveEnergy ?? workflowResult?.energies?.vqeGround_Ha ?? exactFciRef;
-  const isChemicalAccuracyAchieved = liveConvergence.length >0
-    ? liveConvergence[liveConvergence.length - 1].withinChemicalAccuracy
-    : (workflowResult?.chemicalAccuracyAchieved ?? true);
+  const exactFciRef = backendSimMeta?.exact_total_energy ?? workflowResult?.energies?.baselines?.exactFci_Ha ?? mol.fciGroundEnergy_Ha ?? -1.1372;
+  const activeGroundEnergy = backendSimMeta?.total_energy ?? liveEnergy ?? workflowResult?.energies?.vqeGround_Ha ?? exactFciRef;
+  const isChemicalAccuracyAchieved = backendSimMeta
+    ? Boolean(backendSimMeta.chemical_accuracy_achieved)
+    : false;
 
   return (
  <div className="lab-page-container">
@@ -1166,7 +1179,7 @@ export default function ChemistryLabPage({ session }) {
  </div>
 
       {/* Live Energy Decomposition Bar (E_el + E_nuc + E_core = E_total) */}
-      {backendSimMeta && (
+      {backendSimMeta ? (
         <div style={{
           padding: '6px 24px',
           background: 'rgba(16, 185, 129, 0.08)',
@@ -1185,17 +1198,54 @@ export default function ChemistryLabPage({ session }) {
             {' + '}<strong>E_core:</strong> {backendSimMeta.frozen_core_energy.toFixed(6)} Ha
             {' = '}<strong style={{ color: '#34d399' }}>{backendSimMeta.total_energy.toFixed(6)} Ha</strong>
           </div>
-          <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+            {backendSimMeta.auto_spin_adjusted && (
+              <span style={{ color: '#fbbf24', fontSize: '0.62rem' }}>
+                Heavy-atom skeleton parity adjusted (spin={backendSimMeta.spin ?? 'auto'})
+              </span>
+            )}
             <span style={{ color: '#94a3b8' }}>
-              {backendSimMeta.mapper} · {backendSimMeta.pauli_count} exact Pauli terms
+              {backendSimMeta.mapper} · {backendSimMeta.pauli_count} exact Pauli terms · {backendSimMeta.matrix_dim}×{backendSimMeta.matrix_dim} Matrix
             </span>
             <span style={{
               fontSize: '0.62rem', fontWeight: 700, padding: '1px 7px', borderRadius: '8px',
               background: 'rgba(16,185,129,0.18)', border: '1px solid rgba(16,185,129,0.45)', color: '#34d399'
             }}>
-              {backendSimMeta.solver_mode}
+              LIVE {backendSimMeta.solver_mode}
             </span>
           </div>
+        </div>
+      ) : (
+        <div style={{
+          padding: '5px 24px',
+          background: isSimulating ? 'rgba(56, 189, 248, 0.08)' : 'rgba(245, 158, 11, 0.07)',
+          borderBottom: '1px solid rgba(245, 158, 11, 0.25)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          flexWrap: 'wrap',
+          gap: '8px',
+          fontSize: '0.68rem',
+          fontFamily: 'var(--lab-font-mono)',
+          color: isSimulating ? '#7dd3fc' : '#fde68a'
+        }}>
+          <span>
+            {isSimulating
+              ? `Computing live qiskit_nature + PySCF Hamiltonian matrix & VQE for ${mol.formula || mol.name}…`
+              : backendSimError
+                ? `Live solver unavailable (${backendSimError}) — showing offline preview.`
+                : 'Preview state — click Parse or Run Real-Time VQE to diagonalize the live Hamiltonian matrix on FastAPI (qiskit_nature + PySCF).'}
+          </span>
+          {!isSimulating && (
+            <button
+              type="button"
+              className="lab-toggle-btn active"
+              onClick={() => handleRunSimulation()}
+              style={{ fontSize: '0.64rem', padding: '2px 10px' }}
+            >
+              Run Real-Time Matrix + VQE
+            </button>
+          )}
         </div>
       )}
 
@@ -1897,6 +1947,96 @@ export default function ChemistryLabPage({ session }) {
  </div>
           )}
 
+          {/* Real-Time Quantum Hamiltonian Matrix H = Σ c_j P_j & Eigenvalue Spectrum */}
+          {backendSimMeta && Array.isArray(backendSimMeta.hamiltonian_matrix) && backendSimMeta.hamiltonian_matrix.length > 0 && (
+            <div className="lab-subpanel" style={{ marginTop: '10px' }}>
+              <div className="lab-subpanel-header">
+                <div>
+                  <span className="lab-subpanel-title">
+                    Live Quantum Hamiltonian Matrix H = Σ c_j P_j ({backendSimMeta.matrix_dim}×{backendSimMeta.matrix_dim} Hermitian)
+                  </span>
+                  <div style={{ fontSize: '0.68rem', color: 'var(--lab-text-secondary)', marginTop: '2px' }}>
+                    Exact diagonalization eigenvalues (total energy incl. E_nuc + E_core) and ground-state basis probabilities |⟨k|ψ₀⟩|²
+                  </div>
+                </div>
+                <span className="lab-badge-indicator emerald">
+                  Exact E₀ = {backendSimMeta.exact_total_energy.toFixed(6)} Ha
+                </span>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '12px', alignItems: 'start' }}>
+                <div style={{ overflowX: 'auto', background: '#07090e', border: '1px solid var(--lab-border)', borderRadius: '6px', padding: '8px' }}>
+                  {(() => {
+                    const mat = backendSimMeta.hamiltonian_matrix;
+                    const n = mat.length;
+                    const cell = Math.max(16, Math.min(44, Math.floor(240 / n)));
+                    const flat = mat.flat().map((v) => Math.abs(v));
+                    const maxAbs = Math.max(1e-6, ...flat);
+                    return (
+                      <svg width={n * cell + 30} height={n * cell + 24} style={{ display: 'block' }}>
+                        {mat.map((row, r) => (
+                          <g key={r}>
+                            <text x={24} y={r * cell + cell * 0.65} fill="#64748b" fontSize="7" fontFamily="monospace" textAnchor="end">
+                              |{r.toString(2).padStart(Math.min(4, backendSimMeta.num_qubits), '0')}⟩
+                            </text>
+                            {row.map((val, c) => {
+                              const mag = Math.min(1, Math.abs(val) / maxAbs);
+                              const isDiag = r === c;
+                              const fill = isDiag
+                                ? `rgba(16,185,129,${(0.18 + 0.72 * mag).toFixed(2)})`
+                                : val === 0
+                                  ? '#0f141e'
+                                  : `rgba(56,189,248,${(0.2 + 0.75 * mag).toFixed(2)})`;
+                              return (
+                                <g key={c}>
+                                  <rect x={28 + c * cell} y={r * cell} width={cell - 1} height={cell - 1} rx="2" fill={fill}>
+                                    <title>{`H[${r},${c}] = ${val.toFixed(4)} Ha`}</title>
+                                  </rect>
+                                  {cell >= 30 && (
+                                    <text x={28 + c * cell + (cell - 1) / 2} y={r * cell + cell * 0.62} fill="#e2e8f0" fontSize="7" fontFamily="monospace" textAnchor="middle">
+                                      {val.toFixed(2)}
+                                    </text>
+                                  )}
+                                </g>
+                              );
+                            })}
+                          </g>
+                        ))}
+                        <text x={28 + (n * cell) / 2} y={n * cell + 14} fill="#64748b" fontSize="7.5" textAnchor="middle">
+                          Computational Basis (Diagonal = Emerald · Off-Diagonal Coupling = Cyan)
+                        </text>
+                      </svg>
+                    );
+                  })()}
+                </div>
+
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)' }}>
+                  <div style={{ background: '#07090e', border: '1px solid var(--lab-border)', borderRadius: '6px', padding: '8px' }}>
+                    <div style={{ color: '#38bdf8', fontWeight: 700, marginBottom: '4px' }}>Sorted Eigenvalues (Ha)</div>
+                    {(backendSimMeta.eigenvalues_total || []).slice(0, 6).map((ev, i) => (
+                      <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '2px 0', color: i === 0 ? '#34d399' : '#cbd5e1' }}>
+                        <span>E_{i} {i === 0 ? '(Ground)' : `(Excited)`}</span>
+                        <span>{ev.toFixed(6)} Ha</span>
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ background: '#07090e', border: '1px solid var(--lab-border)', borderRadius: '6px', padding: '8px' }}>
+                    <div style={{ color: '#38bdf8', fontWeight: 700, marginBottom: '4px' }}>Ground State |ψ₀⟩ Probabilities</div>
+                    {(backendSimMeta.ground_state_probs || []).slice(0, 5).map((gp) => (
+                      <div key={gp.basis} style={{ display: 'flex', alignItems: 'center', gap: '6px', marginTop: '3px' }}>
+                        <span style={{ width: '48px' }}>|{gp.basis}⟩</span>
+                        <div style={{ flex: 1, height: '7px', background: '#111827', borderRadius: '4px', overflow: 'hidden' }}>
+                          <div style={{ width: `${Math.min(100, gp.prob * 100)}%`, height: '100%', background: '#10b981' }} />
+                        </div>
+                        <span style={{ width: '42px', textAlign: 'right', color: '#34d399' }}>{(gp.prob * 100).toFixed(1)}%</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Pauli Strings Decomposition & QWC Measurement Groups */}
  <div className="lab-subpanel">
  <div className="lab-subpanel-header">
@@ -1915,7 +2055,7 @@ export default function ChemistryLabPage({ session }) {
  <div style={{ background: 'var(--lab-bg-subpanel)', padding: '6px 8px', borderRadius: '4px', textAlign: 'center'}}>
  <div style={{ color: 'var(--lab-text-secondary)', fontSize: '0.64rem'}}>Pauli String Terms</div>
  <div style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', fontWeight: '700', fontSize: '0.85rem'}}>
-                  {pauliDecomp.length} Terms
+                  {backendSimMeta?.pauli_count ?? pauliDecomp.length} Terms
  </div>
  </div>
  <div style={{ background: 'var(--lab-bg-subpanel)', padding: '6px 8px', borderRadius: '4px', textAlign: 'center'}}>
@@ -1938,25 +2078,41 @@ export default function ChemistryLabPage({ session }) {
  </div>
  </div>
 
-            {/* Sample Top Pauli Operators */}
- <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px'}}>
-              {pauliDecomp.slice(0, 6).map((term, tIdx) =>(
- <div
-                  key={tIdx}
-                  style={{
-                    fontSize: '0.66rem',
-                    fontFamily: 'var(--lab-font-mono)',
-                    padding: '3px 8px',
-                    borderRadius: '4px',
-                    background: 'rgba(255, 255, 255, 0.04)',
-                    border: '1px solid var(--lab-border)',
-                    color: '#e2e8f0'
-                  }}
-                >
- <strong style={{ color: 'var(--lab-cyan)'}}>{term.pauli}</strong>({term.coeff >0 ? '+': ''}{term.coeff.toFixed(4)})
- </div>
-              ))}
- </div>
+            {/* Sample Top Pauli Operators (prefer live backend terms when available) */}
+            {(() => {
+              const displayPauliTerms =
+                backendSimMeta && Array.isArray(backendSimMeta.pauli_terms) && backendSimMeta.pauli_terms.length > 0
+                  ? backendSimMeta.pauli_terms
+                  : pauliDecomp;
+              return (
+                <>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px' }}>
+                    {displayPauliTerms.slice(0, 10).map((term, tIdx) => (
+                      <div
+                        key={tIdx}
+                        style={{
+                          fontSize: '0.66rem',
+                          fontFamily: 'var(--lab-font-mono)',
+                          padding: '3px 8px',
+                          borderRadius: '4px',
+                          background: backendSimMeta ? 'rgba(16, 185, 129, 0.08)' : 'rgba(255, 255, 255, 0.04)',
+                          border: backendSimMeta ? '1px solid rgba(16, 185, 129, 0.25)' : '1px solid var(--lab-border)',
+                          color: '#e2e8f0'
+                        }}
+                      >
+                        <strong style={{ color: backendSimMeta ? '#34d399' : 'var(--lab-cyan)' }}>{term.pauli}</strong>
+                        ({term.coeff > 0 ? '+' : ''}{Number(term.coeff).toFixed(4)})
+                      </div>
+                    ))}
+                  </div>
+                  {backendSimMeta && backendSimMeta.pauli_count > 10 && (
+                    <div style={{ fontSize: '0.62rem', color: '#94a3b8', marginTop: '6px', fontFamily: 'var(--lab-font-mono)' }}>
+                      Showing top 10 of {backendSimMeta.pauli_count} live mapped Pauli operators ({backendSimMeta.mapper}).
+                    </div>
+                  )}
+                </>
+              );
+            })()}
  </div>
 
           {/* Pro Mode: Molecular Integrals & Geometry Relaxation Studio */}
@@ -2028,9 +2184,9 @@ export default function ChemistryLabPage({ session }) {
  </thead>
  <tbody>
  {(() => {
-   const exactVal = workflowResult?.energies?.baselines?.exactFci_Ha ?? exactFciRef;
-   const hfVal = workflowResult?.energies?.baselines?.hartreeFock_Ha ?? (exactVal + 0.025);
-   const dftVal = workflowResult?.energies?.baselines?.dftB3lyp_Ha ?? (exactVal + (hfVal - exactVal) * 0.34);
+   const exactVal = backendSimMeta?.exact_total_energy ?? workflowResult?.energies?.baselines?.exactFci_Ha ?? exactFciRef;
+   const hfVal = backendSimMeta?.hf_energy_ha ?? workflowResult?.energies?.baselines?.hartreeFock_Ha ?? (exactVal + 0.025);
+   const dftVal = backendSimMeta?.dft_energy_ha ?? workflowResult?.energies?.baselines?.dftB3lyp_Ha ?? (exactVal + (hfVal - exactVal) * 0.34);
    const vqeErr_mHa = Math.abs((activeGroundEnergy ?? exactVal) - exactVal) * 1000;
    const hfErr_mHa = (hfVal - exactVal) * 1000;
    const dftErr_mHa = (dftVal - exactVal) * 1000;
@@ -2080,14 +2236,20 @@ export default function ChemistryLabPage({ session }) {
                 marginTop: '12px',
                 padding: '8px',
                 borderRadius: '4px',
-                background: isChemicalAccuracyAchieved ? 'rgba(16, 185, 129, 0.08)': 'rgba(245, 158, 11, 0.08)',
-                border: `1px solid ${isChemicalAccuracyAchieved ? 'rgba(16, 185, 129, 0.3)': 'rgba(245, 158, 11, 0.3)'}`,
+                background: backendSimMeta
+                  ? (isChemicalAccuracyAchieved ? 'rgba(16, 185, 129, 0.08)' : 'rgba(245, 158, 11, 0.08)')
+                  : 'rgba(245, 158, 11, 0.07)',
+                border: `1px solid ${backendSimMeta && isChemicalAccuracyAchieved ? 'rgba(16, 185, 129, 0.3)' : 'rgba(245, 158, 11, 0.3)'}`,
                 fontSize: '0.72rem',
-                color: isChemicalAccuracyAchieved ? 'var(--lab-emerald)': 'var(--lab-amber)'
+                color: backendSimMeta && isChemicalAccuracyAchieved ? 'var(--lab-emerald)' : 'var(--lab-amber)'
               }}>
-                {isChemicalAccuracyAchieved
-                  ? 'Chemical Accuracy Achieved: VQE error < 1.6 mHa (1.0 kcal/mol)'
-                  : 'WARN: Approaching Chemical Accuracy: Error within 4.0 mHa'}
+                {!backendSimMeta
+                  ? (isSimulating
+                    ? 'Running live qiskit_nature + PySCF Hamiltonian diagonalization & VQE…'
+                    : 'Offline preview only — click Parse or Run Real-Time Matrix + VQE for live quantum accuracy.')
+                  : isChemicalAccuracyAchieved
+                    ? `Live Chemical Accuracy Achieved: VQE error ${ (Math.abs(backendSimMeta.total_energy - backendSimMeta.exact_total_energy) * 1000).toFixed(3) } mHa (< 1.6 mHa)`
+                    : `Live VQE error: ${(Math.abs(backendSimMeta.total_energy - backendSimMeta.exact_total_energy) * 1000).toFixed(3)} mHa (above 1.6 mHa threshold)`}
  </div>
  </div>
           )}

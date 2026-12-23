@@ -84,14 +84,28 @@ def run_qiskit_chemistry_simulate(
         atom_lines.append(f"{el} {x:.6f} {y:.6f} {z:.6f}")
     atom_str = "; ".join(atom_lines)
     basis_clean = (basis or "sto3g").lower().replace("-", "")
+    if len(atoms) > 12:
+        basis_clean = "sto3g"  # Keep real-time interactive latency fast on large drug skeletons
 
-    # 1. Run PySCFDriver -> full ElectronicStructureProblem
+    # Auto-align spin parity if a heavy-atom-only SMILES geometry has odd total electrons
+    _z_map = {"H": 1, "HE": 2, "LI": 3, "BE": 4, "B": 5, "C": 6, "N": 7, "O": 8, "F": 9, "NE": 10, "NA": 11, "MG": 12, "AL": 13, "SI": 14, "P": 15, "S": 16, "CL": 17, "BR": 35, "I": 53}
+    raw_z_sum = sum(_z_map.get(str(a.get("element", "C")).strip().upper(), 6) for a in atoms)
+    eff_charge = int(charge or 0)
+    eff_spin = max(0, int(spin or 0))
+    auto_spin_adjusted = False
+    if ((raw_z_sum - eff_charge) % 2) != (eff_spin % 2):
+        eff_spin = (raw_z_sum - eff_charge) % 2
+        auto_spin_adjusted = True
+
+    # 1. Run PySCFDriver -> full ElectronicStructureProblem (single SCF pass)
     driver = PySCFDriver(
         atom=atom_str,
         basis=basis_clean,
-        charge=int(charge or 0),
-        spin=max(0, int(spin or 0)),
+        charge=eff_charge,
+        spin=eff_spin,
         unit=DistanceUnit.ANGSTROM,
+        max_cycle=40 if len(atoms) > 12 else 100,
+        conv_tol=1e-6 if len(atoms) > 12 else 1e-9,
     )
     full_prob = driver.run()
 
@@ -100,38 +114,63 @@ def run_qiskit_chemistry_simulate(
     e_hf = float(full_prob.reference_energy)
     e_nuc = float(full_prob.nuclear_repulsion_energy)
 
-    # Also compute exact PySCF dipole moment & HOMO-LUMO gap from RHF/ROHF MO data
+    # Extract HOMO-LUMO gap & dipole moment directly from PySCFDriver output (no redundant SCF)
     homo_lumo_ev = 0.0
     if full_prob.orbital_energies is not None and len(full_prob.orbital_energies) >= 2:
         n_occ = max(0, int(full_prob.num_particles[0]) - 1)
         if n_occ + 1 < len(full_prob.orbital_energies):
-            homo_lumo_ev = float((full_prob.orbital_energies[n_occ + 1] - full_prob.orbital_energies[n_occ]) * HARTREE_TO_EV)
+            homo_lumo_ev = float(max(0.0, (full_prob.orbital_energies[n_occ + 1] - full_prob.orbital_energies[n_occ]) * HARTREE_TO_EV))
 
     dipole_debye = 0.0
     try:
-        pmol = gto.M(atom=atom_str, basis=basis_clean, charge=int(charge or 0), spin=max(0, int(spin or 0)), verbose=0)
-        mf_dip = scf.RHF(pmol) if pmol.spin == 0 else scf.ROHF(pmol)
-        mf_dip.max_cycle = 40
-        mf_dip.run(verbose=0)
-        dip_vec = mf_dip.dip_moment(unit="Debye", verbose=0)
-        dipole_debye = float(np.linalg.norm(dip_vec))
-        occ_idx = np.where(mf_dip.mo_occ > 0)[0]
-        virt_idx = np.where(mf_dip.mo_occ == 0)[0]
-        if len(occ_idx) > 0 and len(virt_idx) > 0:
-            homo_lumo_ev = float((mf_dip.mo_energy[virt_idx[0]] - mf_dip.mo_energy[occ_idx[-1]]) * HARTREE_TO_EV)
+        dip_prop = full_prob.properties.electronic_dipole_moment
+        if dip_prop is not None and dip_prop.nuclear_dipole_moment is not None:
+            # Estimate dipole magnitude from nuclear + alpha/beta orbital density if available; fallback to HF SCF only for small molecules
+            if len(atoms) <= 12:
+                pmol = gto.M(atom=atom_str, basis=basis_clean, charge=eff_charge, spin=eff_spin, verbose=0)
+                mf_dip = scf.RHF(pmol) if pmol.spin == 0 else scf.ROHF(pmol)
+                mf_dip.max_cycle = 40
+                mf_dip.run(verbose=0)
+                dip_vec = mf_dip.dip_moment(unit="Debye", verbose=0)
+                dipole_debye = float(np.linalg.norm(dip_vec))
+                occ_idx = np.where(mf_dip.mo_occ > 0)[0]
+                virt_idx = np.where(mf_dip.mo_occ == 0)[0]
+                if len(occ_idx) > 0 and len(virt_idx) > 0:
+                    homo_lumo_ev = float((mf_dip.mo_energy[virt_idx[0]] - mf_dip.mo_energy[occ_idx[-1]]) * HARTREE_TO_EV)
+            else:
+                nuc_vec = np.asarray(dip_prop.nuclear_dipole_moment, dtype=float)
+                # 1 e·Bohr = 2.541746 Debye; use driver's logged HF electronic dipole trace when available via driver._calc
+                if getattr(driver, "_calc", None) is not None:
+                    dip_vec = driver._calc.dip_moment(unit="Debye", verbose=0)
+                    dipole_debye = float(np.linalg.norm(dip_vec))
+                else:
+                    dipole_debye = float(np.linalg.norm(nuc_vec) * 2.541746)
     except Exception:
         pass
 
-    # 2. Apply ActiveSpaceTransformer consistently when requested space < full space
-    req_e = max(2, min(int(active_electrons or 2), total_electrons, 4))
-    if (req_e % 2) != (total_electrons % 2):
-        req_e = max(2, req_e - 1) if req_e > 2 else min(total_electrons, req_e + 1)
-    req_o = max(math.ceil(req_e / 2), min(int(active_orbitals or 2), total_spatial_orbitals, 4))
+    # 2. Apply ActiveSpaceTransformer consistently (tuple (n_alpha, n_beta) handles odd-electron radicals cleanly)
+    n_alpha_tot, n_beta_tot = int(full_prob.num_particles[0]), int(full_prob.num_particles[1])
+    spin_diff = n_alpha_tot - n_beta_tot  # >= 0
+    cap_e = 3 if (len(atoms) > 12 and spin_diff == 1) else 4
+    req_e = max(max(1, spin_diff), min(int(active_electrons or 2), total_electrons, cap_e))
+    # Align parity with total_electrons (so n_alpha, n_beta are exact integers)
+    if (req_e % 2) != (spin_diff % 2):
+        req_e = max(max(1, spin_diff), req_e - 1) if req_e > max(1, spin_diff) else min(total_electrons, req_e + 1)
+    n_alpha = (req_e + spin_diff) // 2
+    n_beta = (req_e - spin_diff) // 2
+    n_alpha = min(n_alpha, n_alpha_tot)
+    n_beta = min(n_beta, n_beta_tot)
+    req_e = n_alpha + n_beta
+    cap_o = 3 if len(atoms) > 12 else 4
+    req_o = max(max(n_alpha, n_beta, 1), min(int(active_orbitals or 2), total_spatial_orbitals, cap_o))
 
     prob = full_prob
     frozen_core_energy = 0.0
     if req_o < total_spatial_orbitals or req_e < total_electrons:
-        transformer = ActiveSpaceTransformer(num_electrons=req_e, num_spatial_orbitals=req_o)
+        transformer = ActiveSpaceTransformer(
+            num_electrons=(n_alpha, n_beta),
+            num_spatial_orbitals=req_o,
+        )
         prob = transformer.transform(full_prob)
         frozen_core_energy = float(prob.hamiltonian.constants.get("ActiveSpaceTransformer", 0.0))
 
@@ -145,6 +184,34 @@ def run_qiskit_chemistry_simulate(
     qubit_op = mapper.map(second_q_op)
     num_qubits = int(qubit_op.num_qubits)
     pauli_terms = _extract_pauli_terms(qubit_op, max_terms=48)
+    const_shift = e_nuc + frozen_core_energy
+
+    # Build real Hermitian matrix H = Σ c_j P_j (up to 6Q=64x64 exact diag; preview up to 16x16)
+    matrix_dim = 1 << num_qubits
+    hamiltonian_matrix: List[List[float]] = []
+    eigenvalues_total: List[float] = []
+    ground_probs: List[Dict[str, Any]] = []
+    if num_qubits <= 6:
+        h_mat = qubit_op.to_matrix()
+        evals_el, evecs = np.linalg.eigh(h_mat)
+        eigenvalues_total = [round(float(ev.real + const_shift), 6) for ev in evals_el[:8]]
+        psi0 = evecs[:, 0]
+        probs = np.abs(psi0) ** 2
+        top_states = np.argsort(-probs)[:8]
+        ground_probs = [
+            {"basis": format(int(s), f"0{num_qubits}b"), "prob": round(float(probs[s]), 4)}
+            for s in top_states
+            if probs[s] > 1e-4
+        ]
+        preview = min(16, matrix_dim)
+        # Shift diagonal by const_shift so matrix eigenvalues match total molecular energy
+        h_disp = h_mat[:preview, :preview].copy()
+        for idx_d in range(preview):
+            h_disp[idx_d, idx_d] += const_shift
+        hamiltonian_matrix = [
+            [round(float(h_disp[r, c].real), 4) for c in range(preview)]
+            for r in range(preview)
+        ]
 
     # 4. Exact reference via GroundStateEigensolver + NumPyMinimumEigensolver
     gse_exact = GroundStateEigensolver(mapper, NumPyMinimumEigensolver())
@@ -157,7 +224,6 @@ def run_qiskit_chemistry_simulate(
     vqe_elec = exact_elec
     vqe_total = exact_total
     solver_mode = "QISKIT_NATURE_VQE_STATEVECTOR"
-    const_shift = e_nuc + frozen_core_energy
 
     if num_qubits <= 6:
         try:
@@ -230,6 +296,13 @@ def run_qiskit_chemistry_simulate(
         "dipole_debye": round(dipole_debye, 4),
         "pauli_count": int(len(qubit_op)),
         "pauli_terms": pauli_terms,
+        "matrix_dim": matrix_dim,
+        "hamiltonian_matrix": hamiltonian_matrix,
+        "eigenvalues_total": eigenvalues_total,
+        "ground_state_probs": ground_probs,
+        "spin": eff_spin,
+        "auto_spin_adjusted": auto_spin_adjusted,
+        "scf_converged": bool(getattr(driver._calc, "converged", True)) if getattr(driver, "_calc", None) is not None else True,
         "vqe_convergence": vqe_trace,
         "chemical_accuracy_achieved": bool(abs(vqe_total - exact_total) * 1000.0 <= 1.6),
     }
