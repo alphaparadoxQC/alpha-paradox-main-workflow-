@@ -73,10 +73,14 @@ FORMAT_CATALOG: Dict[str, Dict[str, Any]] = {
         ],
     },
     "chem_bio": {
-        "extensions": [".xyz", ".pdb", ".sdf", ".mol", ".fcidump", ".edf"],
-        "label": "Molecular Geometry, FCIDUMP & Biomedical EDF",
+        "extensions": [".xyz", ".pdb", ".sdf", ".mol", ".fcidump", ".edf", ".fasta", ".fa", ".fna", ".faa", ".smi", ".smiles"],
+        "label": "Molecular Geometry, SMILES, FASTA, FCIDUMP & Biomedical EDF",
         "target_labs": [
             "phd.chemistry",
+            "chembio.track_a",
+            "chembio.track_b",
+            "chembio.track_c",
+            "chembio.track_d",
             "mtech.qgnn",
             "mtech.timeseries",
         ],

@@ -76,6 +76,7 @@ from mtech_router import router as mtech_api_router
 from phd_router import router as phd_api_router
 from qml_router import router as qml_api_router
 from tc_qml_router import router as tc_qml_router
+from chem_bio_router import router as chem_bio_router
 app.include_router(eda_api_router)
 app.include_router(qml_datasets_router)
 app.include_router(photonic_qonn_router)
@@ -100,6 +101,7 @@ app.include_router(mtech_api_router)
 app.include_router(phd_api_router)
 app.include_router(qml_api_router)
 app.include_router(tc_qml_router)
+app.include_router(chem_bio_router)
 
 
 class ExecuteRequest(BaseModel):

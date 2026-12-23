@@ -1,0 +1,55 @@
+import React, { useState } from 'react';
+import TrackAChemistryTab from './TrackAChemistryTab';
+import TrackBPharmaTab from './TrackBPharmaTab';
+
+const TABS = [
+  { id: 'track_a', label: 'Track A · Chemistry & ChemEng', sub: 'Reaction Barrier · NMR J-Coupling' },
+  { id: 'track_b', label: 'Track B · Pharma & CADD', sub: 'QSAR QSVM/QUBO · ADMET Anomaly' }
+];
+
+export default function ChemBioWorkbench() {
+  const [tab, setTab] = useState('track_a');
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <div
+        className="lab-card"
+        style={{
+          padding: '12px 14px',
+          background: 'linear-gradient(135deg, rgba(16,185,129,0.06), rgba(56,189,248,0.05))'
+        }}
+      >
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <div>
+            <div style={{ fontSize: '0.96rem', fontWeight: 700, color: '#f4f4f5' }}>
+              Quantum Chemistry, Pharma &amp; Bio-Simulation Lab (Phase 1)
+            </div>
+            <div style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)', marginTop: '2px' }}>
+              Dual-mode execution with verified local <code>qiskit_nature 0.8.0</code> + <code>PySCF</code> benchmarks, zero-RDKit <code>.smi</code>/<code>.fasta</code> parsing, and offline browser fallbacks.
+            </div>
+          </div>
+          <span style={{ fontSize: '0.62rem', color: '#94a3b8', border: '1px solid var(--lab-border)', borderRadius: '10px', padding: '2px 8px' }}>
+            Apache-2.0 · qiskit-community/qiskit-nature &amp; PySCF
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', marginTop: '10px' }}>
+          {TABS.map((t) => (
+            <button
+              key={t.id}
+              onClick={() => setTab(t.id)}
+              className={`lab-toggle-btn ${tab === t.id ? 'active' : ''}`}
+              style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', padding: '6px 12px', gap: '1px' }}
+            >
+              <span style={{ fontSize: '0.74rem', fontWeight: 600 }}>{t.label}</span>
+              <span style={{ fontSize: '0.58rem', opacity: 0.72, fontFamily: 'monospace' }}>{t.sub}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {tab === 'track_a' && <TrackAChemistryTab />}
+      {tab === 'track_b' && <TrackBPharmaTab />}
+    </div>
+  );
+}

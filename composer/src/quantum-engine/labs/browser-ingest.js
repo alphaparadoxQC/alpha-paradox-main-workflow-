@@ -95,6 +95,175 @@ export function getLocalPreparedArtifact(artifactId) {
   return _LOCAL_ARTIFACTS.get(artifactId) || null;
 }
 
+export function estimateSmilesDescriptorsJS(smiles) {
+  const s = String(smiles || '').trim().split(/\s+/)[0] || '';
+  if (!s) throw new Error('Empty SMILES string.');
+  const massMap = { H: 1.008, B: 10.811, C: 12.011, N: 14.007, O: 15.999, F: 18.998, P: 30.974, S: 32.065, CL: 35.453, BR: 79.904, I: 126.904 };
+  const logpMap = { C: 0.45, N: -0.78, O: -0.82, F: 0.25, P: 0.15, S: 0.35, CL: 0.72, BR: 0.92, I: 1.15, B: 0.10 };
+  const atomRe = /\[([A-Za-z][a-z]?)[^\]]*\]|(Cl|Br|[BCNOPSFIbcnops])/g;
+  const counts = {};
+  let arom = 0;
+  let m;
+  while ((m = atomRe.exec(s)) !== null) {
+    const tok = m[1] || m[2];
+    if (!tok) continue;
+    if (tok[0] === tok[0].toLowerCase()) arom += 1;
+    const sym = tok.toUpperCase();
+    counts[sym] = (counts[sym] || 0) + 1;
+  }
+  const heavy = Object.entries(counts).filter(([k]) => k !== 'H').reduce((a, [, v]) => a + v, 0);
+  if (heavy === 0) throw new Error(`No valid atoms in SMILES "${s}".`);
+  const dBonds = (s.match(/=/g) || []).length;
+  const tBonds = (s.match(/#/g) || []).length;
+  const rings = Math.floor(((s.match(/(?<!%)\d|%\d\d/g) || []).length) / 2);
+  const estH = Math.max(
+    0,
+    Math.floor(
+      (counts.C || 0) * 2 + (counts.N || 0) + (counts.O || 0) - 2 * dBonds - 4 * tBonds - 2 * rings - Math.floor(arom / 2) + 2
+    )
+  ) + (counts.H || 0);
+  const mw = Object.entries(counts).filter(([k]) => k !== 'H').reduce((acc, [k, v]) => acc + v * (massMap[k] || 12.011), 0) + estH * 1.008;
+  const nO = counts.O || 0;
+  const nN = counts.N || 0;
+  const nS = counts.S || 0;
+  const nP = counts.P || 0;
+  const nHal = (counts.F || 0) + (counts.CL || 0) + (counts.BR || 0) + (counts.I || 0);
+  const hba = nO + nN;
+  const hbd = Math.max(0, Math.min(hba, Math.round(0.45 * nO + 0.5 * nN)));
+  const rotBonds = Math.max(0, heavy - arom - 3 * rings - 2);
+  const tpsa = Number((20.2 * nO + 15.8 * nN + 25.3 * nS * 0.4 + 9.8 * nP * 0.4).toFixed(2));
+  const clogp = Number((Object.entries(counts).filter(([k]) => k !== 'H').reduce((acc, [k, v]) => acc + v * (logpMap[k] || 0.2), 0) - 0.15 * rings).toFixed(3));
+  const lipinskiViolations = Number(mw > 500) + Number(clogp > 5) + Number(hbd > 5) + Number(hba > 10);
+  return {
+    smiles: s,
+    heavy_atoms: heavy,
+    est_hydrogens: estH,
+    mw: Number(mw.toFixed(2)),
+    clogp,
+    tpsa,
+    hba,
+    hbd,
+    rings,
+    aromatic_atoms: arom,
+    rotatable_bonds: rotBonds,
+    heteroatom_ratio: Number(((hba + nS + nP + nHal) / Math.max(1, heavy)).toFixed(3)),
+    halogens: nHal,
+    lipinski_violations: lipinskiViolations
+  };
+}
+
+export function parseFastaTextJS(filename, text) {
+  const kd = {
+    I: 4.5, V: 4.2, L: 3.8, F: 2.8, C: 2.5, M: 1.9, A: 1.8, G: -0.4, T: -0.7, S: -0.8,
+    W: -0.9, Y: -1.3, P: -1.6, H: -3.2, E: -3.5, Q: -3.5, D: -3.5, N: -3.5, K: -3.9, R: -4.5
+  };
+  const records = [];
+  let header = null;
+  let chunks = [];
+  const flush = () => {
+    if (header === null && chunks.length === 0) return;
+    const seq = chunks.join('').replace(/[^A-Za-z*]/g, '').toUpperCase();
+    if (!seq) return;
+    const alpha = new Set(seq.split(''));
+    const isNucleic = [...alpha].every((c) => 'ACGTNU'.includes(c));
+    const type = isNucleic ? (alpha.has('U') && !alpha.has('T') ? 'RNA' : 'DNA') : 'protein';
+    const rec = {
+      id: (header || `seq_${records.length + 1}`).split(/\s+/)[0].slice(0, 64),
+      description: (header || '').slice(0, 160),
+      type,
+      length: seq.length,
+      sequence: seq.slice(0, 4000)
+    };
+    if (isNucleic) {
+      const gc = (seq.split('').filter((c) => c === 'G' || c === 'C').length / Math.max(1, seq.length)) * 100;
+      rec.gc_content_pct = Number(gc.toFixed(2));
+    } else {
+      let kdSum = 0;
+      let pos = 0;
+      let neg = 0;
+      for (const aa of seq) {
+        kdSum += kd[aa] || 0;
+        if (aa === 'K' || aa === 'R') pos += 1;
+        if (aa === 'D' || aa === 'E') neg += 1;
+      }
+      rec.hydrophobicity_kd = Number((kdSum / Math.max(1, seq.length)).toFixed(3));
+      rec.net_charge_ph7 = pos - neg;
+    }
+    records.push(rec);
+  };
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const ln = raw.trim();
+    if (!ln || ln.startsWith(';')) continue;
+    if (ln.startsWith('>')) {
+      flush();
+      header = ln.slice(1).trim();
+      chunks = [];
+    } else {
+      chunks.push(ln);
+    }
+  }
+  flush();
+  if (!records.length) throw new Error(`No valid FASTA sequences in "${filename}".`);
+  const lens = records.map((r) => r.length);
+  return {
+    filename,
+    modality: 'chem_bio',
+    submodality: 'fasta',
+    records: records.slice(0, 200),
+    meta: {
+      filename,
+      submodality: 'fasta',
+      n_sequences: records.length,
+      sequence_types: [...new Set(records.map((r) => r.type))],
+      min_length: Math.min(...lens),
+      max_length: Math.max(...lens),
+      mean_length: Number((lens.reduce((a, b) => a + b, 0) / lens.length).toFixed(1)),
+      total_residues: lens.reduce((a, b) => a + b, 0)
+    }
+  };
+}
+
+export function parseSmilesTextJS(filename, text) {
+  const molecules = [];
+  const lines = String(text || '').split(/\r?\n/);
+  for (let i = 0; i < lines.length; i++) {
+    const s = lines[i].trim();
+    if (!s || s.startsWith('#')) continue;
+    const parts = s.split(/[\t, ]+/);
+    const smi = parts[0].trim();
+    if (i === 0 && (smi.toLowerCase() === 'smiles' || smi.toLowerCase() === 'smi')) continue;
+    const name = parts[1]?.trim() || `mol_${molecules.length + 1}`;
+    let label = null;
+    if (parts.length > 2 && parts[2].trim() !== '') {
+      const n = Number(parts[2].trim());
+      label = Number.isFinite(n) ? n : parts[2].trim();
+    }
+    try {
+      const desc = estimateSmilesDescriptorsJS(smi);
+      desc.name = name.slice(0, 64);
+      if (label !== null) desc.label = label;
+      molecules.push(desc);
+    } catch {
+      // skip malformed line
+    }
+  }
+  if (!molecules.length) throw new Error(`No valid SMILES entries in "${filename}".`);
+  const mws = molecules.map((m) => m.mw);
+  return {
+    filename,
+    modality: 'chem_bio',
+    submodality: 'smiles',
+    molecules: molecules.slice(0, 500),
+    meta: {
+      filename,
+      submodality: 'smiles',
+      n_molecules: molecules.length,
+      mean_mw: Number((mws.reduce((a, b) => a + b, 0) / mws.length).toFixed(2)),
+      lipinski_pass_count: molecules.filter((m) => m.lipinski_violations === 0).length
+    }
+  };
+}
+
 export async function inspectFilesInBrowser(fileList, { modalityHint = 'auto', imageSize = 16 } = {}) {
   const files = Array.from(fileList || []);
   const primary = files[0];
@@ -213,6 +382,30 @@ export async function inspectFilesInBrowser(fileList, { modalityHint = 'auto', i
     }
   }
 
+  if (['fasta', 'fa', 'fna', 'faa'].includes(ext)) {
+    const parsed = parseFastaTextJS(fname, text);
+    const art = {
+      artifact_id: artifactId,
+      browser_fallback: true,
+      ...parsed,
+      target_labs: ['Track C: Biotech', 'Track D: Microbiology']
+    };
+    _LOCAL_ARTIFACTS.set(artifactId, art);
+    return art;
+  }
+
+  if (['smi', 'smiles'].includes(ext)) {
+    const parsed = parseSmilesTextJS(fname, text);
+    const art = {
+      artifact_id: artifactId,
+      browser_fallback: true,
+      ...parsed,
+      target_labs: ['Track B: Pharma QSAR', 'Track B: ADMET Toxicity']
+    };
+    _LOCAL_ARTIFACTS.set(artifactId, art);
+    return art;
+  }
+
   // Fallback generic text / quantum-native / binary inspector
   const nLines = text ? text.split('\n').length : 0;
   const mod =
@@ -220,7 +413,7 @@ export async function inspectFilesInBrowser(fileList, { modalityHint = 'auto', i
       ? 'quantum_native'
       : ['gml', 'graphml', 'edgelist', 'dot', 'bif'].includes(ext)
       ? 'graph_causal'
-      : ['xyz', 'pdb', 'sdf', 'mol', 'fcidump'].includes(ext)
+      : ['xyz', 'pdb', 'sdf', 'mol', 'fcidump', 'fasta', 'fa', 'fna', 'faa', 'smi', 'smiles'].includes(ext)
       ? 'chem_bio'
       : 'scientific';
 

@@ -48,6 +48,19 @@ export default function LabsHubPage({ session }) {
       ]
     },
     {
+      id: 'chem-bio',
+      title: 'Chemistry, Pharma & Bio-Simulation Lab',
+      path: '/labs/chem-bio',
+      domain: 'ChemEng · Pharma · Biotech · Micro',
+      tag: 'Kinetics · NMR · QSAR QSVM · ADMET',
+      description: 'University practicals for Chemistry, Pharma & Biotech: reaction barrier Eyring/Arrhenius kinetics, NMR J-coupling exact ED, QSAR ligand screening (QUBO+QSVM), and ADMET toxicity anomaly detection with .smi/.fasta upload.',
+      kpis: [
+        { label: 'Track A', val: 'Barrier & NMR'},
+        { label: 'Track B', val: 'QSAR & ADMET'},
+        { label: 'Formats', val: '.smi · .fasta · .xyz'}
+      ]
+    },
+    {
       id: 'optimization',
       title: 'Quantum Optimization & Hybrid AI Lab',
       path: '/labs/optimization',
