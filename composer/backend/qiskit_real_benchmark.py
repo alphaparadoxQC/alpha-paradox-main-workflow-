@@ -232,9 +232,13 @@ def _run_numpy_vqc_fallback(
 
     def class_probs(state: np.ndarray) -> np.ndarray:
         probs = (state.real ** 2) + (state.imag ** 2)
-        buckets = np.zeros(n_classes, dtype=float)
-        for bit_idx, p in enumerate(probs):
-            buckets[bit_idx % n_classes] += float(p)
+        if len(probs) >= n_classes:
+            # Distinct basis-state readout removes modulo Class-0 double bias on 2Q/3-class Iris
+            buckets = np.array([float(probs[c]) for c in range(n_classes)], dtype=float)
+        else:
+            buckets = np.zeros(n_classes, dtype=float)
+            for bit_idx, p in enumerate(probs):
+                buckets[bit_idx % n_classes] += float(p)
         buckets = np.maximum(buckets, 1e-8)
         return buckets / float(np.sum(buckets))
 
@@ -251,7 +255,7 @@ def _run_numpy_vqc_fallback(
 
     t0 = time.perf_counter()
     w0 = rng.uniform(-0.7, 0.7, size=n_params)
-    res = minimize(ce_loss, w0, method="COBYLA", options={"maxiter": max_iter})
+    res = minimize(ce_loss, w0, method="BFGS", options={"maxiter": min(45, max_iter)})
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     w_opt = res.x
 
@@ -416,28 +420,44 @@ def _evaluate_pair(
             def callback_graph(_weights: Any, obj_func_eval: float) -> None:
                 history.append({"iter": len(history) + 1, "cost": round(float(obj_func_eval), 5)})
 
-            sampler = StatevectorSampler(seed=seed)
-            optimizer = COBYLA(maxiter=max_iter)
+            def _interpret_fn(x: int) -> int:
+                return int(x) if int(x) < n_classes else int(x) % n_classes
+
+            def _interp_dispatch(x: int) -> int:
+                return _interpret_fn(x) if (1 << n_q) >= n_classes else int(x) % n_classes
+
+            sampler = StatevectorSampler(default_shots=4096, seed=seed)
+            optimizer = COBYLA(maxiter=max(60, max_iter))
+            init_rng = np.random.default_rng(seed)
+            initial_pt = init_rng.uniform(-0.6, 0.6, size=ans.num_parameters)
+            # Use explicit one-hot labels + interpret + output_shape so 3-class Iris
+            # never falls back to binary parity [0, 1, 0, 1] (which caused loss=11.53).
+            y_tr_oh = np.eye(n_classes, dtype=float)[y_tr]
             vqc = VQC(
                 sampler=sampler,
                 feature_map=fm,
                 ansatz=ans,
+                loss="squared_error",
                 optimizer=optimizer,
+                interpret=_interp_dispatch,
+                output_shape=n_classes,
+                initial_point=initial_pt,
                 callback=callback_graph,
             )
 
             t_q0 = time.perf_counter()
-            vqc.fit(X_tr, y_tr)
+            vqc.fit(X_tr, y_tr_oh)
             quantum_ms = (time.perf_counter() - t_q0) * 1000.0
 
-            pred_q_tr = np.asarray(vqc.predict(X_tr), dtype=int)
-            pred_q_te = np.asarray(vqc.predict(X_te), dtype=int)
+            pred_q_tr = np.argmax(np.asarray(vqc.predict(X_tr), dtype=float), axis=1)
+            pred_q_te = np.argmax(np.asarray(vqc.predict(X_te), dtype=float), axis=1)
             q_tr_metrics = _compute_metrics(y_tr, pred_q_tr, n_classes)
             q_te_metrics = _compute_metrics(y_te, pred_q_te, n_classes)
 
             def predict_with_vqc(pts: np.ndarray) -> np.ndarray:
                 with _QISKIT_LOCK:
-                    return np.asarray(vqc.predict(pts), dtype=int)
+                    raw_p = np.asarray(vqc.predict(pts), dtype=float)
+                    return np.argmax(raw_p, axis=1) if raw_p.ndim == 2 else raw_p.astype(int)
 
             q_grid_fn = predict_with_vqc
         quantum_res = {
@@ -555,11 +575,12 @@ def run_real_dataset_benchmark(req: RealBenchmarkRequest) -> dict[str, Any]:
         raw_feature_matrix = X_scaled
         raw_dim_label = f"{X_scaled.shape[1]} Raw Features ({X_scaled.shape[1]}Q)"
 
-    # 2D PCA projection (used for scatter EDA + 2-qubit runs)
+    # 2D PCA projection (rescaled to [0, high] so PC2 uses full ZZFeatureMap rotation range)
     pca_k = min(req.pca_components, raw_feature_matrix.shape[1])
     if raw_feature_matrix.shape[1] >= 2:
         pca_model = PCA(n_components=2, random_state=req.seed)
-        X_pca2 = pca_model.fit_transform(X_scaled)
+        X_pca2_raw = pca_model.fit_transform(X_scaled)
+        X_pca2 = MinMaxScaler(feature_range=(0.0, high)).fit_transform(X_pca2_raw)
         pca_var = [round(float(v) * 100.0, 2) for v in pca_model.explained_variance_ratio_]
     else:
         X_pca2 = raw_feature_matrix[:, :2]

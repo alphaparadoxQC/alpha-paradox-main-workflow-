@@ -855,9 +855,17 @@ function evaluatePairBrowser({
   const w = Array.from({ length: nParams }, () => (rand() * 2 - 1) * 0.65);
 
   const classProbs = (st) => {
+    // Map each class to a distinct computational basis state when dim >= nClasses
+    // (avoids the modulo |00>+|11> double-probability bias on Class 0 for 2Q/3-class Iris).
     const b = new Array(nClasses).fill(1e-7);
-    for (let i = 0; i < st.length; i++) {
-      b[i % nClasses] += st[i].re * st[i].re + st[i].im * st[i].im;
+    if (st.length >= nClasses) {
+      for (let c = 0; c < nClasses; c++) {
+        b[c] += st[c].re * st[c].re + st[c].im * st[c].im;
+      }
+    } else {
+      for (let i = 0; i < st.length; i++) {
+        b[i % nClasses] += st[i].re * st[i].re + st[i].im * st[i].im;
+      }
     }
     const tot = b.reduce((s, v) => s + v, 0) || 1;
     return b.map(v => v / tot);
@@ -876,19 +884,36 @@ function evaluatePairBrowser({
     return l / Math.max(1, trStates.length);
   };
 
+  // Exact central finite-difference gradients + Adam on the exact quantum statevector
+  // (avoids high-variance 1-direction SPSA stalling near ln(3) = 1.0986).
   const history = [];
-  const effIters = Math.min(nQ > 2 ? 28 : 40, maxIter);
+  const effIters = Math.min(nQ > 2 ? 22 : 36, Math.max(12, maxIter));
+  const m = new Array(nParams).fill(0);
+  const v = new Array(nParams).fill(0);
+  const lr = nQ > 2 ? 0.22 : 0.28;
+  const beta1 = 0.9;
+  const beta2 = 0.999;
+  const eps = 1e-3;
   for (let it = 1; it <= effIters; it++) {
-    const ak = 0.24 / Math.pow(it + 3, 0.55);
-    const ck = 0.14 / Math.pow(it, 0.101);
-    const delta = w.map(() => (rand() > 0.5 ? 1 : -1));
-    const wp = w.map((v, i) => v + ck * delta[i]);
-    const wm = w.map((v, i) => v - ck * delta[i]);
-    const lp = lossFn(wp);
-    const lm = lossFn(wm);
-    const g = (lp - lm) / (2 * ck);
-    for (let i = 0; i < w.length; i++) w[i] -= ak * g * delta[i];
-    history.push({ iter: it, cost: Number(((lp + lm) * 0.5).toFixed(5)) });
+    const curLoss = lossFn(w);
+    history.push({ iter: it, cost: Number(curLoss.toFixed(5)) });
+    const grad = new Array(nParams);
+    for (let k = 0; k < nParams; k++) {
+      const orig = w[k];
+      w[k] = orig + eps;
+      const lp = lossFn(w);
+      w[k] = orig - eps;
+      const lm = lossFn(w);
+      w[k] = orig;
+      grad[k] = (lp - lm) / (2 * eps);
+    }
+    for (let k = 0; k < nParams; k++) {
+      m[k] = beta1 * m[k] + (1 - beta1) * grad[k];
+      v[k] = beta2 * v[k] + (1 - beta2) * grad[k] * grad[k];
+      const mHat = m[k] / (1 - Math.pow(beta1, it));
+      const vHat = v[k] / (1 - Math.pow(beta2, it));
+      w[k] -= (lr * mHat) / (Math.sqrt(vHat) + 1e-8);
+    }
   }
   const qMs = (typeof performance !== 'undefined' ? performance.now() : Date.now()) - tQ0;
 
@@ -927,7 +952,7 @@ function evaluatePairBrowser({
     backend: 'browser_statevector_vqc',
     model_label: `VQC (${ansatzType})`,
     ansatz_type: ansatzType,
-    optimizer: `SPSA-Sim (${effIters} steps · Offline)`,
+    optimizer: `Adam-FD (${effIters} steps · Exact Statevector)`,
     train_metrics: qTrM,
     test_metrics: qTeM,
     generalization_gap: Number((qTrM.accuracy - qTeM.accuracy).toFixed(2)),
@@ -1000,7 +1025,8 @@ export function runRealDatasetBenchmark({
   const high = scaler === 'minmax_pi' ? Math.PI : 1.0;
   const Xscaled = minMaxScaleMatrix(Xraw, high);
   const pcaRes = pca2DProjection(Xscaled);
-  const Xpca2 = pcaRes.proj;
+  // Rescale PCA 2D axes to [0, high] so PC2 uses full ZZFeatureMap rotation angle instead of collapsing
+  const Xpca2 = minMaxScaleMatrix(pcaRes.proj, high);
 
   const classCounts = {};
   for (const lbl of yAll) {

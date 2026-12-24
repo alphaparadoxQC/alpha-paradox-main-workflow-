@@ -1609,6 +1609,11 @@ function QmlLabPageInner({ session }) {
                   entanglement={entanglement}
                   modelFamily={modelFamily}
                   params={params}
+                  dataset={dataset}
+                  datasetLabel={datasetType === 'external' ? (customDatasetLabel || 'CUSTOM') : datasetType.toUpperCase()}
+                  kernelGamma={kernelGamma}
+                  kernelLambda={kernelLambda}
+                  noiseMode={noiseMode}
                 />
               )}
 
