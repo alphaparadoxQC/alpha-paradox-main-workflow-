@@ -216,8 +216,9 @@ async def prepare_artifact(req: PrepareArtifactRequest):
             "task_type": prepared["task_type"],
             "n_qubits": prepared["n_qubits"],
             "meta": prepared["meta"],
-            "X_preview_2d": _to_json_safe(prepared["X_all_2d"][:60]),
-            "y_preview": _to_json_safe(prepared["y_all"][:60]) if prepared["y_all"] is not None else None,
+            "X_preview": _to_json_safe(prepared["X_all"][:120]),
+            "X_preview_2d": _to_json_safe(prepared["X_all_2d"][:120]),
+            "y_preview": _to_json_safe(prepared["y_all"][:120]) if prepared["y_all"] is not None else None,
         }
 
     if mod == "scientific" and raw.get("X") is not None:
@@ -241,6 +242,23 @@ async def prepare_artifact(req: PrepareArtifactRequest):
             "task_type": prepared["task_type"],
             "n_qubits": prepared["n_qubits"],
             "meta": prepared["meta"],
+            "X_preview": _to_json_safe(prepared["X_all"][:120]),
+            "X_preview_2d": _to_json_safe(prepared["X_all_2d"][:120]),
+            "y_preview": _to_json_safe(prepared["y_all"][:120]) if prepared["y_all"] is not None else None,
+        }
+
+    if mod == "vision":
+        imgs = raw.get("images_gray")
+        previews = _to_json_safe(imgs[:12]) if imgs is not None and len(imgs) > 0 else []
+        return {
+            "prepared_id": req.artifact_id,
+            "artifact_id": req.artifact_id,
+            "modality": "vision",
+            "meta": _to_json_safe(raw.get("meta", {})),
+            "filenames": raw.get("filenames", [])[:12],
+            "labels": _to_json_safe(raw.get("labels", [])[:12]),
+            "previews": previews,
+            "image_preview": previews[0] if previews else None,
         }
 
     return {

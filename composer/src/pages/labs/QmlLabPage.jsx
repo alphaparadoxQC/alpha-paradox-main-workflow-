@@ -138,6 +138,10 @@ function QmlLabPageInner({ session }) {
   const [modelFamily, setModelFamily] = useState('pqk'); // 'vqc'| 'pqk'| 'qsvc'
   const [layers, setLayers] = useState(2);
   const [entanglement, setEntanglement] = useState('linear');
+  const [kernelGamma, setKernelGamma] = useState(1.4);
+  const [kernelLambda, setKernelLambda] = useState(0.05);
+  const [customDatasetLabel, setCustomDatasetLabel] = useState('');
+  const [runNotice, setRunNotice] = useState('');
   const [optimizer, setOptimizer] = useState('Adam');
   const [shotCount, setShotCount] = useState(1024);
   const shots = shotCount;
@@ -271,6 +275,54 @@ function QmlLabPageInner({ session }) {
     }
   }, [datasetType, numQubits]);
 
+  const evaluateKernelCurve = (X_tr, y_tr, X_te, y_te, fm, family, gamma, noise, lambda, nQ) => {
+    const fracs = [0.3, 0.44, 0.58, 0.72, 0.86, 1.0];
+    const losses = [];
+    const trAccs = [];
+    const teAccs = [];
+    let finalRes = null;
+    for (const frac of fracs) {
+      const m = Math.max(4, Math.min(X_tr.length, Math.round(X_tr.length * frac)));
+      const subX = X_tr.slice(0, m);
+      const subY = y_tr.slice(0, m);
+      const kStep = evaluateQuantumKernelClassifier(subX, subY, X_te, y_te, fm, family, gamma, noise, lambda, nQ);
+      losses.push(kStep.trainLoss);
+      trAccs.push(kStep.trainAcc);
+      teAccs.push(kStep.testAcc);
+      if (frac === 1.0) finalRes = kStep;
+    }
+    return {
+      finalRes: finalRes || evaluateQuantumKernelClassifier(X_tr, y_tr, X_te, y_te, fm, family, gamma, noise, lambda, nQ),
+      losses,
+      trAccs,
+      teAccs,
+    };
+  };
+
+  const normalizeExternalToSymUnit = (X_in) => {
+    if (!Array.isArray(X_in) || X_in.length === 0) return [];
+    const dims = Array.isArray(X_in[0]) ? X_in[0].length : 1;
+    const mins = Array(dims).fill(Infinity);
+    const maxs = Array(dims).fill(-Infinity);
+    for (const row of X_in) {
+      for (let d = 0; d < dims; d++) {
+        const v = Number(row[d] ?? 0);
+        if (Number.isFinite(v)) {
+          if (v < mins[d]) mins[d] = v;
+          if (v > maxs[d]) maxs[d] = v;
+        }
+      }
+    }
+    return X_in.map((row) =>
+      Array.from({ length: dims }, (_, d) => {
+        const v = Number(row[d] ?? 0);
+        const span = maxs[d] - mins[d];
+        if (!Number.isFinite(span) || span < 1e-9) return 0;
+        return Number((((v - mins[d]) / span) * 2 - 1).toFixed(5));
+      })
+    );
+  };
+
   // Model & Benchmarks update with Real-Time Initial Evaluation
   useEffect(() => {
     if (!dataset?.X || !Array.isArray(dataset.X) || dataset.X.length === 0) {
@@ -293,24 +345,14 @@ function QmlLabPageInner({ session }) {
     const noise = noiseMode === 'depolarizing' ? 0.05 : 0;
 
     if (modelFamily === 'pqk' || modelFamily === 'qsvc') {
-      // Evaluate exact Quantum Kernel Classifier (Projected Quantum Kernel / Fidelity QSVC)
-      const kRes = evaluateQuantumKernelClassifier(
-        X_train,
-        y_train,
-        X_test,
-        y_test,
-        featureMap,
-        modelFamily,
-        1.4,
-        noise,
-        0.05,
-        numQubits
+      const { finalRes: kRes, losses, trAccs, teAccs } = evaluateKernelCurve(
+        X_train, y_train, X_test, y_test, featureMap, modelFamily, kernelGamma, noise, kernelLambda, numQubits
       );
       setKernelModel(kRes);
-      setLossHistory([kRes.trainLoss]);
-      setTrainAccHistory([kRes.trainAcc]);
-      setTestAccHistory([kRes.testAcc]);
-      setEpochs(1);
+      setLossHistory(losses);
+      setTrainAccHistory(trAccs);
+      setTestAccHistory(teAccs);
+      setEpochs(losses.length);
       optimizerStateRef.current = null;
       if (X_test.length > 0) {
         setEvalMetrics(computeClassificationMetrics(y_test, kRes.y_pred, kRes.y_scores));
@@ -346,7 +388,7 @@ function QmlLabPageInner({ session }) {
 
     // Compute Google Projected Quantum Kernel (PQK) Gram matrix
     if (modelFamily === 'pqk') {
-      const res = computeProjectedQuantumKernel(dataset.X.slice(0, 16), featureMap, 1.4, numQubits);
+      const res = computeProjectedQuantumKernel(dataset.X.slice(0, 16), featureMap, kernelGamma, numQubits);
       setPqkResult(res);
     } else if (modelFamily === 'qsvc') {
       const K = computeQuantumGramMatrix(dataset.X.slice(0, 16), featureMap, numQubits);
@@ -356,7 +398,7 @@ function QmlLabPageInner({ session }) {
         setTkaResult(k_tka);
       }
     }
-  }, [dataset, layers, numQubits, modelFamily, featureMap, entanglement, noiseMode, splitOption]);
+  }, [dataset, layers, numQubits, modelFamily, featureMap, entanglement, noiseMode, splitOption, kernelGamma, kernelLambda]);
 
   // Handle Custom CSV File Upload & Schema Inspection
   const handleFileUpload = (e) => {
@@ -587,22 +629,30 @@ function QmlLabPageInner({ session }) {
 
     if (modelFamily === 'pqk' || modelFamily === 'qsvc') {
       const t0 = performance.now();
-      const kRes = evaluateQuantumKernelClassifier(X_train, y_train, X_test, y_test, featureMap, modelFamily, 1.4, noise, 0.05, numQubits);
+      const { finalRes: kRes, losses, trAccs, teAccs } = evaluateKernelCurve(
+        X_train, y_train, X_test, y_test, featureMap, modelFamily, kernelGamma, noise, kernelLambda, numQubits
+      );
       setKernelModel(kRes);
-      setLossHistory([kRes.trainLoss]);
-      setTrainAccHistory([kRes.trainAcc]);
-      setTestAccHistory([kRes.testAcc]);
-      setEpochs(1);
+      setLossHistory(losses);
+      setTrainAccHistory(trAccs);
+      setTestAccHistory(teAccs);
+      setEpochs(losses.length);
+      if (modelFamily === 'pqk') {
+        setPqkResult(computeProjectedQuantumKernel(dataset.X.slice(0, 16), featureMap, kernelGamma, numQubits));
+      } else {
+        setPqkResult({ matrix: computeQuantumGramMatrix(dataset.X.slice(0, 16), featureMap, numQubits), sGeom: '0.45', kernelType: 'Standard Fidelity Kernel' });
+      }
       if (X_test.length > 0) {
         setEvalMetrics(computeClassificationMetrics(y_test, kRes.y_pred, kRes.y_scores));
       }
       const rt = Number(Math.max(0.4, performance.now() - t0).toFixed(1));
       setVqcRuntimeMs(rt);
       const id = runIdRef.current++;
+      setRunNotice(`${modelFamily.toUpperCase()} completed (γ=${kernelGamma.toFixed(1)}, λ=${kernelLambda.toFixed(2)}) — Train ${kRes.trainAcc}% / Test ${kRes.testAcc}% (${rt} ms)`);
       setRunHistory((prev) => [{
         id,
-        model: modelFamily.toUpperCase(),
-        dataset: datasetType,
+        model: `${modelFamily.toUpperCase()} (γ=${kernelGamma.toFixed(1)}, λ=${kernelLambda.toFixed(2)})`,
+        dataset: datasetType === 'external' ? (customDatasetLabel || 'external') : datasetType,
         qubits: numQubits,
         trainAcc: kRes.trainAcc,
         testAcc: kRes.testAcc,
@@ -743,7 +793,7 @@ function QmlLabPageInner({ session }) {
                 (rdmPt[q].rho11 - trainRdms[k][q].rho11) ** 2 +
                 2 * ((rdmPt[q].rho01_re - trainRdms[k][q].rho01_re) ** 2 + (rdmPt[q].rho01_im - trainRdms[k][q].rho01_im) ** 2);
             }
-            const kVal = Math.exp(-1.4 * dSum);
+            const kVal = Math.exp(-kernelGamma * dSum);
             const weight = kernelAlpha ? kernelAlpha[k] : (trainSubsetY[k] === 1 ? 1 : -1) / (trainSubset.length * 0.35 || 1);
             sumKernel += weight * kVal;
           }
@@ -774,7 +824,9 @@ function QmlLabPageInner({ session }) {
     }
 
     if (dataset && Array.isArray(dataset.X)) {
-      dataset.X.forEach(([x0, x1], idx) => {
+      dataset.X.forEach((row, idx) => {
+        const x0 = Math.max(-0.98, Math.min(0.98, Number(row?.[0] ?? 0)));
+        const x1 = Math.max(-0.98, Math.min(0.98, Number(row?.[1] ?? 0)));
         const px = ((x0 + 1) / 2) * width;
         const py = ((1 - x1) / 2) * height;
         const label = dataset.y ? dataset.y[idx] : 0;
@@ -783,12 +835,12 @@ function QmlLabPageInner({ session }) {
         ctx.arc(px, py, 4.5, 0, 2 * Math.PI);
         ctx.fillStyle = label === 1 ? '#f59e0b' : '#00E5FF';
         ctx.fill();
-        ctx.strokeStyle = '#000000';
-        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = '#0f172a';
+        ctx.lineWidth = 1.4;
         ctx.stroke();
       });
     }
-  }, [dataset, params, layers, modelFamily, featureMap, entanglement, noiseMode, activeTab, kernelModel, numQubits]);
+  }, [dataset, params, layers, modelFamily, featureMap, entanglement, noiseMode, activeTab, kernelModel, numQubits, kernelGamma, kernelLambda]);
 
   const handleOpenInComposer = () => {
     const qasm = exportQmlCircuitToQasm(featureMap, layers, params);
@@ -1192,7 +1244,7 @@ function QmlLabPageInner({ session }) {
                     <option value="quantum-blobs">Entangled XOR Blobs</option>
                     {datasetType === 'custom' && <option value="custom">Custom CSV (Mapped)</option>}
                     {datasetType === 'external' && (
-                      <option value="external">{loadedExternalDataset?.title || 'External Benchmark'}</option>
+                      <option value="external">{customDatasetLabel || loadedExternalDataset?.title || 'Custom Uploaded Dataset'}</option>
                     )}
                   </select>
                 </div>
@@ -1267,6 +1319,21 @@ function QmlLabPageInner({ session }) {
                     <option value="basis">Basis Encoding</option>
                   </select>
                 </div>
+
+                {(modelFamily === 'pqk' || modelFamily === 'qsvc') && (
+                  <>
+                    <div className="qml-ide-slider-row">
+                      <span>Kernel γ</span>
+                      <input type="range" min="0.2" max="4.0" step="0.1" className="qml-ide-slider" value={kernelGamma} onChange={(e) => setKernelGamma(Number(e.target.value))} />
+                      <span>{kernelGamma.toFixed(1)}</span>
+                    </div>
+                    <div className="qml-ide-slider-row">
+                      <span>Reg. λ</span>
+                      <input type="range" min="0.01" max="0.50" step="0.01" className="qml-ide-slider" value={kernelLambda} onChange={(e) => setKernelLambda(Number(e.target.value))} />
+                      <span>{kernelLambda.toFixed(2)}</span>
+                    </div>
+                  </>
+                )}
 
                 <div className="qml-ide-slider-row">
                   <span>Layers</span>
@@ -1366,8 +1433,9 @@ function QmlLabPageInner({ session }) {
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '11px' }}>
                 <strong style={{ color: '#0f172a' }}>2D Decision Boundary Contour</strong>
                 <span className="qml-ide-pill info qml-ide-mono">
-                  {modelFamily.toUpperCase()} · {datasetType.toUpperCase()} · {featureMap.toUpperCase()}
+                  {modelFamily.toUpperCase()} · {datasetType === 'external' ? (customDatasetLabel || 'CUSTOM').toUpperCase() : datasetType.toUpperCase()} · {featureMap.toUpperCase()}
                 </span>
+                {runNotice && <span className="qml-ide-pill live qml-ide-mono">{runNotice}</span>}
                 {noiseMode === 'depolarizing' && <span className="qml-ide-pill fallback">Depolarizing Noise 5%</span>}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
@@ -1438,7 +1506,9 @@ function QmlLabPageInner({ session }) {
                   {/* Loss Trajectory SVG with numeric ticks & gridlines */}
                   <div style={{ background: '#ffffff', border: '1px solid #d8e0ea', borderRadius: '6px', padding: '10px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', fontSize: '11px' }}>
-                      <strong style={{ color: '#0f172a' }}>Training Loss ({optimizer})</strong>
+                      <strong style={{ color: '#0f172a' }}>
+                        {modelFamily === 'vqc' ? `Training Loss (${optimizer})` : `${modelFamily.toUpperCase()} Dual Loss (γ=${kernelGamma.toFixed(1)}, λ=${kernelLambda.toFixed(2)})`}
+                      </strong>
                       <span className="qml-ide-mono" style={{ color: '#b45309', fontWeight: 600 }}>{Number(currentLoss).toFixed(4)}</span>
                     </div>
                     <svg viewBox="0 0 420 165" style={{ width: '100%', height: '160px', display: 'block' }}>
@@ -1471,7 +1541,9 @@ function QmlLabPageInner({ session }) {
                               </circle>
                             ))}
                             <text x={padL} y={padT + ph + 14} fontSize="8.5" fill="#64748b" fontFamily="JetBrains Mono, monospace">1</text>
-                            <text x={padL + pw / 2} y={padT + ph + 20} fontSize="9" fill="#475569" textAnchor="middle">Epoch</text>
+                            <text x={padL + pw / 2} y={padT + ph + 20} fontSize="9" fill="#475569" textAnchor="middle">
+                              {modelFamily === 'vqc' ? 'Epoch' : 'Train Split Step (30% → 100%)'}
+                            </text>
                             <text x={padL + pw} y={padT + ph + 14} fontSize="8.5" fill="#64748b" textAnchor="end" fontFamily="JetBrains Mono, monospace">{vals.length}</text>
                           </>
                         );
@@ -1515,7 +1587,9 @@ function QmlLabPageInner({ session }) {
                             <line x1={padL + 96} y1={padT + 5.5} x2={padL + 110} y2={padT + 5.5} stroke="#059669" strokeWidth="2" strokeDasharray="3 2" />
                             <text x={padL + 114} y={padT + 8} fontSize="8.5" fill="#334155">Test ({currentTestAcc}%)</text>
                             <text x={padL} y={padT + ph + 14} fontSize="8.5" fill="#64748b" fontFamily="JetBrains Mono, monospace">1</text>
-                            <text x={padL + pw / 2} y={padT + ph + 20} fontSize="9" fill="#475569" textAnchor="middle">Epoch</text>
+                            <text x={padL + pw / 2} y={padT + ph + 20} fontSize="9" fill="#475569" textAnchor="middle">
+                              {modelFamily === 'vqc' ? 'Epoch' : 'Train Split Step (30% → 100%)'}
+                            </text>
                             <text x={padL + pw} y={padT + ph + 14} fontSize="8.5" fill="#64748b" textAnchor="end" fontFamily="JetBrains Mono, monospace">{n}</text>
                           </>
                         );
@@ -2553,19 +2627,21 @@ function QmlLabPageInner({ session }) {
         onDatasetLoaded={(res) => {
           setLoadedExternalDataset(res);
           const uniqueY = [...new Set(res.y || [])];
-          if (res.X && res.X.length > 0 && uniqueY.length <= 2) {
+          if (res.X && res.X.length > 0) {
+            const binaryY = uniqueY.length <= 2 ? (res.y || []) : (res.y || []).map((val) => (val === uniqueY[0] ? 0 : 1));
+            const targetQ = Math.max(2, Math.min(8, res.feature_count || numQubits));
+            const xNorm = normalizeExternalToSymUnit(res.X.slice(0, 120).map((r) => r.slice(0, targetQ)));
             setDataset({
-              X: res.X,
-              y: res.y,
-              numQubits: Math.min(10, res.feature_count || numQubits),
-              scalerParams: res.scalerParams
+              X: xNorm,
+              y: binaryY.slice(0, 120),
+              numQubits: targetQ,
+              scalerParams: res.scalerParams,
             });
             setDatasetType('external');
-            if (res.feature_count && res.feature_count >= 2 && res.feature_count <= 10) {
-              setNumQubits(res.feature_count);
-            }
-          } else if (uniqueY.length > 2) {
-            setActiveTab('variational');
+            setCustomDatasetLabel(res.title || res.dataset_id || 'Dataset');
+            setNumQubits(targetQ);
+            setRunNotice(`Loaded ${res.title || res.dataset_id} (${xNorm.length} rows, ${targetQ}Q${uniqueY.length > 2 ? ', class 0 vs rest' : ''})`);
+            setActiveTab('vqc');
           }
         }}
         onImagesLoaded={(res) => {
@@ -2632,14 +2708,46 @@ function QmlLabPageInner({ session }) {
       <UniversalInputDrawer
         isOpen={universalDrawerOpen}
         onClose={() => setUniversalDrawerOpen(false)}
-        onPrepared={(prep) => {
-          if (prep?.modality === 'tabular' && prep?.X_preview_2d) {
+        onPrepared={(prep, raw) => {
+          const fname = raw?.filename || raw?.filenames?.[0] || prep?.filenames?.[0] || prep?.modality || 'Custom Upload';
+          if (prep?.modality === 'vision') {
+            const img = prep.image_preview || prep.previews?.[0] || raw?.previews?.[0];
+            if (Array.isArray(img) && img.length > 0) {
+              setQuanvImage(img.map((row) => row.map((v) => Number(v) || 0)));
+              setQuanvPreset('custom');
+              setRunNotice(`Loaded image ${fname} (${img.length}×${img[0].length}) into Quanvolution QCNN`);
+              setActiveTab('quanvolution');
+            }
+            return;
+          }
+          const xSrc = (Array.isArray(prep?.X_preview) && prep.X_preview.length > 0) ? prep.X_preview : prep?.X_preview_2d;
+          if ((prep?.modality === 'tabular' || prep?.modality === 'scientific') && Array.isArray(xSrc) && xSrc.length > 0) {
+            const targetQ = Math.max(2, Math.min(8, prep.n_qubits || (xSrc[0]?.length || 2)));
+            const rawY = Array.isArray(prep.y_preview) ? prep.y_preview : xSrc.map((_, i) => i % 2);
+            const uniqueY = [...new Set(rawY)];
+            const binaryY = uniqueY.length <= 2 ? rawY.map((v) => (v === uniqueY[0] ? 0 : 1)) : rawY.map((v) => (v === uniqueY[0] ? 0 : 1));
+            const xNorm = normalizeExternalToSymUnit(xSrc.map((r) => {
+              const arr = Array.isArray(r) ? r.slice(0, targetQ) : [Number(r) || 0];
+              while (arr.length < targetQ) arr.push(0);
+              return arr;
+            }));
             setLoadedExternalDataset({
-              X_raw: prep.X_preview_2d,
-              y: prep.y_preview,
+              title: fname,
+              X_raw: xSrc,
+              y: rawY,
               class_names: prep.meta?.class_names || [],
-              feature_count: prep.n_qubits
+              feature_count: targetQ,
             });
+            setDataset({
+              X: xNorm,
+              y: binaryY,
+              numQubits: targetQ,
+            });
+            setDatasetType('external');
+            setCustomDatasetLabel(fname);
+            setNumQubits(targetQ);
+            setRunNotice(`Loaded ${fname} (${xNorm.length} rows, ${targetQ}Q${uniqueY.length > 2 ? ', class 0 vs rest' : ''})`);
+            setActiveTab('vqc');
           }
         }}
       />

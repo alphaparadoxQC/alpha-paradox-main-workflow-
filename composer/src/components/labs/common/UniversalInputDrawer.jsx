@@ -13,62 +13,63 @@ export function ActiveArtifactBanner({ onOpenUploader, onClear }) {
   const meta = active.meta || {};
   return (
     <div
-      className="lab-card"
       style={{
-        padding: '8px 14px',
+        padding: '7px 12px',
         display: 'flex',
         flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'space-between',
         gap: '10px',
-        borderColor: 'rgba(0, 229, 255, 0.38)',
-        background: 'rgba(0, 229, 255, 0.05)'
+        borderRadius: '6px',
+        border: '1px solid #93c5fd',
+        background: '#eff6ff',
+        color: '#0f172a',
       }}
     >
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '10px', alignItems: 'center', fontSize: '0.72rem' }}>
-        <span style={{ padding: '2px 8px', borderRadius: '999px', background: 'rgba(16, 185, 129, 0.18)', color: '#34d399', fontWeight: '700' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center', fontSize: '11px' }}>
+        <span style={{ padding: '2px 8px', borderRadius: '999px', background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', fontWeight: 700, fontSize: '10px' }}>
           CUSTOM ARTIFACT ACTIVE
         </span>
-        <strong style={{ color: '#f8fafc', fontFamily: 'var(--lab-font-mono)' }}>
-          {rawInspection?.filename || active.modality}
+        <strong style={{ color: '#0f172a', fontFamily: 'var(--lab-font-mono)' }}>
+          {rawInspection?.filename || active.filenames?.[0] || active.modality}
         </strong>
-        <span style={{ color: 'var(--lab-text-secondary)' }}>
-          Modality: <b style={{ color: '#00e5ff' }}>{active.modality}</b>
+        <span style={{ color: '#475569' }}>
+          Modality: <b style={{ color: '#1d4ed8' }}>{active.modality}</b>
         </span>
         {meta.n_samples && (
-          <span style={{ color: 'var(--lab-text-secondary)' }}>
-            {meta.n_samples} rows × {meta.original_dims}D → <b>{meta.reduced_dims}Q</b> ({meta.explained_variance_pct}% var retained)
+          <span style={{ color: '#475569' }}>
+            {meta.n_samples} rows × {meta.original_dims}D → <b>{meta.reduced_dims}Q</b> ({meta.explained_variance_pct}% var)
           </span>
         )}
         {meta.count && (
-          <span style={{ color: 'var(--lab-text-secondary)' }}>
-            {meta.count} images ({meta.height}×{meta.width})
+          <span style={{ color: '#475569' }}>
+            {meta.count} {meta.count === 1 ? 'image' : 'images'} ({meta.height}×{meta.width}{meta.is_rgb ? ' RGB' : ' Gray'})
           </span>
         )}
         {meta.n_nodes && (
-          <span style={{ color: 'var(--lab-text-secondary)' }}>
+          <span style={{ color: '#475569' }}>
             {meta.n_nodes} nodes · {meta.n_edges ?? 0} edges
           </span>
         )}
         {meta.norb && (
-          <span style={{ color: 'var(--lab-text-secondary)' }}>
+          <span style={{ color: '#475569' }}>
             FCIDUMP {meta.norb} orbitals / {meta.nelec}e⁻ ({meta.n_qubits_jordan_wigner}Q JW)
           </span>
         )}
         {meta.n_detectors && (
-          <span style={{ color: 'var(--lab-text-secondary)' }}>
+          <span style={{ color: '#475569' }}>
             Stim {meta.n_qubits}Q · {meta.n_detectors} detectors
           </span>
         )}
         {meta.warning && (
-          <span style={{ color: '#fbbf24', fontWeight: '600' }}>⚠ {meta.warning}</span>
+          <span style={{ color: '#b45309', fontWeight: 600 }}>⚠ {meta.warning}</span>
         )}
       </div>
-      <div style={{ display: 'flex', gap: '8px' }}>
-        <button type="button" className="lab-toggle-btn" onClick={onOpenUploader} style={{ fontSize: '0.68rem', padding: '4px 10px' }}>
+      <div style={{ display: 'flex', gap: '6px' }}>
+        <button type="button" onClick={onOpenUploader} style={{ padding: '3px 9px', fontSize: '10.5px', fontWeight: 600, background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '4px', color: '#0f172a', cursor: 'pointer' }}>
           Change / Inspect
         </button>
-        <button type="button" className="lab-toggle-btn" onClick={onClear} style={{ fontSize: '0.68rem', padding: '4px 10px', color: '#f87171' }}>
+        <button type="button" onClick={onClear} style={{ padding: '3px 9px', fontSize: '10.5px', fontWeight: 600, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '4px', color: '#b91c1c', cursor: 'pointer' }}>
           Reset to Presets
         </button>
       </div>
@@ -86,6 +87,7 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [inspection, setInspection] = useState(null);
+  const [pendingPrep, setPendingPrep] = useState(null);
   const [backendUrlInput, setBackendUrlInput] = useState(() => getSavedBackendUrl());
   const [backendSavedMsg, setBackendSavedMsg] = useState(null);
 
@@ -103,22 +105,28 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
     if (!files || files.length === 0) return;
     setBusy(true);
     setError(null);
+    setPendingPrep(null);
     try {
       const res = await inspectUploadedFiles(files, {
         modalityHint,
         imageSize,
-        rgb: rgbMode
+        rgb: rgbMode,
       });
       setInspection(res);
       setRawInspection(res);
       if (res.modality === 'tabular') {
         setTargetCol(res.suggestedTarget || '');
         setFeatureCols(res.suggestedFeatures || []);
-      }
-      if (res.modality !== 'tabular' && res.modality !== 'scientific') {
+      } else {
         const prep = await prepareIngestedArtifact({ artifact_id: res.artifact_id });
-        setPreparedArtifact(prep);
-        if (onPrepared) onPrepared(prep, res);
+        const enriched = {
+          ...prep,
+          previews: prep.previews || res.previews || [],
+          image_preview: prep.image_preview || res.previews?.[0] || null,
+          filenames: prep.filenames || res.filenames || [],
+        };
+        setPendingPrep(enriched);
+        setPreparedArtifact(enriched);
       }
     } catch (e) {
       setError(e.message || 'Upload inspection failed.');
@@ -132,6 +140,22 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
     setBusy(true);
     setError(null);
     try {
+      if (inspection.modality !== 'tabular' && inspection.modality !== 'scientific') {
+        const out = pendingPrep || {
+          prepared_id: inspection.artifact_id,
+          artifact_id: inspection.artifact_id,
+          modality: inspection.modality,
+          meta: inspection.meta || {},
+          previews: inspection.previews || [],
+          image_preview: inspection.previews?.[0] || null,
+          filenames: inspection.filenames || [],
+        };
+        setPreparedArtifact(out);
+        if (onPrepared) onPrepared(out, inspection);
+        onClose();
+        return;
+      }
+
       const prep = await prepareIngestedArtifact({
         artifact_id: inspection.artifact_id,
         target_column: targetCol || null,
@@ -139,7 +163,7 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
         n_qubits: nQubits,
         reduction,
         scaler_type: scalerType,
-        task_hint: taskHint
+        task_hint: taskHint,
       });
       setPreparedArtifact(prep);
       if (onPrepared) onPrepared(prep, inspection);
@@ -151,101 +175,128 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
     }
   };
 
+  const labelStyle = { fontSize: '11px', fontWeight: 600, color: '#334155', display: 'block' };
+  const inputStyle = {
+    width: '100%',
+    marginTop: '4px',
+    background: '#ffffff',
+    border: '1px solid #cbd5e1',
+    color: '#0f172a',
+    borderRadius: '4px',
+    padding: '5px 8px',
+    fontSize: '11.5px',
+    boxSizing: 'border-box',
+  };
+
+  const previewGrid = inspection?.previews?.[0] || pendingPrep?.image_preview || null;
+
   return (
     <div
       style={{
         position: 'fixed',
         inset: 0,
-        background: 'rgba(0,0,0,0.78)',
-        backdropFilter: 'blur(4px)',
+        background: 'rgba(15, 23, 42, 0.45)',
+        backdropFilter: 'blur(3px)',
         display: 'flex',
         alignItems: 'center',
         justifyContent: 'center',
         zIndex: 10000,
-        padding: '20px'
+        padding: '20px',
+        colorScheme: 'light',
       }}
     >
       <div
         style={{
-          background: '#050608',
-          border: '1px solid rgba(0, 229, 255, 0.35)',
+          background: '#ffffff',
+          border: '1px solid #cbd5e1',
           borderRadius: '10px',
-          width: '840px',
+          width: '860px',
           maxWidth: '96vw',
           maxHeight: '90vh',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
-          color: '#e6edf3'
+          color: '#0f172a',
+          boxShadow: '0 24px 60px rgba(15, 23, 42, 0.22)',
+          fontFamily: "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
         }}
       >
-        <div style={{ padding: '14px 20px', borderBottom: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        {/* Header */}
+        <div style={{ padding: '14px 20px', background: '#f8fafc', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <h3 style={{ margin: 0, fontSize: '1rem', fontWeight: '700', color: '#00e5ff' }}>
-              Universal Researcher Input Studio (FastAPI Multi-Format Hub)
+            <h3 style={{ margin: 0, fontSize: '15px', fontWeight: 700, color: '#0f172a' }}>
+              Universal Input Studio
             </h3>
-            <div style={{ fontSize: '0.7rem', color: '#94a3b8' }}>
-              Supports .csv .xlsx .parquet .npy .npz .mtx .h5 .pt .png/.zip .gml .bif .edf .xyz .fcidump .qasm .stim .onnx
+            <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>
+              Supports .csv, .xlsx, .parquet, .npy, .npz, .mtx, .h5, .png, .jpg, .zip, .gml, .bif, .xyz, .fcidump, .qasm, .stim
             </div>
           </div>
-          <button type="button" onClick={onClose} style={{ background: 'none', border: 'none', color: '#94a3b8', fontSize: '1.2rem', cursor: 'pointer' }}>
-            ✕
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '4px', color: '#334155', fontSize: '12px', fontWeight: 600, padding: '4px 10px', cursor: 'pointer' }}
+          >
+            Close
           </button>
         </div>
 
-        <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', padding: '8px 10px', borderRadius: '6px', background: 'rgba(255,255,255,0.03)', border: '1px solid rgba(255,255,255,0.08)' }}>
-            <span style={{ fontSize: '0.68rem', color: '#94a3b8', fontWeight: '600' }}>FastAPI Backend URL:</span>
+        {/* Body */}
+        <div style={{ padding: '16px 20px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '14px', background: '#ffffff' }}>
+          {/* Backend URL */}
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', padding: '8px 10px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #e2e8f0' }}>
+            <span style={{ fontSize: '11px', color: '#475569', fontWeight: 600 }}>FastAPI Backend URL:</span>
             <input
               type="text"
               value={backendUrlInput}
               onChange={(e) => setBackendUrlInput(e.target.value)}
-              placeholder="e.g. https://your-tunnel-or-server.example.com (blank = auto/localhost)"
-              style={{ flex: 1, minWidth: '220px', background: '#050507', border: '1px solid var(--lab-border)', color: '#f8fafc', borderRadius: '4px', padding: '4px 8px', fontSize: '0.7rem', fontFamily: 'var(--lab-font-mono)' }}
+              placeholder="Blank = auto (localhost:8000)"
+              style={{ flex: 1, minWidth: '220px', background: '#ffffff', border: '1px solid #cbd5e1', color: '#0f172a', borderRadius: '4px', padding: '4px 8px', fontSize: '11px', fontFamily: 'var(--lab-font-mono)' }}
             />
             <button
               type="button"
-              className="lab-toggle-btn"
               onClick={() => {
                 setSavedBackendUrl(backendUrlInput);
                 setBackendSavedMsg(backendUrlInput.trim() ? `Saved: ${backendUrlInput.trim()}` : 'Reset to auto-detect');
               }}
-              style={{ fontSize: '0.68rem', padding: '4px 10px' }}
+              style={{ fontSize: '11px', fontWeight: 600, padding: '4px 10px', background: '#ffffff', border: '1px solid #cbd5e1', color: '#1e293b', borderRadius: '4px', cursor: 'pointer' }}
             >
               Save URL
             </button>
-            {backendSavedMsg && <span style={{ fontSize: '0.64rem', color: '#34d399' }}>{backendSavedMsg}</span>}
+            {backendSavedMsg && <span style={{ fontSize: '11px', color: '#047857', fontWeight: 600 }}>{backendSavedMsg}</span>}
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
-            <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)' }}>
-              Modality Hint:
-              <select className="lab-select" value={modalityHint} onChange={(e) => setModalityHint(e.target.value)} style={{ width: '100%', marginTop: '4px' }}>
+
+          {/* Options */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px', alignItems: 'end' }}>
+            <label style={labelStyle}>
+              Modality Hint
+              <select value={modalityHint} onChange={(e) => setModalityHint(e.target.value)} style={inputStyle}>
                 <option value="auto">Auto-Detect from File</option>
                 <option value="tabular">Tabular / Time-Series / Logs</option>
-                <option value="qfl_shards">Multi-Shard CSV/NPY (QFL Clients)</option>
-                <option value="vision">Vision Batch / Map (.png/.zip/.pgm)</option>
-                <option value="scientific">Scientific Tensor/Matrix (.npy/.mtx/.h5/.pt)</option>
-                <option value="graph_causal">Graph / DAG / Ising (.gml/.bif/.dot/.json)</option>
-                <option value="nlp">DisCoCat NLP Corpus (.txt/.csv)</option>
-                <option value="chem_bio">Chem / Bio (.xyz/.pdb/.fcidump/.edf)</option>
-                <option value="quantum_native">Quantum-Native (.qasm/.stim/.dem/.onnx)</option>
+                <option value="qfl_shards">Multi-Shard CSV/NPY (QFL)</option>
+                <option value="vision">Vision / Image (.png/.jpg/.zip)</option>
+                <option value="scientific">Matrix / Tensor (.npy/.mtx/.h5)</option>
+                <option value="graph_causal">Graph / DAG (.gml/.bif/.json)</option>
+                <option value="nlp">Text / NLP Corpus (.txt/.csv)</option>
+                <option value="chem_bio">Chem / Bio (.xyz/.pdb/.fcidump)</option>
+                <option value="quantum_native">Quantum-Native (.qasm/.stim)</option>
               </select>
             </label>
-            <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)' }}>
-              Image Patch Size:
-              <select className="lab-select" value={imageSize} onChange={(e) => setImageSize(Number(e.target.value))} style={{ width: '100%', marginTop: '4px' }}>
+            <label style={labelStyle}>
+              Image Patch Size
+              <select value={imageSize} onChange={(e) => setImageSize(Number(e.target.value))} style={inputStyle}>
                 <option value={8}>8×8 (Fast NISQ)</option>
-                <option value={16}>16×16 (FRQI / MCRQI / Adversarial)</option>
+                <option value={16}>16×16 (FRQI / MCRQI / QCNN)</option>
                 <option value={28}>28×28 (MNIST / MedMNIST)</option>
                 <option value={32}>32×32 (Low-Depth 10Q)</option>
               </select>
             </label>
-            <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)', display: 'flex', alignItems: 'center', gap: '8px', marginTop: '18px' }}>
-              <input type="checkbox" checked={rgbMode} onChange={(e) => setRgbMode(e.target.checked)} />
+            <label style={{ fontSize: '11.5px', color: '#334155', display: 'flex', alignItems: 'center', gap: '8px', paddingBottom: '6px', cursor: 'pointer' }}>
+              <input type="checkbox" checked={rgbMode} onChange={(e) => setRgbMode(e.target.checked)} style={{ accentColor: '#2563eb' }} />
               Preserve RGB (3 channels)
             </label>
           </div>
 
+          {/* Dropzone */}
           <div
             onClick={() => fileRef.current?.click()}
             onDragOver={(e) => e.preventDefault()}
@@ -254,12 +305,13 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
               handleFilesSelected(e.dataTransfer.files);
             }}
             style={{
-              border: '2px dashed rgba(0, 229, 255, 0.35)',
+              border: '2px dashed #60a5fa',
               borderRadius: '8px',
-              padding: '22px',
+              padding: '24px 16px',
               textAlign: 'center',
               cursor: 'pointer',
-              background: 'rgba(0, 229, 255, 0.03)'
+              background: '#eff6ff',
+              transition: 'background 0.15s',
             }}
           >
             <input
@@ -270,34 +322,35 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
               style={{ display: 'none' }}
               onChange={(e) => handleFilesSelected(e.target.files)}
             />
-            <div style={{ fontSize: '0.84rem', fontWeight: '600', color: '#f8fafc' }}>
-              {busy ? 'Inspecting & Preprocessing via FastAPI...' : 'Drop 1 or multiple files here (e.g. .csv, .xlsx, .png folder, .npy, .mtx, .bif, .stim, .fcidump) or Click to Browse'}
+            <div style={{ fontSize: '13px', fontWeight: 700, color: '#1e3a8a' }}>
+              {busy ? 'Inspecting & preprocessing file…' : 'Drop files here or click to browse (.csv, .xlsx, .png, .npy, .mtx, .h5, .xyz)'}
             </div>
-            <div style={{ fontSize: '0.68rem', color: '#94a3b8', marginTop: '4px' }}>
-              Leakage-free split + train-only PCA/Scaler + classical baseline comparison runs automatically on backend.
+            <div style={{ fontSize: '11px', color: '#475569', marginTop: '4px' }}>
+              Leakage-free train-only PCA &amp; scaling applied automatically for tabular datasets; images load into Quanvolution QCNN.
             </div>
           </div>
 
           {error && (
-            <div style={{ padding: '8px 12px', borderRadius: '6px', background: 'rgba(239, 68, 68, 0.14)', border: '1px solid rgba(239,68,68,0.4)', color: '#fca5a5', fontSize: '0.74rem' }}>
+            <div style={{ padding: '10px 12px', borderRadius: '6px', background: '#fef2f2', border: '1px solid #fecaca', color: '#991b1b', fontSize: '12px' }}>
               {error}
             </div>
           )}
 
+          {/* Inspection Card */}
           {inspection && (
-            <div className="lab-card" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <div style={{ padding: '12px 14px', borderRadius: '6px', background: '#f8fafc', border: '1px solid #d8e0ea', display: 'flex', flexDirection: 'column', gap: '12px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                <div style={{ fontSize: '0.78rem', fontWeight: '700', color: '#34d399' }}>
-                  Inspected: {inspection.filename || inspection.modality} ({inspection.modality})
+                <div style={{ fontSize: '12.5px', fontWeight: 700, color: '#047857' }}>
+                  Inspected: {inspection.filename || inspection.filenames?.[0] || inspection.modality} ({inspection.modality})
                   {inspection.browser_fallback && (
-                    <span style={{ marginLeft: '8px', fontSize: '0.62rem', padding: '1px 6px', borderRadius: '4px', background: 'rgba(245, 158, 11, 0.16)', color: '#fbbf24' }}>
-                      Browser Local Mode (No FastAPI URL)
+                    <span style={{ marginLeft: '8px', fontSize: '10px', padding: '2px 7px', borderRadius: '999px', background: '#fffbeb', border: '1px solid #fde68a', color: '#b45309' }}>
+                      Browser Local Mode
                     </span>
                   )}
                 </div>
-                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
                   {(inspection.target_labs || []).map((lab) => (
-                    <span key={lab} style={{ fontSize: '0.62rem', padding: '2px 7px', borderRadius: '4px', background: 'rgba(56,189,248,0.14)', color: '#38bdf8', fontFamily: 'var(--lab-font-mono)' }}>
+                    <span key={lab} style={{ fontSize: '10.5px', padding: '2px 8px', borderRadius: '4px', background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>
                       {lab}
                     </span>
                   ))}
@@ -308,9 +361,9 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
                 <>
                   {inspection.columns && (
                     <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
-                      <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)' }}>
-                        Target Column (y):
-                        <select className="lab-select" value={targetCol} onChange={(e) => setTargetCol(e.target.value)} style={{ width: '100%', marginTop: '4px' }}>
+                      <label style={labelStyle}>
+                        Target Column (y)
+                        <select value={targetCol} onChange={(e) => setTargetCol(e.target.value)} style={inputStyle}>
                           <option value="">(Unsupervised / Clustering)</option>
                           {inspection.columns.map((c) => (
                             <option key={c.name} value={c.name}>
@@ -319,9 +372,9 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
                           ))}
                         </select>
                       </label>
-                      <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)' }}>
-                        Task Type:
-                        <select className="lab-select" value={taskHint} onChange={(e) => setTaskHint(e.target.value)} style={{ width: '100%', marginTop: '4px' }}>
+                      <label style={labelStyle}>
+                        Task Type
+                        <select value={taskHint} onChange={(e) => setTaskHint(e.target.value)} style={inputStyle}>
                           <option value="auto">Auto-Detect</option>
                           <option value="classification">Classification (Binary / Multi-Class)</option>
                           <option value="regression">Regression (Continuous)</option>
@@ -333,10 +386,10 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
 
                   {inspection.columns && (
                     <div>
-                      <div style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)', marginBottom: '4px' }}>
-                        Feature Columns ({featureCols.length} selected):
+                      <div style={{ fontSize: '11px', fontWeight: 600, color: '#334155', marginBottom: '5px' }}>
+                        Feature Columns ({featureCols.length} selected)
                       </div>
-                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', maxHeight: '95px', overflowY: 'auto' }}>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px', maxHeight: '96px', overflowY: 'auto' }}>
                         {inspection.columns
                           .filter((c) => c.name !== targetCol)
                           .map((c) => {
@@ -345,9 +398,17 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
                               <button
                                 key={c.name}
                                 type="button"
-                                className={`lab-toggle-btn ${active ? 'active' : ''}`}
                                 onClick={() => setFeatureCols((prev) => (active ? prev.filter((x) => x !== c.name) : [...prev, c.name]))}
-                                style={{ fontSize: '0.66rem', padding: '3px 8px' }}
+                                style={{
+                                  fontSize: '11px',
+                                  padding: '3px 9px',
+                                  borderRadius: '4px',
+                                  border: `1px solid ${active ? '#2563eb' : '#cbd5e1'}`,
+                                  background: active ? '#eff6ff' : '#ffffff',
+                                  color: active ? '#1d4ed8' : '#334155',
+                                  fontWeight: active ? 600 : 400,
+                                  cursor: 'pointer',
+                                }}
                               >
                                 {c.name}
                               </button>
@@ -357,22 +418,22 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
                     </div>
                   )}
 
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '10px' }}>
-                    <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)' }}>
-                      Qubit Register ({nQubits}Q):
-                      <input type="range" min="2" max="10" value={nQubits} onChange={(e) => setNQubits(Number(e.target.value))} style={{ width: '100%', marginTop: '6px' }} />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '12px' }}>
+                    <label style={labelStyle}>
+                      Qubit Register: <span style={{ color: '#2563eb' }}>{nQubits}Q</span>
+                      <input type="range" min="2" max="10" value={nQubits} onChange={(e) => setNQubits(Number(e.target.value))} style={{ width: '100%', marginTop: '8px', accentColor: '#2563eb' }} />
                     </label>
-                    <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)' }}>
-                      Compression (Fit on Train Only):
-                      <select className="lab-select" value={reduction} onChange={(e) => setReduction(e.target.value)} style={{ width: '100%', marginTop: '4px' }}>
+                    <label style={labelStyle}>
+                      Dimensionality Reduction
+                      <select value={reduction} onChange={(e) => setReduction(e.target.value)} style={inputStyle}>
                         <option value="pca">PCA Orthogonal Bottleneck</option>
                         <option value="top_variance">Top Variance Features</option>
                         <option value="truncated_svd">Truncated SVD</option>
                       </select>
                     </label>
-                    <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)' }}>
-                      Quantum Scaler:
-                      <select className="lab-select" value={scalerType} onChange={(e) => setScalerType(e.target.value)} style={{ width: '100%', marginTop: '4px' }}>
+                    <label style={labelStyle}>
+                      Quantum Feature Scaler
+                      <select value={scalerType} onChange={(e) => setScalerType(e.target.value)} style={inputStyle}>
                         <option value="minmax_sym">MinMax [-1, 1]</option>
                         <option value="angle">Angle [-π, π]</option>
                         <option value="minmax_unit">Unit [0, 1]</option>
@@ -384,8 +445,25 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
                 </>
               )}
 
+              {inspection.modality === 'vision' && Array.isArray(previewGrid) && previewGrid.length > 0 && (
+                <div style={{ display: 'flex', gap: '14px', alignItems: 'center', flexWrap: 'wrap' }}>
+                  <div style={{ display: 'inline-grid', gridTemplateColumns: `repeat(${previewGrid[0].length}, ${previewGrid.length <= 16 ? 6 : 3}px)`, border: '1px solid #cbd5e1', borderRadius: '4px', overflow: 'hidden', background: '#0f172a' }}>
+                    {previewGrid.flatMap((row, r) =>
+                      row.map((val, c) => {
+                        const v = Math.round(Math.max(0, Math.min(1, Number(val))) * 255);
+                        return <div key={`${r}-${c}`} style={{ width: `${previewGrid.length <= 16 ? 6 : 3}px`, height: `${previewGrid.length <= 16 ? 6 : 3}px`, background: `rgb(${v},${v},${v})` }} />;
+                      })
+                    )}
+                  </div>
+                  <div style={{ fontSize: '11.5px', color: '#334155', lineHeight: 1.5 }}>
+                    <div><strong>Image patch ready:</strong> {previewGrid.length}×{previewGrid[0].length} grayscale</div>
+                    <div>Click <strong>Load Into Lab</strong> below to apply it directly to the 4-qubit Quanvolution QCNN filter.</div>
+                  </div>
+                </div>
+              )}
+
               {inspection.modality !== 'tabular' && inspection.modality !== 'scientific' && (
-                <pre style={{ margin: 0, fontSize: '0.68rem', color: '#cbd5e1', background: '#090b10', padding: '10px', borderRadius: '6px', overflowX: 'auto' }}>
+                <pre style={{ margin: 0, fontSize: '11px', color: '#0f172a', background: '#ffffff', border: '1px solid #e2e8f0', padding: '10px 12px', borderRadius: '6px', overflowX: 'auto', maxHeight: '180px', fontFamily: 'var(--lab-font-mono)' }}>
                   {JSON.stringify(inspection.meta || inspection, null, 2)}
                 </pre>
               )}
@@ -393,13 +471,29 @@ export default function UniversalInputDrawer({ isOpen, onClose, onPrepared }) {
           )}
         </div>
 
-        <div style={{ padding: '12px 20px', borderTop: '1px solid rgba(255,255,255,0.08)', display: 'flex', justifyContent: 'flex-end', gap: '10px' }}>
-          <button type="button" className="lab-toggle-btn" onClick={onClose}>
-            Close
+        {/* Footer */}
+        <div style={{ padding: '12px 20px', background: '#f8fafc', borderTop: '1px solid #e2e8f0', display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+          <button
+            type="button"
+            onClick={onClose}
+            style={{ padding: '6px 14px', fontSize: '12px', fontWeight: 500, background: '#ffffff', border: '1px solid #cbd5e1', borderRadius: '5px', color: '#334155', cursor: 'pointer' }}
+          >
+            Cancel
           </button>
-          {inspection && (inspection.modality === 'tabular' || inspection.modality === 'scientific') && (
-            <button type="button" className="lab-action-btn primary" onClick={handleApplyPrepare} disabled={busy}>
-              {busy ? 'Preparing...' : 'Apply Train-Only Preprocessing & Load Into Labs'}
+          {inspection && (
+            <button
+              type="button"
+              onClick={handleApplyPrepare}
+              disabled={busy}
+              style={{ padding: '6px 16px', fontSize: '12px', fontWeight: 600, background: '#2563eb', border: '1px solid #2563eb', borderRadius: '5px', color: '#ffffff', cursor: busy ? 'not-allowed' : 'pointer', opacity: busy ? 0.6 : 1 }}
+            >
+              {busy
+                ? 'Loading…'
+                : inspection.modality === 'vision'
+                  ? 'Load Image Into Quanvolution QCNN'
+                  : inspection.modality === 'tabular' || inspection.modality === 'scientific'
+                    ? 'Apply Preprocessing & Load Into Lab'
+                    : 'Load Into Lab'}
             </button>
           )}
         </div>
