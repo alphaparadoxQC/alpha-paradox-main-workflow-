@@ -1864,7 +1864,7 @@ export const BENCHMARK_MOLECULES = {
       [3, 5], [5, 6], [5, 7], [7, 8], [8, 9], [8, 10], [10, 4],
       [0, 11], [7, 12], [10, 13]
     ],
-    bondOrders: [1.5, 2, 1.5, 1.5, 1.5, 1, 2, 1, 1, 2, 1, 1.5, 1, 1, 1]
+    bondOrders: [1, 2, 1, 2, 1, 1, 2, 1, 1, 2, 1, 1, 1, 1, 1]
   },
 
   Paracetamol: {
@@ -2347,6 +2347,225 @@ function generate3DConformerFromGraph(atoms, bonds, bondOrders) {
   }
 }
 
+function normalizeVec(v) {
+  const len = Math.hypot(v.x, v.y, v.z);
+  if (len < 1e-8) return { x: 0, y: 0, z: 1 };
+  return { x: v.x / len, y: v.y / len, z: v.z / len };
+}
+
+function crossVec(a, b) {
+  return {
+    x: a.y * b.z - a.z * b.y,
+    y: a.z * b.x - a.x * b.z,
+    z: a.x * b.y - a.y * b.x,
+  };
+}
+
+function orthoUnit(v) {
+  const ref = Math.abs(v.x) < 0.85 ? { x: 1, y: 0, z: 0 } : { x: 0, y: 1, z: 0 };
+  return normalizeVec(crossVec(v, ref));
+}
+
+function hBondLengthFor(el) {
+  const map = { C: 1.09, N: 1.01, O: 0.97, S: 1.34, P: 1.42, B: 1.19, Si: 1.48, F: 0.92, Cl: 1.27, Br: 1.41, I: 1.61 };
+  return map[el] || 1.08;
+}
+
+/**
+ * Add explicit 3D hydrogen atoms using realistic sp/sp2/sp3 hybridization vectors
+ * (mirroring RDKit Chem.AddHs) so both the 3D viewer and PySCF receive all atoms.
+ */
+export function addExplicitHydrogens(rawAtoms, rawBonds, rawBondOrders) {
+  const atoms = rawAtoms.map((a) => ({ ...a }));
+  const bonds = rawBonds.map(([u, v]) => [u, v]);
+  const bondOrders = rawBondOrders ? [...rawBondOrders] : bonds.map(() => 1);
+  const nHeavy = atoms.length;
+
+  const adj = Array.from({ length: nHeavy }, () => []);
+  const orderSum = new Array(nHeavy).fill(0);
+  bonds.forEach(([u, v], idx) => {
+    const o = bondOrders[idx] || 1;
+    orderSum[u] += o;
+    orderSum[v] += o;
+    adj[u].push({ v, order: o });
+    adj[v].push({ v: u, order: o });
+  });
+
+  const addedHIndices = [];
+  let addedH = 0;
+
+  const pushH = (parentIdx, dir) => {
+    const p = atoms[parentIdx];
+    const u = normalizeVec(dir);
+    const L = hBondLengthFor(p.element);
+    const hIdx = atoms.length;
+    atoms.push({
+      element: 'H',
+      aromatic: false,
+      x: Number((p.x + u.x * L).toFixed(3)),
+      y: Number((p.y + u.y * L).toFixed(3)),
+      z: Number((p.z + u.z * L).toFixed(3)),
+      radius: 6,
+      color: PERIODIC_MAP.H?.color || '#e5e7eb',
+    });
+    bonds.push([parentIdx, hIdx]);
+    bondOrders.push(1);
+    addedHIndices.push({ hIdx, parentIdx, targetLen: L });
+    addedH++;
+  };
+
+  for (let i = 0; i < nHeavy; i++) {
+    const a = atoms[i];
+    if (a.element === 'H') continue;
+    let hNeeded = 0;
+    if (a.explicitH !== null && a.explicitH !== undefined) {
+      hNeeded = Math.max(0, Number(a.explicitH) || 0);
+    } else if (typeof a.implicitH === 'number') {
+      hNeeded = Math.max(0, a.implicitH);
+    } else {
+      const valList = VALENCE_OPTIONS[a.element];
+      if (!valList) continue;
+      // Avoid promoting neutral N/P/S from aromatic 1.5 bond-order sums (e.g. xanthines/pyridines)
+      const rawSum = orderSum[i];
+      const used = a.element === 'N' && Math.abs(rawSum - Math.round(rawSum)) > 0.1
+        ? Math.floor(rawSum)
+        : Math.round(rawSum);
+      const maxNeutral = (a.element === 'N' && !a.formalCharge) ? 3 : valList[valList.length - 1];
+      const targetVal = valList.find((v) => v >= used && v <= maxNeutral) ?? maxNeutral;
+      hNeeded = Math.max(0, targetVal - used);
+    }
+    if (hNeeded === 0) continue;
+
+    // Collect neighbor unit vectors from heavy atom i
+    const nbs = adj[i].map((e) => {
+      const nb = atoms[e.v];
+      return normalizeVec({ x: nb.x - a.x, y: nb.y - a.y, z: nb.z - a.z });
+    });
+    const isPlanar = Boolean(a.aromatic) || adj[i].some((e) => e.order >= 1.5);
+    const k = nbs.length;
+
+    if (k === 0) {
+      const dirs = [
+        { x: 0, y: 0, z: 1 },
+        { x: 0.943, y: 0, z: -0.333 },
+        { x: -0.471, y: 0.816, z: -0.333 },
+        { x: -0.471, y: -0.816, z: -0.333 },
+      ];
+      for (let h = 0; h < hNeeded; h++) pushH(i, dirs[h % dirs.length]);
+    } else if (k === 1) {
+      const d0 = nbs[0];
+      const u1 = orthoUnit(d0);
+      const u2 = normalizeVec(crossVec(d0, u1));
+      if (hNeeded === 1) {
+        if (a.element === 'O') {
+          // Bent hydroxyl/acid O-H (~109.5°)
+          pushH(i, { x: -d0.x * 0.333 + u1.x * 0.943, y: -d0.y * 0.333 + u1.y * 0.943, z: -d0.z * 0.333 + u1.z * 0.943 });
+        } else if (isPlanar) {
+          pushH(i, { x: -d0.x, y: -d0.y, z: -d0.z });
+        } else {
+          pushH(i, { x: -d0.x * 0.333 + u1.x * 0.943, y: -d0.y * 0.333 + u1.y * 0.943, z: -d0.z * 0.333 + u1.z * 0.943 });
+        }
+      } else if (hNeeded === 2) {
+        if (isPlanar) {
+          pushH(i, { x: -d0.x * 0.5 + u1.x * 0.866, y: -d0.y * 0.5 + u1.y * 0.866, z: -d0.z * 0.5 + u1.z * 0.866 });
+          pushH(i, { x: -d0.x * 0.5 - u1.x * 0.866, y: -d0.y * 0.5 - u1.y * 0.866, z: -d0.z * 0.5 - u1.z * 0.866 });
+        } else {
+          pushH(i, { x: -d0.x * 0.333 + u1.x * 0.816 + u2.x * 0.471, y: -d0.y * 0.333 + u1.y * 0.816 + u2.y * 0.471, z: -d0.z * 0.333 + u1.z * 0.816 + u2.z * 0.471 });
+          pushH(i, { x: -d0.x * 0.333 - u1.x * 0.816 + u2.x * 0.471, y: -d0.y * 0.333 - u1.y * 0.816 + u2.y * 0.471, z: -d0.z * 0.333 - u1.z * 0.816 + u2.z * 0.471 });
+        }
+      } else {
+        // Tetrahedral methyl (-CH3) or -NH3+: 3 hydrogens spaced 120° around -d0
+        for (let h = 0; h < hNeeded; h++) {
+          const phi = (h * 2 * Math.PI) / hNeeded;
+          const c = Math.cos(phi), s = Math.sin(phi);
+          pushH(i, {
+            x: -d0.x * 0.333 + 0.943 * (c * u1.x + s * u2.x),
+            y: -d0.y * 0.333 + 0.943 * (c * u1.y + s * u2.y),
+            z: -d0.z * 0.333 + 0.943 * (c * u1.z + s * u2.z),
+          });
+        }
+      }
+    } else if (k === 2) {
+      const bis = normalizeVec({ x: -(nbs[0].x + nbs[1].x), y: -(nbs[0].y + nbs[1].y), z: -(nbs[0].z + nbs[1].z) });
+      if (hNeeded === 1) {
+        pushH(i, bis);
+      } else {
+        // Tetrahedral CH2: plane normal = nbs[0] x nbs[1]
+        let nrm = crossVec(nbs[0], nbs[1]);
+        if (Math.hypot(nrm.x, nrm.y, nrm.z) < 1e-4) nrm = orthoUnit(bis);
+        else nrm = normalizeVec(nrm);
+        const s = 0.816, c = 0.577;
+        pushH(i, { x: bis.x * c + nrm.x * s, y: bis.y * c + nrm.y * s, z: bis.z * c + nrm.z * s });
+        pushH(i, { x: bis.x * c - nrm.x * s, y: bis.y * c - nrm.y * s, z: bis.z * c - nrm.z * s });
+      }
+    } else if (k === 3) {
+      const sum = { x: -(nbs[0].x + nbs[1].x + nbs[2].x), y: -(nbs[0].y + nbs[1].y + nbs[2].y), z: -(nbs[0].z + nbs[1].z + nbs[2].z) };
+      const len = Math.hypot(sum.x, sum.y, sum.z);
+      const dir = len > 0.15 ? normalizeVec(sum) : orthoUnit(nbs[0]);
+      for (let h = 0; h < hNeeded; h++) {
+        pushH(i, h === 0 ? dir : { x: -dir.x, y: -dir.y, z: -dir.z });
+      }
+    }
+  }
+
+  // Light steric clash polish on newly added H atoms (keeping heavy atoms fixed)
+  for (let step = 0; step < 30; step++) {
+    for (const hInfo of addedHIndices) {
+      const hAtom = atoms[hInfo.hIdx];
+      const pAtom = atoms[hInfo.parentIdx];
+      let fx = 0, fy = 0, fz = 0;
+      for (let j = 0; j < atoms.length; j++) {
+        if (j === hInfo.hIdx || j === hInfo.parentIdx) continue;
+        const dx = hAtom.x - atoms[j].x;
+        const dy = hAtom.y - atoms[j].y;
+        const dz = hAtom.z - atoms[j].z;
+        const d = Math.hypot(dx, dy, dz) || 1e-4;
+        const minD = atoms[j].element === 'H' ? 1.65 : 1.95;
+        if (d < minD) {
+          const push = (0.08 * (minD - d)) / d;
+          fx += push * dx; fy += push * dy; fz += push * dz;
+        }
+      }
+      if (fx !== 0 || fy !== 0 || fz !== 0) {
+        const vx = hAtom.x + fx - pAtom.x;
+        const vy = hAtom.y + fy - pAtom.y;
+        const vz = hAtom.z + fz - pAtom.z;
+        const u = normalizeVec({ x: vx, y: vy, z: vz });
+        hAtom.x = Number((pAtom.x + u.x * hInfo.targetLen).toFixed(3));
+        hAtom.y = Number((pAtom.y + u.y * hInfo.targetLen).toFixed(3));
+        hAtom.z = Number((pAtom.z + u.z * hInfo.targetLen).toFixed(3));
+      }
+    }
+  }
+
+  // Clean helper-only flags from atom objects
+  const cleanAtoms = atoms.map((a) => ({
+    element: a.element,
+    ...(a.aromatic ? { aromatic: true } : {}),
+    x: a.x,
+    y: a.y,
+    z: a.z,
+    radius: a.radius,
+    color: a.color,
+  }));
+  return { atoms: cleanAtoms, bonds, bondOrders, addedH };
+}
+
+/**
+ * Hydrate built-in organic benchmarks (Aspirin 21 atoms, Caffeine 24, Paracetamol 20)
+ * so every benchmark has explicit hydrogens for both the 3D viewer and PySCF.
+ */
+(function hydrateOrganicBenchmarks() {
+  for (const key of ['Aspirin', 'Caffeine', 'Paracetamol']) {
+    const mol = BENCHMARK_MOLECULES[key];
+    if (!mol || mol.atoms.some((a) => a.element === 'H')) continue;
+    const hydrated = addExplicitHydrogens(mol.atoms, mol.bonds, mol.bondOrders);
+    mol.atoms = hydrated.atoms;
+    mol.bonds = hydrated.bonds;
+    mol.bondOrders = hydrated.bondOrders;
+  }
+})();
+
 /**
  * OpenSMILES Parser & 3D Conformer Builder: parses branches, rings (%NN / 1-9),
  * bond orders (-, =, #, :), aromatic lowercase atoms, bracket charges/H, and builds relaxed 3D coordinates.
@@ -2648,15 +2867,37 @@ export function parseSmilesToMolecule(smiles, options = {}) {
   const bindingAffinity_kcal_mol = Number(Math.max(-14.5, Math.min(-1.5, -2.4 - polarCount * 0.85 - Math.min(12, carbonCount) * 0.34)).toFixed(2));
   const bindingKd_nM = Math.max(1, Math.round(Math.exp((bindingAffinity_kcal_mol * 1000) / (1.987 * 298.15)) * 1e9));
 
-  // Strip helper-only keys if needed cleanly (keep aromatic boolean for downstream physics!)
-  const cleanAtoms = atoms.map(a => ({
+  // Add explicit 3D hydrogens so both the 3D viewer and PySCF receive the full molecule
+  let finalAtoms = atoms.map((a) => ({
     element: a.element,
     aromatic: a.aromatic,
     x: a.x,
     y: a.y,
     z: a.z,
     radius: a.radius,
-    color: a.color
+    color: a.color,
+  }));
+  let finalBonds = bonds;
+  let finalBondOrders = bondOrders;
+  let addedHCount = 0;
+
+  if (options.addHs !== false) {
+    const hydrated = addExplicitHydrogens(atoms, bonds, bondOrders);
+    finalAtoms = hydrated.atoms;
+    finalBonds = hydrated.bonds;
+    finalBondOrders = hydrated.bondOrders;
+    addedHCount = hydrated.addedH;
+  }
+
+  // Re-center after explicit hydrogen placement
+  const rcx = finalAtoms.reduce((s, a) => s + a.x, 0) / finalAtoms.length;
+  const rcy = finalAtoms.reduce((s, a) => s + a.y, 0) / finalAtoms.length;
+  const rcz = finalAtoms.reduce((s, a) => s + a.z, 0) / finalAtoms.length;
+  const cleanAtoms = finalAtoms.map((a) => ({
+    ...a,
+    x: Number((a.x - rcx).toFixed(3)),
+    y: Number((a.y - rcy).toFixed(3)),
+    z: Number((a.z - rcz).toFixed(3)),
   }));
 
   return {
@@ -2674,7 +2915,7 @@ export function parseSmilesToMolecule(smiles, options = {}) {
     taperedQubits,
     qubits: activeOrbitals * 2,
     hfState: '|' + '1'.repeat(activeElectrons) + '0'.repeat(Math.max(0, taperedQubits - activeElectrons)) + '⟩',
-    description: `Constructed from SMILES: ${cleanSmiles} (${formula}, ${atoms.length} heavy atoms, ${implicitHCount} implicit H). Active space isolated to CAS(${activeElectrons},${activeOrbitals}).`,
+    description: `Constructed from SMILES: ${cleanSmiles} (${formula}, ${cleanAtoms.length} atoms total: ${atoms.length} heavy + ${addedHCount || implicitHCount} H). Active space isolated to CAS(${activeElectrons},${activeOrbitals}).`,
     homoLumoGap_eV,
     dipole_Debye,
     fciGroundEnergy_Ha: estimatedFci,
@@ -2683,8 +2924,8 @@ export function parseSmilesToMolecule(smiles, options = {}) {
     bindingAffinity_kcal_mol,
     bindingKd_nM,
     atoms: cleanAtoms,
-    bonds,
-    bondOrders,
+    bonds: finalBonds,
+    bondOrders: finalBondOrders,
     isCustom: true
   };
 }

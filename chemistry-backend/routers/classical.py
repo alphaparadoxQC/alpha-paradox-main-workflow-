@@ -25,8 +25,17 @@ def run_hf(data: HfInput):
         raise HTTPException(status_code=400, detail="Invalid SMILES string.")
         
     mol_rdkit = Chem.AddHs(mol_rdkit)
-    AllChem.EmbedMolecule(mol_rdkit, randomSeed=42)
-    AllChem.MMFFOptimizeMolecule(mol_rdkit)
+    params = AllChem.ETKDGv3()
+    params.randomSeed = 42
+    if AllChem.EmbedMolecule(mol_rdkit, params) != 0:
+        AllChem.EmbedMolecule(mol_rdkit, randomSeed=42)
+    try:
+        if AllChem.MMFFHasAllMoleculeParams(mol_rdkit):
+            AllChem.MMFFOptimizeMolecule(mol_rdkit)
+        else:
+            AllChem.UFFOptimizeMolecule(mol_rdkit)
+    except Exception:
+        pass
     
     # Convert to PySCF format
     atom_str = ""

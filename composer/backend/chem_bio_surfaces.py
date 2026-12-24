@@ -261,7 +261,29 @@ def _mo_label(idx: int, homo_idx: int) -> str:
     return f"LUMO+{diff - 1}"
 
 
+def _bond_angle_deg(a: Dict[str, Any], vertex: Dict[str, Any], b: Dict[str, Any]) -> float:
+    """Return angle ∠a–vertex–b in degrees."""
+    ux, uy, uz = a["x"] - vertex["x"], a["y"] - vertex["y"], a["z"] - vertex["z"]
+    vx, vy, vz = b["x"] - vertex["x"], b["y"] - vertex["y"], b["z"] - vertex["z"]
+    lu = math.sqrt(ux * ux + uy * uy + uz * uz)
+    lv = math.sqrt(vx * vx + vy * vy + vz * vz)
+    if lu < 1e-8 or lv < 1e-8:
+        return 0.0
+    cos_theta = max(-1.0, min(1.0, (ux * vx + uy * vy + uz * vz) / (lu * lv)))
+    return math.degrees(math.acos(cos_theta))
+
+
 def _detect_close_contacts(atoms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Detect strict D–H···A hydrogen bonds and label heavy-atom contacts separately.
+
+    Hydrogen bond criteria (all required):
+      - Donor D and Acceptor A are both electronegative (N, O, F).
+      - H is covalently bonded to D.
+      - d(H···A) <= 2.5 Å (or d(D···A) <= 3.2 Å with d(H···A) <= 3.2 Å) and d(H···A) >= 1.1 Å.
+      - Angle ∠D–H···A >= 120°.
+    Any heavy-atom non-covalent proximity without explicit D–H···A geometry is labeled
+    explicitly as 'short_contact' ('Short Contact'), never 'H-bond'.
+    """
     n = len(atoms)
     bonds = set()
     for i in range(n):
@@ -281,29 +303,83 @@ def _detect_close_contacts(atoms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         adj[i].add(j)
         adj[j].add(i)
 
-    hbond_acceptors = {"N", "O", "F"}
+    en_set = {"N", "O", "F"}
     contacts: List[Dict[str, Any]] = []
+    hbond_pairs = set()
+
+    # 1. Strict explicit D–H···A hydrogen bond detection
+    for h_idx in range(n):
+        if atoms[h_idx]["element"].upper() != "H":
+            continue
+        donors = [d_idx for d_idx in adj[h_idx] if atoms[d_idx]["element"].upper() in en_set]
+        if not donors:
+            continue
+        for d_idx in donors:
+            for a_idx in range(n):
+                if a_idx == d_idx or a_idx == h_idx or a_idx in adj[h_idx]:
+                    continue
+                if atoms[a_idx]["element"].upper() not in en_set:
+                    continue
+                # Skip 1-3 geminal acceptor on same donor (e.g. O=C-O-H check only non-geminal; allow intramolecular >= 1-4)
+                if a_idx in adj[d_idx]:
+                    continue
+                d_ha = math.dist(
+                    (atoms[h_idx]["x"], atoms[h_idx]["y"], atoms[h_idx]["z"]),
+                    (atoms[a_idx]["x"], atoms[a_idx]["y"], atoms[a_idx]["z"]),
+                )
+                d_da = math.dist(
+                    (atoms[d_idx]["x"], atoms[d_idx]["y"], atoms[d_idx]["z"]),
+                    (atoms[a_idx]["x"], atoms[a_idx]["y"], atoms[a_idx]["z"]),
+                )
+                if d_ha < 1.1 or not (d_ha <= 2.5 or (d_da <= 3.2 and d_ha <= 3.2)):
+                    continue
+                angle_deg = _bond_angle_deg(atoms[d_idx], atoms[h_idx], atoms[a_idx])
+                if angle_deg < 120.0:
+                    continue
+                pair_key = (min(h_idx, a_idx), max(h_idx, a_idx))
+                if pair_key in hbond_pairs:
+                    continue
+                hbond_pairs.add(pair_key)
+                contacts.append({
+                    "i": h_idx,
+                    "j": a_idx,
+                    "donor_idx": d_idx,
+                    "h_idx": h_idx,
+                    "acceptor_idx": a_idx,
+                    "elements": f"{atoms[d_idx]['element']}-H...{atoms[a_idx]['element']}",
+                    "dist_ang": round(d_ha, 4),
+                    "da_dist_ang": round(d_da, 4),
+                    "angle_deg": round(angle_deg, 1),
+                    "kind": "H-bond",
+                    "label": "H-bond",
+                })
+
+    # 2. Heavy-atom non-covalent short contacts (NEVER labeled as H-bonds)
     for i in range(n):
         ei = atoms[i]["element"].upper()
+        if ei == "H":
+            continue
         for j in range(i + 1, n):
+            ej = atoms[j]["element"].upper()
+            if ej == "H":
+                continue
             if (i, j) in bonds or (adj[i] & adj[j]):
                 continue
-            ej = atoms[j]["element"].upper()
             d = math.dist(
                 (atoms[i]["x"], atoms[i]["y"], atoms[i]["z"]),
                 (atoms[j]["x"], atoms[j]["y"], atoms[j]["z"]),
             )
-            is_hbond = ((ei == "H" and ej in hbond_acceptors) or (ej == "H" and ei in hbond_acceptors)) and 1.4 <= d <= 2.85
-            is_short_vdw = (not is_hbond) and d <= 2.6
-            if is_hbond or is_short_vdw:
+            if d <= 2.8:
                 contacts.append({
                     "i": i,
                     "j": j,
-                    "elements": f"{atoms[i]['element']}-{atoms[j]['element']}",
+                    "elements": f"{atoms[i]['element']}...{atoms[j]['element']}",
                     "dist_ang": round(d, 4),
-                    "kind": "H-bond" if is_hbond else "close_vdw",
+                    "kind": "short_contact",
+                    "label": "Short Contact",
                 })
-    contacts.sort(key=lambda c: c["dist_ang"])
+
+    contacts.sort(key=lambda c: (0 if c["kind"] == "H-bond" else 1, c["dist_ang"]))
     return contacts[:24]
 
 
@@ -422,7 +498,10 @@ def compute_orbitals(
         "charge": eff_charge,
         "spin": eff_spin,
         "num_atoms": len(atoms),
+        "has_explicit_hydrogens": any(a["element"].upper() == "H" for a in atoms),
         "total_electrons": int(mol.nelectron),
+        "num_basis": int(mol.nao),
+        "num_occupied_mos": int(homo_idx + 1) if homo_idx >= 0 else 0,
         "scf_converged": bool(mf.converged),
         "atoms": atoms,
         "atoms_xyz": _format_xyz_text(atoms, f"{label} ({basis_norm}/{method_used})"),
@@ -733,8 +812,11 @@ def compute_relax_geometry(
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     atoms, eff_charge, eff_spin, label = _parse_atoms_input(atoms_xyz, preset, charge, spin)
-    if len(atoms) > 12:
-        raise ValueError(f"Interactive geometry relaxation is capped at 12 atoms (got {len(atoms)}).")
+    if len(atoms) > 24:
+        raise ValueError(
+            f"Interactive PySCF geometry relaxation is capped at 24 atoms (got {len(atoms)}). "
+            "Reduce molecule size or use classical force-field pre-optimization."
+        )
 
     basis_norm = _normalize_basis(basis)
     steps_limit = max(2, min(40, int(max_steps)))

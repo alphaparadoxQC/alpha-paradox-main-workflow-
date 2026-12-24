@@ -261,7 +261,16 @@ export function computeClassificationMetrics(yTrue, yPred, yScores = null) {
   const precision = Number(((tp / (tp + fp || 1)) * 100).toFixed(1));
   const recall = Number(((tp / (tp + fn || 1)) * 100).toFixed(1));
   const specificity = Number(((tn / (tn + fp || 1)) * 100).toFixed(1));
-  const f1Score = Number((((2 * (precision / 100) * (recall / 100)) / ((precision + recall) / 100 || 1)) * 100).toFixed(1));
+  const rawF1 = (tp === 0 && fp === 0 && fn === 0)
+    ? 0
+    : (2 * tp) / Math.max(1, 2 * tp + fp + fn);
+  const f1Score = Number((rawF1 * 100).toFixed(1));
+  const f1 = Number(rawF1.toFixed(4));
+
+  // Runtime consistency invariant on the exact same split arrays
+  if (n > 0 && tp + tn === n && tp > 0 && f1Score !== 100) {
+    throw new Error(`Metric consistency error: test accuracy is 100% (tp=${tp}, tn=${tn}, n=${n}) but F1=${f1Score}%.`);
+  }
 
   let rocAuc = 0.5;
   if (yScores && yScores.length === n) {
@@ -282,6 +291,7 @@ export function computeClassificationMetrics(yTrue, yPred, yScores = null) {
   }
 
   return {
+    split: 'test',
     confusionMatrix: { tp, fp, tn, fn },
     totalSamples: n,
     accuracy,
@@ -289,7 +299,9 @@ export function computeClassificationMetrics(yTrue, yPred, yScores = null) {
     recall,
     specificity,
     f1Score,
-    rocAuc
+    f1,
+    rocAuc,
+    auc: rocAuc
   };
 }
 
@@ -911,9 +923,15 @@ export function evaluateQuantumKernelClassifier(
   }
 
   return {
+    mode,
+    featureMap,
+    gamma,
+    noise,
+    lambdaReg,
     trainAcc: Number(((trainCorrect / nTr) * 100).toFixed(1)),
     testAcc: nTe > 0 ? Number(((testCorrect / nTe) * 100).toFixed(1)) : Number(((trainCorrect / nTr) * 100).toFixed(1)),
     trainLoss: Number((totalLoss / nTr).toFixed(4)),
+    y_train: [...y_train],
     y_pred,
     y_scores,
     alpha,
@@ -922,6 +940,73 @@ export function evaluateQuantumKernelClassifier(
     trainRdms,
     numQubits: qCount
   };
+}
+
+/**
+ * Single shared post-training prediction pipeline for VQC, PQK, and QSVC.
+ * Guarantees canonical sign alignment across metrics, inference, and 2D contour plot:
+ *   score >= 0  <=>  prob >= 0.5  <=>  predClass === 1 (Orange)
+ *   score <  0  <=>  prob <  0.5  <=>  predClass === 0 (Cyan/Blue)
+ */
+export function predictQuantumModelPoint(xPoint, modelConfig) {
+  const {
+    modelFamily = 'vqc',
+    featureMap = 'zz',
+    numQubits = 2,
+    noise = 0,
+    params = [],
+    layers = 2,
+    entanglement = 'linear',
+    kernelModel = null,
+  } = modelConfig || {};
+
+  const qCount = clampBrowserQubits(numQubits || (xPoint?.length || 2), 8);
+  const pt = Array.from({ length: qCount }, (_, q) => Number(xPoint?.[q] ?? 0));
+
+  if (modelFamily === 'vqc') {
+    const enc = encodeFeatures(pt, featureMap, qCount);
+    const st = applyAnsatz(enc, params, layers, entanglement, qCount);
+    const z = measureExpectationZ(st, noise, qCount);
+    const prob = Math.max(0, Math.min(1, (z + 1) / 2));
+    return { score: z, prob, predClass: prob >= 0.5 ? 1 : 0 };
+  }
+
+  if (!kernelModel || !Array.isArray(kernelModel.alpha) || kernelModel.alpha.length === 0) {
+    return { score: 0, prob: 0.5, predClass: 0 };
+  }
+
+  const kQ = kernelModel.numQubits || qCount;
+  const kPt = Array.from({ length: kQ }, (_, q) => Number(xPoint?.[q] ?? 0));
+  const kFm = kernelModel.featureMap || featureMap;
+  const kGamma = typeof kernelModel.gamma === 'number' ? kernelModel.gamma : 1.4;
+  const kNoise = typeof kernelModel.noise === 'number' ? kernelModel.noise : noise;
+  const kMode = kernelModel.mode || modelFamily;
+
+  const statePt = encodeFeatures(kPt, kFm, kQ);
+  let predVal = 0;
+
+  if (kMode === 'pqk' && Array.isArray(kernelModel.trainRdms)) {
+    const rdmPt = Array.from({ length: kQ }, (_, q) => computeReducedDensityMatrix1Q_NQ(statePt, q, kQ));
+    for (let j = 0; j < kernelModel.alpha.length; j++) {
+      let dSum = 0;
+      for (let q = 0; q < kQ; q++) {
+        dSum += rdmDistSq(rdmPt[q], kernelModel.trainRdms[j][q]);
+      }
+      const raw = Math.exp(-kGamma * dSum);
+      const kVal = kNoise > 0 ? raw * (1 - kNoise * 0.4) : raw;
+      predVal += kernelModel.alpha[j] * kVal;
+    }
+  } else if (Array.isArray(kernelModel.trainStates)) {
+    for (let j = 0; j < kernelModel.alpha.length; j++) {
+      const ov = innerProduct(statePt, kernelModel.trainStates[j]);
+      const fid = ov.re * ov.re + ov.im * ov.im;
+      const kVal = kNoise > 0 ? fid * (1 - kNoise * 0.4) : fid;
+      predVal += kernelModel.alpha[j] * kVal;
+    }
+  }
+
+  const prob = Math.max(1e-6, Math.min(1 - 1e-6, 1 / (1 + Math.exp(-3.5 * predVal))));
+  return { score: predVal, prob, predClass: predVal >= 0 ? 1 : 0 };
 }
 
 export function computeBarrenPlateauVariance(numTrials = 30, featureMap = 'zz', entanglement = 'linear', numQubits = 4, seed = 2026) {

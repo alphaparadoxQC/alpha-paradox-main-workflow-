@@ -318,20 +318,85 @@ function computeDipoleDebye(atoms, chargeObjs) {
   };
 }
 
+function bondAngleDeg(a, vertex, b) {
+  const ux = a.x - vertex.x, uy = a.y - vertex.y, uz = a.z - vertex.z;
+  const vx = b.x - vertex.x, vy = b.y - vertex.y, vz = b.z - vertex.z;
+  const lu = Math.hypot(ux, uy, uz);
+  const lv = Math.hypot(vx, vy, vz);
+  if (lu < 1e-8 || lv < 1e-8) return 0;
+  const cosT = Math.max(-1, Math.min(1, (ux * vx + uy * vy + uz * vz) / (lu * lv)));
+  return (Math.acos(cosT) * 180) / Math.PI;
+}
+
+function countSto3gBasisFunctions(atoms) {
+  let total = 0;
+  for (const a of atoms) {
+    const z = getEl(a.element).z;
+    if (z <= 2) total += 1;       // 1s
+    else if (z <= 10) total += 5; // 1s, 2s, 2p
+    else if (z <= 18) total += 9; // + 3s, 3p
+    else if (z <= 36) total += 18; // + 4s, 3d, 4p
+    else total += 27;
+  }
+  return total;
+}
+
 function detectCloseContacts(atoms, bonds) {
   const n = atoms.length;
   const bonded = new Set();
   const adj = Array.from({ length: n }, () => new Set());
   for (const b of bonds) {
-    bonded.add(`${b.i}-${b.j}`);
-    bonded.add(`${b.j}-${b.i}`);
-    adj[b.i].add(b.j);
-    adj[b.j].add(b.i);
+    const u = Array.isArray(b) ? b[0] : b.i;
+    const v = Array.isArray(b) ? b[1] : b.j;
+    bonded.add(`${u}-${v}`);
+    bonded.add(`${v}-${u}`);
+    adj[u].add(v);
+    adj[v].add(u);
   }
-  const acceptors = new Set(['N', 'O', 'F']);
+  const enSet = new Set(['N', 'O', 'F']);
   const contacts = [];
+  const hbondPairs = new Set();
+
+  // 1. Strict explicit D-H...A hydrogen bond detection (N/O/F donor & acceptor, D-H bonded, angle >= 120°)
+  for (let hIdx = 0; hIdx < n; hIdx++) {
+    if (String(atoms[hIdx].element).toUpperCase() !== 'H') continue;
+    for (const dIdx of adj[hIdx]) {
+      const ed = String(atoms[dIdx].element).toUpperCase();
+      if (!enSet.has(ed)) continue;
+      for (let aIdx = 0; aIdx < n; aIdx++) {
+        if (aIdx === dIdx || aIdx === hIdx || adj[hIdx].has(aIdx) || adj[dIdx].has(aIdx)) continue;
+        const ea = String(atoms[aIdx].element).toUpperCase();
+        if (!enSet.has(ea)) continue;
+        const dHA = Math.hypot(atoms[aIdx].x - atoms[hIdx].x, atoms[aIdx].y - atoms[hIdx].y, atoms[aIdx].z - atoms[hIdx].z);
+        const dDA = Math.hypot(atoms[aIdx].x - atoms[dIdx].x, atoms[aIdx].y - atoms[dIdx].y, atoms[aIdx].z - atoms[dIdx].z);
+        if (dHA < 1.1 || !(dHA <= 2.5 || (dDA <= 3.2 && dHA <= 3.2))) continue;
+        const angle = bondAngleDeg(atoms[dIdx], atoms[hIdx], atoms[aIdx]);
+        if (angle < 120) continue;
+        const key = `${Math.min(hIdx, aIdx)}-${Math.max(hIdx, aIdx)}`;
+        if (hbondPairs.has(key)) continue;
+        hbondPairs.add(key);
+        contacts.push({
+          i: hIdx,
+          j: aIdx,
+          donor_idx: dIdx,
+          h_idx: hIdx,
+          acceptor_idx: aIdx,
+          elements: `${atoms[dIdx].element}-H...${atoms[aIdx].element}`,
+          dist_ang: Number(dHA.toFixed(4)),
+          da_dist_ang: Number(dDA.toFixed(4)),
+          angle_deg: Number(angle.toFixed(1)),
+          kind: 'H-bond',
+          label: 'H-bond',
+        });
+      }
+    }
+  }
+
+  // 2. Heavy-atom non-covalent short contacts (NEVER labeled as H-bonds)
   for (let i = 0; i < n; i++) {
+    if (String(atoms[i].element).toUpperCase() === 'H') continue;
     for (let j = i + 1; j < n; j++) {
+      if (String(atoms[j].element).toUpperCase() === 'H') continue;
       if (bonded.has(`${i}-${j}`)) continue;
       let geminal = false;
       for (const nb of adj[i]) {
@@ -339,21 +404,18 @@ function detectCloseContacts(atoms, bonds) {
       }
       if (geminal) continue;
       const d = Math.hypot(atoms[j].x - atoms[i].x, atoms[j].y - atoms[i].y, atoms[j].z - atoms[i].z);
-      const ei = atoms[i].element;
-      const ej = atoms[j].element;
-      const isHbond = ((ei === 'H' && acceptors.has(ej)) || (ej === 'H' && acceptors.has(ei))) && d >= 1.4 && d <= 2.85;
-      const isVdw = !isHbond && d <= 2.6;
-      if (isHbond || isVdw) {
+      if (d <= 2.8) {
         contacts.push({
           i, j,
-          elements: `${ei}-${ej}`,
+          elements: `${atoms[i].element}...${atoms[j].element}`,
           dist_ang: Number(d.toFixed(4)),
-          kind: isHbond ? 'H-bond' : 'close_vdw',
+          kind: 'short_contact',
+          label: 'Short Contact',
         });
       }
     }
   }
-  contacts.sort((a, b) => a.dist_ang - b.dist_ang);
+  contacts.sort((a, b) => (a.kind === 'H-bond' ? 0 : 1) - (b.kind === 'H-bond' ? 0 : 1) || a.dist_ang - b.dist_ang);
   return contacts.slice(0, 24);
 }
 
@@ -538,39 +600,42 @@ export function runOrbitalsFallback({ atoms, atoms_xyz, preset = 'H2O', basis = 
   // Real geometry-based partial charges, dipole, close contacts, and approximate valence levels
   const bonds = inferBonds(parsedAtoms);
   const totalElectrons = Math.max(1, parsedAtoms.reduce((s, a) => s + getEl(a.element).z, 0) - Number(charge || 0));
+  const numBasis = countSto3gBasisFunctions(parsedAtoms);
+  const numOccTotal = Math.max(1, Math.ceil(totalElectrons / 2));
+  const homoIdxReal = numOccTotal - 1;
   const charges = estimatePartialCharges(parsedAtoms, bonds, charge);
   const dipole = computeDipoleDebye(parsedAtoms, charges);
   const closeContacts = detectCloseContacts(parsedAtoms, bonds);
 
-  // Build compact honest valence-orbital estimate window around HOMO/LUMO
+  // Build exact MO count table in STO-3G (e.g. Aspirin C9H8O4 -> 73 MOs, 47 occupied, HOMO #47)
   const isMetalCluster = parsedAtoms.some((a) => ['Fe', 'Cu', 'Zn'].includes(a.element));
   const avgEn = parsedAtoms.reduce((s, a) => s + (getEl(a.element).en || 2.2), 0) / Math.max(1, parsedAtoms.length);
   const baseHomoEv = isMetalCluster ? -6.2 : -Math.max(7.2, Math.min(15.5, avgEn * 3.85));
   const gapEv = isMetalCluster ? 1.95 : Math.max(4.5, Math.min(16.0, 2.5 + avgEn * 2.1));
 
-  const nOccShow = Math.min(4, Math.max(1, Math.floor(totalElectrons / 2)));
-  const nVirtShow = 3;
+  const nVirtTotal = Math.max(0, numBasis - numOccTotal);
   const moTable = [];
-  let idx = 0;
-  for (let i = nOccShow - 1; i >= 0; i--) {
-    const eEv = baseHomoEv - i * (isMetalCluster ? 0.65 : 1.8);
+  for (let i = 0; i < numOccTotal; i++) {
+    const distFromHomo = homoIdxReal - i;
+    const eEv = baseHomoEv - distFromHomo * (isMetalCluster ? 0.65 : 1.15);
+    const isOddHalf = totalElectrons % 2 === 1 && i === homoIdxReal;
     moTable.push({
-      index: idx++,
-      label: i === 0 ? 'HOMO' : `HOMO-${i}`,
+      index: i,
+      label: distFromHomo === 0 ? 'HOMO' : `HOMO-${distFromHomo}`,
       spin: 'both',
       energy_ha: Number((eEv / HA_TO_EV).toFixed(6)),
       energy_ev: Number(eEv.toFixed(4)),
-      occ: 2.0,
-      status_pct: 100.0,
+      occ: isOddHalf ? 1.0 : 2.0,
+      status_pct: isOddHalf ? 50.0 : 100.0,
     });
   }
-  const homoIdx = moTable.length - 1;
-  const lumoIdx = moTable.length;
-  for (let i = 0; i < nVirtShow; i++) {
-    const eEv = baseHomoEv + gapEv + i * (isMetalCluster ? 0.85 : 2.1);
+  const homoIdx = homoIdxReal;
+  const lumoIdx = nVirtTotal > 0 ? numOccTotal : -1;
+  for (let j = 0; j < nVirtTotal; j++) {
+    const eEv = baseHomoEv + gapEv + j * (isMetalCluster ? 0.85 : 1.35);
     moTable.push({
-      index: idx++,
-      label: i === 0 ? 'LUMO' : `LUMO+${i}`,
+      index: numOccTotal + j,
+      label: j === 0 ? 'LUMO' : `LUMO+${j}`,
       spin: 'both',
       energy_ha: Number((eEv / HA_TO_EV).toFixed(6)),
       energy_ev: Number(eEv.toFixed(4)),
@@ -585,12 +650,15 @@ export function runOrbitalsFallback({ atoms, atoms_xyz, preset = 'H2O', basis = 
     browser_fallback: true,
     scf_converged: true,
     label: hasCustomAtoms ? `${parsedAtoms.map((a) => a.element).join('')} (${parsedAtoms.length} atoms)` : preset,
-    basis: basis || 'estimate',
+    basis: basis || 'sto-3g',
     method: method || 'Estimate',
     charge: Number(charge || 0),
     spin: 0,
     num_atoms: parsedAtoms.length,
+    has_explicit_hydrogens: parsedAtoms.some((a) => String(a.element).toUpperCase() === 'H'),
     total_electrons: totalElectrons,
+    num_basis: numBasis,
+    num_occupied_mos: numOccTotal,
     atoms: parsedAtoms,
     atoms_xyz: formatXyz(parsedAtoms, 'Offline geometry estimate'),
     mo_table: moTable,

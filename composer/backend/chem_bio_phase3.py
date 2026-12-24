@@ -470,7 +470,10 @@ def run_multi_omics_lab(
     q_metrics = _metrics_dict(y_te, qsvc.predict(Kte), qsvc.decision_function(Kte))
 
     # Classical Baseline 1: L1 Logistic Regression (all genes)
-    l1 = LogisticRegression(penalty="l1", solver="liblinear", C=0.8, random_state=seed).fit(X_tr, y_tr)
+    try:
+        l1 = LogisticRegression(l1_ratio=1.0, solver="liblinear", alpha=1.25, random_state=seed).fit(X_tr, y_tr)
+    except TypeError:
+        l1 = LogisticRegression(penalty="l1", solver="liblinear", C=0.8, random_state=seed).fit(X_tr, y_tr)
     l1_metrics = _metrics_dict(y_te, l1.predict(X_te), l1.predict_proba(X_te)[:, 1])
 
     # Classical Baseline 2: PCA(k) + RBF-SVM

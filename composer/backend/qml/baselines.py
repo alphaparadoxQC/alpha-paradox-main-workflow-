@@ -46,12 +46,21 @@ def compute_binary_or_multi_metrics(
     is_binary = len(labels) <= 2
     average = "binary" if is_binary else "macro"
 
+    acc_val = round(float(accuracy_score(y_true_arr, y_pred_arr)), 4)
+    f1_val = round(float(f1_score(y_true_arr, y_pred_arr, average=average, zero_division=0)), 4)
+    # Runtime sanity check: if accuracy is 100% on a split with positive examples, F1 must also be 100%
+    if len(y_true_arr) > 0 and acc_val == 1.0:
+        if (not is_binary or np.any(y_true_arr == 1)) and f1_val != 1.0:
+            raise RuntimeError(
+                f"Metric consistency error: accuracy={acc_val} but f1={f1_val} on the same split."
+            )
+
     metrics: Dict[str, Any] = {
         "scale": "0-1",
-        "accuracy": round(float(accuracy_score(y_true_arr, y_pred_arr)), 4),
+        "accuracy": acc_val,
         "precision": round(float(precision_score(y_true_arr, y_pred_arr, average=average, zero_division=0)), 4),
         "recall": round(float(recall_score(y_true_arr, y_pred_arr, average=average, zero_division=0)), 4),
-        "f1": round(float(f1_score(y_true_arr, y_pred_arr, average=average, zero_division=0)), 4),
+        "f1": f1_val,
         "confusion_matrix": confusion_matrix(y_true_arr, y_pred_arr).tolist(),
         "labels": [int(lbl) for lbl in labels],
         "roc_auc": None,

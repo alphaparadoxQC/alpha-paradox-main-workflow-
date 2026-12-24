@@ -25,8 +25,17 @@ def parse_smiles(data: SmilesInput):
     mol = Chem.AddHs(mol)
     
     # Generate 3D coordinates
-    AllChem.EmbedMolecule(mol, randomSeed=42)
-    AllChem.MMFFOptimizeMolecule(mol)
+    params = AllChem.ETKDGv3()
+    params.randomSeed = 42
+    if AllChem.EmbedMolecule(mol, params) != 0:
+        AllChem.EmbedMolecule(mol, randomSeed=42)
+    try:
+        if AllChem.MMFFHasAllMoleculeParams(mol):
+            AllChem.MMFFOptimizeMolecule(mol)
+        else:
+            AllChem.UFFOptimizeMolecule(mol)
+    except Exception:
+        pass
     
     atoms = []
     bonds = []

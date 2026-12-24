@@ -40,8 +40,17 @@ def _parse_molecule(smiles: str):
     if not mol:
         return None, None, None
     mol = Chem.AddHs(mol)
-    AllChem.EmbedMolecule(mol, randomSeed=42)
-    AllChem.MMFFOptimizeMolecule(mol)
+    params = AllChem.ETKDGv3()
+    params.randomSeed = 42
+    if AllChem.EmbedMolecule(mol, params) != 0:
+        AllChem.EmbedMolecule(mol, randomSeed=42)
+    try:
+        if AllChem.MMFFHasAllMoleculeParams(mol):
+            AllChem.MMFFOptimizeMolecule(mol)
+        else:
+            AllChem.UFFOptimizeMolecule(mol)
+    except Exception:
+        pass
 
     atoms = []
     coordinates = []

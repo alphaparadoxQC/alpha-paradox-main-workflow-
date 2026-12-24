@@ -249,16 +249,81 @@ function SingleCanvasPane({
       });
     }
 
+    const activeBonds = bonds && bonds.length ? bonds : inferBondsFromAtoms(centered);
+    const hasExplicitHydrogens = centered.some((a) => String(a.element || '').toUpperCase() === 'H');
+    const enSet = new Set(['N', 'O', 'F']);
+    const bondAdj = Array.from({ length: centered.length }, () => new Set());
+    activeBonds.forEach(([u, v]) => {
+      if (bondAdj[u] && bondAdj[v]) {
+        bondAdj[u].add(v);
+        bondAdj[v].add(u);
+      }
+    });
+    const isStrictHBondPair = (idxA, idxB, cc) => {
+      if (!viewConfig.showHydrogens || !hasExplicitHydrogens) return false;
+      const a = centered[idxA];
+      const b = centered[idxB];
+      if (!a || !b) return false;
+      const ea = String(a.element || '').toUpperCase();
+      const eb = String(b.element || '').toUpperCase();
+      // Must be explicit H <-> electronegative acceptor (N, O, F)
+      let hIdx = -1, accIdx = -1;
+      if (ea === 'H' && enSet.has(eb)) { hIdx = idxA; accIdx = idxB; }
+      else if (eb === 'H' && enSet.has(ea)) { hIdx = idxB; accIdx = idxA; }
+      else return false;
+      const hAtom = centered[hIdx];
+      const accAtom = centered[accIdx];
+      // Verify donor D in {N, O, F} is covalently bonded to H
+      const donors = [];
+      if (typeof cc?.donor_idx === 'number' && bondAdj[hIdx]?.has(cc.donor_idx)) {
+        const ed = String(centered[cc.donor_idx]?.element || '').toUpperCase();
+        if (enSet.has(ed)) donors.push(cc.donor_idx);
+      }
+      if (donors.length === 0) {
+        bondAdj[hIdx]?.forEach((nb) => {
+          const ed = String(centered[nb]?.element || '').toUpperCase();
+          if (enSet.has(ed)) donors.push(nb);
+        });
+      }
+      if (donors.length === 0) return false;
+      const dHA = Math.hypot(accAtom.x - hAtom.x, accAtom.y - hAtom.y, accAtom.z - hAtom.z);
+      if (dHA < 1.1) return false;
+      return donors.some((dIdx) => {
+        if (dIdx === accIdx || bondAdj[dIdx]?.has(accIdx) || bondAdj[hIdx]?.has(accIdx)) return false;
+        const dAtom = centered[dIdx];
+        const dDA = Math.hypot(accAtom.x - dAtom.x, accAtom.y - dAtom.y, accAtom.z - dAtom.z);
+        if (!(dHA <= 2.5 || (dDA <= 3.2 && dHA <= 3.2))) return false;
+        const ux = dAtom.x - hAtom.x, uy = dAtom.y - hAtom.y, uz = dAtom.z - hAtom.z;
+        const vx = accAtom.x - hAtom.x, vy = accAtom.y - hAtom.y, vz = accAtom.z - hAtom.z;
+        const lu = Math.hypot(ux, uy, uz), lv = Math.hypot(vx, vy, vz);
+        if (lu < 1e-8 || lv < 1e-8) return false;
+        const cosT = Math.max(-1, Math.min(1, (ux * vx + uy * vy + uz * vz) / (lu * lv)));
+        const angleDeg = (Math.acos(cosT) * 180) / Math.PI;
+        return angleDeg >= 120;
+      });
+    };
+
     if (display.closeContacts && Array.isArray(closeContacts)) {
       closeContacts.forEach((cc) => {
         const a1 = projectedAtoms[cc.i];
         const a2 = projectedAtoms[cc.j];
         if (!a1 || !a2 || a1.hidden || a2.hidden) return;
-        items.push({ kind: 'contact', z: (a1.z + a2.z) * 0.5, a1, a2, cc });
+        const isValidHbond = cc.kind === 'H-bond' && isStrictHBondPair(cc.i, cc.j, cc);
+        if (cc.kind === 'H-bond' && !isValidHbond) {
+          // Hide invalid or hidden-H hydrogen bonds automatically
+          return;
+        }
+        items.push({
+          kind: 'contact',
+          z: (a1.z + a2.z) * 0.5,
+          a1,
+          a2,
+          cc: isValidHbond
+            ? { ...cc, kind: 'H-bond', label: 'H-bond' }
+            : { ...cc, kind: 'short_contact', label: 'Short Contact' },
+        });
       });
     }
-
-    const activeBonds = bonds && bonds.length ? bonds : inferBondsFromAtoms(centered);
     if (styleMode !== 'vdw') {
       activeBonds.forEach(([i, j], bi) => {
         const a1 = projectedAtoms[i];
@@ -324,19 +389,24 @@ function SingleCanvasPane({
 
       if (it.kind === 'contact') {
         const { a1, a2, cc } = it;
+        const isHbond = cc.kind === 'H-bond';
+        const tag = isHbond
+          ? `H-bond ${cc.dist_ang.toFixed(2)} Å`
+          : `Short Contact ${cc.dist_ang.toFixed(2)} Å`;
         ctx.save();
-        ctx.strokeStyle = cc.kind === 'H-bond' ? '#0284c7' : '#b45309';
+        ctx.strokeStyle = isHbond ? '#0284c7' : '#b45309';
         ctx.lineWidth = 1.5;
         ctx.setLineDash([4, 4]);
         ctx.beginPath(); ctx.moveTo(a1.px, a1.py); ctx.lineTo(a2.px, a2.py); ctx.stroke();
         const mx = (a1.px + a2.px) / 2, my = (a1.py + a2.py) / 2;
         ctx.setLineDash([]);
-        ctx.fillStyle = '#ffffff';
-        ctx.fillRect(mx - 18, my - 11, 36, 12);
-        ctx.fillStyle = cc.kind === 'H-bond' ? '#0369a1' : '#b45309';
-        ctx.font = '600 9px JetBrains Mono, monospace';
+        ctx.font = '600 8.5px JetBrains Mono, monospace';
+        const tw = ctx.measureText(tag).width + 8;
+        ctx.fillStyle = 'rgba(255,255,255,0.94)';
+        ctx.fillRect(mx - tw / 2, my - 11, tw, 12);
+        ctx.fillStyle = isHbond ? '#0369a1' : '#b45309';
         ctx.textAlign = 'center';
-        ctx.fillText(`${cc.dist_ang.toFixed(2)} Å`, mx, my - 2);
+        ctx.fillText(tag, mx, my - 2);
         ctx.restore();
         return;
       }

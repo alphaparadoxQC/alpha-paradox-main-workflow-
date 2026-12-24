@@ -231,6 +231,25 @@ class TestQmlCoreIntegrity(unittest.TestCase):
         self.assertFalse(res["is_quantum_engineered"])
         self.assertGreater(res["best_classical"]["test_accuracy"], 0.85)
 
+    def test_perfect_accuracy_matches_f1_one(self):
+        from qml.baselines import compute_binary_or_multi_metrics
+
+        y_true = np.array([0, 0, 1, 1, 0, 1, 0, 1])
+        y_pred = np.array([0, 0, 1, 1, 0, 1, 0, 1])
+        y_scores = np.array([0.05, 0.12, 0.91, 0.88, 0.08, 0.95, 0.15, 0.82])
+        m = compute_binary_or_multi_metrics(y_true, y_pred, y_scores=y_scores)
+        self.assertEqual(m["accuracy"], 1.0)
+        self.assertEqual(m["f1"], 1.0)
+        self.assertEqual(m["precision"], 1.0)
+        self.assertEqual(m["recall"], 1.0)
+        self.assertEqual(m["roc_auc"], 1.0)
+
+        # Imperfect split must yield consistent precision/recall/f1 from the same arrays
+        y_pred_bad = np.array([0, 1, 1, 1, 0, 0, 0, 1])
+        m_bad = compute_binary_or_multi_metrics(y_true, y_pred_bad)
+        self.assertAlmostEqual(m_bad["accuracy"], 0.75, places=4)
+        self.assertAlmostEqual(m_bad["f1"], 0.75, places=4)
+
 
 if __name__ == "__main__":
     unittest.main()

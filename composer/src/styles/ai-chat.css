@@ -543,9 +543,10 @@
 /* ── Chat Bubble Override ───────────────────────────────────────────── */
 .chat-bubble-ai {
   position: fixed;
-  bottom: 0.6rem;
-  left: 50%;
-  transform: translateX(-50%);
+  bottom: 48px;
+  right: 18px;
+  left: auto;
+  transform: none;
   width: 40px;
   height: 40px;
   background: transparent;
@@ -559,6 +560,7 @@
   transition: all 0.2s;
   border: none;
   overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.28);
 }
 
 .chat-bubble-logo {
@@ -569,11 +571,11 @@
 }
 
 .chat-bubble-ai:hover {
-  transform: translateX(-50%) scale(1.08);
+  transform: scale(1.08);
 }
 
 .chat-bubble-ai:active {
-  transform: translateX(-50%) scale(0.95);
+  transform: scale(0.95);
 }
 
 /* ── Responsive ─────────────────────────────────────────────────────── */

@@ -17,6 +17,7 @@ import {
   encodeFeatures,
   applyAnsatz,
   measureExpectationZ,
+  predictQuantumModelPoint,
   computeCircuitMetrics,
   computeParameterShiftGradients,
   computeQuantumNaturalGradient,
@@ -715,12 +716,17 @@ function QmlLabPageInner({ session }) {
         const y_scores = [];
         const noise = noiseMode === 'depolarizing' ? 0.05 : 0;
         for (let i = 0; i < X_test.length; i++) {
-          const enc = encodeFeatures(X_test[i], featureMap, numQubits);
-          const st = applyAnsatz(enc, currentP, layers, entanglement, numQubits);
-          const z = measureExpectationZ(st, noise);
-          const prob = Math.max(0, Math.min(1, (z + 1) / 2));
-          y_scores.push(prob);
-          y_pred.push(prob >= 0.5 ? 1 : 0);
+          const pred = predictQuantumModelPoint(X_test[i], {
+            modelFamily: 'vqc',
+            featureMap,
+            numQubits,
+            noise,
+            params: currentP,
+            layers,
+            entanglement,
+          });
+          y_scores.push(pred.prob);
+          y_pred.push(pred.predClass);
         }
         setEvalMetrics(computeClassificationMetrics(y_test, y_pred, y_scores));
         const finalTrain = stepRes.trainAcc;
@@ -743,7 +749,10 @@ function QmlLabPageInner({ session }) {
     }, 120);
   };
 
-  // Render 2D Decision Boundary Canvas with Real Quantum Circuit & Kernel Evaluations
+  // Render 2D Decision Boundary Canvas using the SINGLE shared post-training prediction pipeline
+  // Canonical color/class mapping (matches scatter dots AND metrics):
+  //   predClass === 1 (score >= 0, prob >= 0.5) => Orange (#f59e0b)
+  //   predClass === 0 (score <  0, prob <  0.5) => Cyan/Blue (#00E5FF)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas || activeTab !== 'vqc') return;
@@ -758,79 +767,92 @@ function QmlLabPageInner({ session }) {
     const cellH = height / gridSize;
     const noiseLevel = noiseMode === 'depolarizing' ? 0.05 : 0;
 
-    // Real support vector sample preparation for PQK and QSVC kernels
-    const trainSubset = kernelModel?.X_train?.length ? kernelModel.X_train : (dataset?.X ? dataset.X.slice(0, 16) : []);
-    const trainSubsetY = dataset && dataset.y ? dataset.y.slice(0, 16) : [];
-    const kernelAlpha = kernelModel?.alpha?.length === trainSubset.length ? kernelModel.alpha : null;
-    const trainRdms = (modelFamily === 'pqk' && trainSubset.length > 0)
-      ? (kernelModel?.trainRdms || trainSubset.map(x => {
-        const s = encodeFeatures(x, featureMap, numQubits);
-        return Array.from({ length: Math.min(numQubits, 8) }, (_, q) => computeReducedDensityMatrix1Q(s, q, numQubits));
-      }))
-      : null;
-    const trainStates = (modelFamily === 'qsvc' && trainSubset.length > 0)
-      ? (kernelModel?.trainStates || trainSubset.map(x => encodeFeatures(x, featureMap, numQubits)))
-      : null;
+    // Guard against rendering a stale kernelModel from a previous featureMap/model/qubit/hyperparameter run
+    const isKernelMode = modelFamily === 'pqk' || modelFamily === 'qsvc';
+    const kernelIsFresh = !isKernelMode || (
+      kernelModel &&
+      kernelModel.mode === modelFamily &&
+      kernelModel.featureMap === featureMap &&
+      kernelModel.numQubits === numQubits &&
+      kernelModel.gamma === kernelGamma &&
+      kernelModel.lambdaReg === kernelLambda &&
+      kernelModel.noise === noiseLevel &&
+      Array.isArray(kernelModel.alpha) &&
+      kernelModel.alpha.length > 0
+    );
+
+    if (isKernelMode && !kernelIsFresh) {
+      return;
+    }
+
+    // Derive plot coordinate bounds directly from dataset.X so dots and contour grid ALWAYS share axes
+    let x0Min = -1, x0Max = 1, x1Min = -1, x1Max = 1;
+    if (dataset && Array.isArray(dataset.X) && dataset.X.length > 0) {
+      let lo0 = Infinity, hi0 = -Infinity, lo1 = Infinity, hi1 = -Infinity;
+      for (const row of dataset.X) {
+        const v0 = Number(row?.[0] ?? 0);
+        const v1 = Number(row?.[1] ?? 0);
+        if (Number.isFinite(v0)) { if (v0 < lo0) lo0 = v0; if (v0 > hi0) hi0 = v0; }
+        if (Number.isFinite(v1)) { if (v1 < lo1) lo1 = v1; if (v1 > hi1) hi1 = v1; }
+      }
+      if (Number.isFinite(lo0) && Number.isFinite(hi0) && hi0 > lo0) {
+        const outsideSym = lo0 < -1.01 || hi0 > 1.01 || lo1 < -1.01 || hi1 > 1.01;
+        if (outsideSym) {
+          const pad0 = (hi0 - lo0) * 0.12 || 0.2;
+          const pad1 = (hi1 - lo1) * 0.12 || 0.2;
+          x0Min = lo0 - pad0; x0Max = hi0 + pad0;
+          x1Min = lo1 - pad1; x1Max = hi1 + pad1;
+        }
+      }
+    }
+    const span0 = Math.max(1e-6, x0Max - x0Min);
+    const span1 = Math.max(1e-6, x1Max - x1Min);
+
+    // Fix extra dimensions q >= 2 to the training mean (never arbitrary 0 if data is shifted)
+    const refX = (isKernelMode && kernelModel?.X_train?.length) ? kernelModel.X_train : (dataset?.X || []);
+    const baseVec = Array.from({ length: numQubits }, (_, q) => {
+      if (q < 2 || refX.length === 0) return 0;
+      let sum = 0;
+      for (let r = 0; r < refX.length; r++) sum += Number(refX[r]?.[q] ?? 0);
+      return sum / refX.length;
+    });
+
+    const modelCfg = {
+      modelFamily,
+      featureMap,
+      numQubits,
+      noise: noiseLevel,
+      params,
+      layers,
+      entanglement,
+      kernelModel,
+    };
 
     for (let i = 0; i < gridSize; i++) {
+      const x0 = x0Min + ((i + 0.5) / gridSize) * span0;
       for (let j = 0; j < gridSize; j++) {
-        const x0 = (i / gridSize) * 2 - 1;
-        const x1 = ((gridSize - 1 - j) / gridSize) * 2 - 1;
-        const gridPt = Array.from({ length: numQubits }, (_, q) => (q === 0 ? x0 : q === 1 ? x1 : 0));
+        // Canvas Y increases downward, so row j=0 is y_max (top) and row j=gridSize-1 is y_min (bottom)
+        const x1 = x1Max - ((j + 0.5) / gridSize) * span1;
+        const gridPt = [...baseVec];
+        gridPt[0] = x0;
+        if (numQubits > 1) gridPt[1] = x1;
 
-        let score = 0;
-        if (modelFamily === 'vqc') {
-          const enc = encodeFeatures(gridPt, featureMap, numQubits);
-          const st = applyAnsatz(enc, params, layers, entanglement, numQubits);
-          score = measureExpectationZ(st, noiseLevel, numQubits);
-        } else if (modelFamily === 'pqk' && trainRdms) {
-          const statePt = encodeFeatures(gridPt, featureMap, numQubits);
-          const rdmPt = Array.from({ length: trainRdms[0].length }, (_, q) => computeReducedDensityMatrix1Q(statePt, q, numQubits));
-          let sumKernel = 0;
-          for (let k = 0; k < trainSubset.length; k++) {
-            let dSum = 0;
-            for (let q = 0; q < rdmPt.length; q++) {
-              dSum += (rdmPt[q].rho00 - trainRdms[k][q].rho00) ** 2 +
-                (rdmPt[q].rho11 - trainRdms[k][q].rho11) ** 2 +
-                2 * ((rdmPt[q].rho01_re - trainRdms[k][q].rho01_re) ** 2 + (rdmPt[q].rho01_im - trainRdms[k][q].rho01_im) ** 2);
-            }
-            const kVal = Math.exp(-kernelGamma * dSum);
-            const weight = kernelAlpha ? kernelAlpha[k] : (trainSubsetY[k] === 1 ? 1 : -1) / (trainSubset.length * 0.35 || 1);
-            sumKernel += weight * kVal;
-          }
-          score = kernelAlpha ? -sumKernel : sumKernel;
-        } else if (trainStates) {
-          const statePt = encodeFeatures(gridPt, featureMap, numQubits);
-          let sumFid = 0;
-          for (let k = 0; k < trainSubset.length; k++) {
-            let ov_re = 0, ov_im = 0;
-            const len = Math.min(statePt.length, trainStates[k].length);
-            for (let sIdx = 0; sIdx < len; sIdx++) {
-              ov_re += statePt[sIdx].re * trainStates[k][sIdx].re + statePt[sIdx].im * trainStates[k][sIdx].im;
-              ov_im += statePt[sIdx].re * trainStates[k][sIdx].im - statePt[sIdx].im * trainStates[k][sIdx].re;
-            }
-            const fid = ov_re * ov_re + ov_im * ov_im;
-            const weight = kernelAlpha ? kernelAlpha[k] : (trainSubsetY[k] === 1 ? 1 : -1) / (trainSubset.length * 0.35 || 1);
-            sumFid += weight * fid;
-          }
-          score = kernelAlpha ? -sumFid : sumFid;
-        }
-
-        const alpha = Math.min(0.48, Math.abs(score) * 0.5 + 0.04);
-        ctx.fillStyle = score > 0
-          ? `rgba(0, 229, 255, ${alpha})`
-          : `rgba(245, 158, 11, ${alpha})`;
-        ctx.fillRect(i * cellW, j * cellH, cellW + 1, cellH + 1);
+        const { score, predClass } = predictQuantumModelPoint(gridPt, modelCfg);
+        const alpha = Math.min(0.48, Math.abs(score) * 0.5 + 0.06);
+        ctx.fillStyle = predClass === 1
+          ? `rgba(245, 158, 11, ${alpha})`
+          : `rgba(0, 229, 255, ${alpha})`;
+        ctx.fillRect(i * cellW, j * cellH, cellW + 0.8, cellH + 0.8);
       }
     }
 
     if (dataset && Array.isArray(dataset.X)) {
       dataset.X.forEach((row, idx) => {
-        const x0 = Math.max(-0.98, Math.min(0.98, Number(row?.[0] ?? 0)));
-        const x1 = Math.max(-0.98, Math.min(0.98, Number(row?.[1] ?? 0)));
-        const px = ((x0 + 1) / 2) * width;
-        const py = ((1 - x1) / 2) * height;
-        const label = dataset.y ? dataset.y[idx] : 0;
+        const x0 = Number(row?.[0] ?? 0);
+        const x1 = Number(row?.[1] ?? 0);
+        const px = Math.max(5, Math.min(width - 5, ((x0 - x0Min) / span0) * width));
+        const py = Math.max(5, Math.min(height - 5, ((x1Max - x1) / span1) * height));
+        const label = dataset.y ? (dataset.y[idx] >= 0.5 ? 1 : 0) : 0;
 
         ctx.beginPath();
         ctx.arc(px, py, 4.5, 0, 2 * Math.PI);
@@ -905,9 +927,9 @@ function QmlLabPageInner({ session }) {
     }
   ];
 
-  const currentTrainAcc = trainAccHistory[trainAccHistory.length - 1] || 54;
-  const currentTestAcc = testAccHistory[testAccHistory.length - 1] || 51;
-  const currentLoss = lossHistory[lossHistory.length - 1] || 0.69;
+  const currentTrainAcc = trainAccHistory.length > 0 ? trainAccHistory[trainAccHistory.length - 1] : 0;
+  const currentTestAcc = testAccHistory.length > 0 ? testAccHistory[testAccHistory.length - 1] : 0;
+  const currentLoss = lossHistory.length > 0 ? lossHistory[lossHistory.length - 1] : 0.693;
   const generalizationGap = Math.abs(currentTrainAcc - currentTestAcc).toFixed(1);
 
   // Toggle or paint a pixel in Quanvolution custom draw
@@ -1062,14 +1084,6 @@ function QmlLabPageInner({ session }) {
               title="Export trained model to an interactive Jupyter Notebook"
             >
               Notebook
-            </button>
-            <button
-              type="button"
-              className="qml-ide-btn"
-              onClick={handleOpenInComposer}
-              title="Open QML circuit in Quantum Composer"
-            >
-              Composer
             </button>
             <button
               type="button"
@@ -1477,10 +1491,10 @@ function QmlLabPageInner({ session }) {
               {showContourGrid && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px', fontSize: '10.5px', color: '#475569' }} className="qml-ide-mono">
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                    <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#0891b2' }} /> Class 0 Region
+                    <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#00E5FF', border: '1px solid #0f172a' }} /> Class 0 Region
                   </span>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
-                    <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#d97706' }} /> Class 1 Region
+                    <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#f59e0b', border: '1px solid #0f172a' }} /> Class 1 Region
                   </span>
                   <span>Epoch {epochs}</span>
                   <span>Train {currentTrainAcc}% / Test {currentTestAcc}%</span>
@@ -1561,10 +1575,10 @@ function QmlLabPageInner({ session }) {
                       <strong style={{ color: '#0f172a' }}>Train vs. Test Accuracy (%)</strong>
                       <span className="qml-ide-mono" style={{ color: '#047857', fontWeight: 600 }}>Δ = {generalizationGap}%</span>
                     </div>
-                    <svg viewBox="0 0 420 165" style={{ width: '100%', height: '160px', display: 'block' }}>
+                    <svg viewBox="0 0 420 180" style={{ width: '100%', height: '176px', display: 'block', overflow: 'visible' }}>
                       {(() => {
-                        const padL = 44, padR = 14, padT = 12, padB = 26;
-                        const pw = 420 - padL - padR, ph = 165 - padT - padB;
+                        const padL = 48, padR = 16, padT = 24, padB = 34;
+                        const pw = 420 - padL - padR, ph = 180 - padT - padB;
                         const tr = trainAccHistory.length ? trainAccHistory.map(Number) : [50];
                         const te = testAccHistory.length ? testAccHistory.map(Number) : [50];
                         const n = Math.max(tr.length, te.length);
@@ -1574,10 +1588,14 @@ function QmlLabPageInner({ session }) {
                         const pTe = te.map((v, i) => `${i === 0 ? 'M' : 'L'} ${gx(i).toFixed(1)} ${gy(v).toFixed(1)}`).join(' ');
                         return (
                           <>
+                            <rect x={padL + 6} y={7} width="12" height="2.5" fill="#2563eb" />
+                            <text x={padL + 22} y={11} fontSize="8.5" fill="#334155">Train ({currentTrainAcc}%)</text>
+                            <line x1={padL + 102} y1={8.5} x2={padL + 116} y2={8.5} stroke="#059669" strokeWidth="2" strokeDasharray="3 2" />
+                            <text x={padL + 120} y={11} fontSize="8.5" fill="#334155">Test ({currentTestAcc}%)</text>
                             {[0, 25, 50, 75, 100].map((tick) => (
                               <g key={tick}>
                                 <line x1={padL} y1={gy(tick)} x2={padL + pw} y2={gy(tick)} stroke="#e2e8f0" strokeWidth="1" />
-                                <text x={padL - 6} y={gy(tick) + 3} textAnchor="end" fontSize="9" fill="#64748b" fontFamily="JetBrains Mono, monospace">{tick}%</text>
+                                <text x={padL - 8} y={gy(tick) + 3.5} textAnchor="end" fontSize="9" fill="#64748b" fontFamily="JetBrains Mono, monospace">{tick}%</text>
                               </g>
                             ))}
                             <line x1={padL} y1={padT} x2={padL} y2={padT + ph} stroke="#94a3b8" />
@@ -1586,15 +1604,11 @@ function QmlLabPageInner({ session }) {
                             {te.length > 1 && <path d={pTe} fill="none" stroke="#059669" strokeWidth="2.1" strokeDasharray="5 3" />}
                             {tr.map((v, i) => <circle key={`tr-${i}`} cx={gx(i)} cy={gy(v)} r="2.8" fill="#2563eb" />)}
                             {te.map((v, i) => <circle key={`te-${i}`} cx={gx(i)} cy={gy(v)} r="2.8" fill="#059669" />)}
-                            <rect x={padL + 8} y={padT + 4} width="12" height="2.5" fill="#2563eb" />
-                            <text x={padL + 24} y={padT + 8} fontSize="8.5" fill="#334155">Train ({currentTrainAcc}%)</text>
-                            <line x1={padL + 96} y1={padT + 5.5} x2={padL + 110} y2={padT + 5.5} stroke="#059669" strokeWidth="2" strokeDasharray="3 2" />
-                            <text x={padL + 114} y={padT + 8} fontSize="8.5" fill="#334155">Test ({currentTestAcc}%)</text>
-                            <text x={padL} y={padT + ph + 14} fontSize="8.5" fill="#64748b" fontFamily="JetBrains Mono, monospace">1</text>
-                            <text x={padL + pw / 2} y={padT + ph + 20} fontSize="9" fill="#475569" textAnchor="middle">
+                            <text x={padL} y={padT + ph + 15} fontSize="8.5" fill="#64748b" fontFamily="JetBrains Mono, monospace">1</text>
+                            <text x={padL + pw / 2} y={padT + ph + 26} fontSize="9" fill="#475569" textAnchor="middle">
                               {modelFamily === 'vqc' ? 'Epoch' : 'Train Split Step (30% → 100%)'}
                             </text>
-                            <text x={padL + pw} y={padT + ph + 14} fontSize="8.5" fill="#64748b" textAnchor="end" fontFamily="JetBrains Mono, monospace">{n}</text>
+                            <text x={padL + pw} y={padT + ph + 15} fontSize="8.5" fill="#64748b" textAnchor="end" fontFamily="JetBrains Mono, monospace">{n}</text>
                           </>
                         );
                       })()}
@@ -1658,7 +1672,7 @@ function QmlLabPageInner({ session }) {
                       <table className="qml-ide-table">
                         <thead><tr><th>Model</th><th>Acc</th><th>F1</th><th>Time</th></tr></thead>
                         <tbody>
-                          <tr><td style={{ color: '#2563eb', fontWeight: 600 }}>Quantum ({modelFamily.toUpperCase()})</td><td>{currentTestAcc}%</td><td>{(currentTestAcc * 0.97).toFixed(1)}%</td><td>{vqcRuntimeMs ?? '—'}ms</td></tr>
+                          <tr><td style={{ color: '#2563eb', fontWeight: 600 }}>Quantum ({modelFamily.toUpperCase()})</td><td>{currentTestAcc}%</td><td>{evalMetrics?.f1Score != null ? `${evalMetrics.f1Score}%` : '—'}</td><td>{vqcRuntimeMs ?? '—'}ms</td></tr>
                           <tr><td>SVM (RBF)</td><td>{classicalResults?.rbf?.accuracy || '88.0'}%</td><td>{classicalResults?.rbf?.f1 || '87.5'}%</td><td>{classicalResults?.rbf?.runtime || '2.4ms'}</td></tr>
                           <tr><td>Linear / MLP</td><td>{classicalResults?.linear?.accuracy || '76.0'}%</td><td>{classicalResults?.linear?.f1 || '74.2'}%</td><td>{classicalResults?.linear?.runtime || '1.1ms'}</td></tr>
                         </tbody>
@@ -1742,12 +1756,12 @@ function QmlLabPageInner({ session }) {
                   <thead><tr><th>Metric</th><th>Value</th><th>Bar</th></tr></thead>
                   <tbody>
                     {[
-                      ['Train Acc', `${currentTrainAcc}%`, Number(currentTrainAcc), '#2563eb'],
-                      ['Test Acc', `${currentTestAcc}%`, Number(currentTestAcc), '#059669'],
-                      ['SVM (RBF)', `${classicalResults?.rbf?.accuracy ?? 88}%`, Number(classicalResults?.rbf?.accuracy ?? 88), '#0891b2'],
-                      ['Linear Base', `${classicalResults?.linear?.accuracy ?? 76}%`, Number(classicalResults?.linear?.accuracy ?? 76), '#64748b'],
-                      ['F1 Score', `${evalMetrics?.f1 ?? (currentTestAcc * 0.97).toFixed(1)}%`, Number(evalMetrics?.f1 ?? currentTestAcc * 0.97), '#7c3aed'],
-                      ['ROC-AUC', `${evalMetrics?.auc ?? '—'}`, Number(evalMetrics?.auc ?? 0) * 100, '#047857'],
+                      ['Train Acc (Train)', `${currentTrainAcc}%`, Number(currentTrainAcc), '#2563eb'],
+                      ['Test Acc (Test)', `${evalMetrics?.accuracy ?? currentTestAcc}%`, Number(evalMetrics?.accuracy ?? currentTestAcc), '#059669'],
+                      ['SVM RBF (Test)', `${classicalResults?.rbf?.accuracy ?? '—'}%`, Number(classicalResults?.rbf?.accuracy ?? 0), '#0891b2'],
+                      ['Linear Base (Test)', `${classicalResults?.linear?.accuracy ?? '—'}%`, Number(classicalResults?.linear?.accuracy ?? 0), '#64748b'],
+                      ['F1 Score (Test)', evalMetrics?.f1Score != null ? `${evalMetrics.f1Score}%` : '—', Number(evalMetrics?.f1Score ?? 0), '#7c3aed'],
+                      ['ROC-AUC (Test)', evalMetrics?.rocAuc != null ? `${evalMetrics.rocAuc}` : '—', Number(evalMetrics?.rocAuc ?? 0) * 100, '#047857'],
                     ].map(([k, v, pct, col]) => (
                       <tr key={k}>
                         <td style={{ fontFamily: 'Inter, sans-serif', color: '#334155', fontWeight: 500 }}>{k}</td>

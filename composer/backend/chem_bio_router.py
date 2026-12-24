@@ -38,12 +38,15 @@ from chem_pennylane_new import (
     run_vibronic_dynamics_lab,
     run_xas_rixs_lab,
 )
-from chem_bio_surfaces import (
-    compute_frequencies,
-    compute_orbitals,
-    compute_relax_geometry,
-    compute_surface_cube,
-)
+def _load_surfaces_module():
+    try:
+        import chem_bio_surfaces
+        return chem_bio_surfaces
+    except ImportError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=f"PySCF surfaces backend unavailable ({exc}). Install pyscf to run live SCF/cube/Hessian/BFGS calculations.",
+        ) from exc
 
 router = APIRouter(prefix="/api/chem-bio", tags=["Chem-Bio Phase 1"])
 
@@ -502,8 +505,9 @@ async def post_diff_geo_opt(req: DiffGeoOptRequest):
 
 @router.post("/orbitals")
 def post_orbitals(req: OrbitalsRequest):
+    surf = _load_surfaces_module()
     try:
-        return compute_orbitals(
+        return surf.compute_orbitals(
             atoms_xyz=req.atoms_xyz,
             preset=req.preset,
             basis=req.basis,
@@ -517,8 +521,9 @@ def post_orbitals(req: OrbitalsRequest):
 
 @router.post("/surface-cube")
 def post_surface_cube(req: SurfaceCubeRequest):
+    surf = _load_surfaces_module()
     try:
-        return compute_surface_cube(
+        return surf.compute_surface_cube(
             atoms_xyz=req.atoms_xyz,
             preset=req.preset,
             basis=req.basis,
@@ -535,8 +540,9 @@ def post_surface_cube(req: SurfaceCubeRequest):
 
 @router.post("/frequencies")
 def post_frequencies(req: FrequenciesRequest):
+    surf = _load_surfaces_module()
     try:
-        return compute_frequencies(
+        return surf.compute_frequencies(
             atoms_xyz=req.atoms_xyz,
             preset=req.preset,
             basis=req.basis,
@@ -551,8 +557,9 @@ def post_frequencies(req: FrequenciesRequest):
 
 @router.post("/relax-geometry")
 def post_relax_geometry(req: RelaxGeometryRequest):
+    surf = _load_surfaces_module()
     try:
-        return compute_relax_geometry(
+        return surf.compute_relax_geometry(
             atoms_xyz=req.atoms_xyz,
             preset=req.preset,
             basis=req.basis,

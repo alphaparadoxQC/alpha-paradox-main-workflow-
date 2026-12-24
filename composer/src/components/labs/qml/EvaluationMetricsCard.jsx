@@ -3,14 +3,16 @@ import React from 'react';
 export default function EvaluationMetricsCard({ metrics }) {
   if (!metrics) return null;
 
+  const f1Val = metrics.f1 != null
+    ? metrics.f1
+    : (metrics.f1Score != null ? metrics.f1Score / 100 : 0);
+  const aucVal = metrics.rocAuc ?? metrics.auc ?? 0;
   const {
     confusionMatrix = { tp: 0, fp: 0, tn: 0, fn: 0 },
     accuracy = 0,
     precision = 0,
     recall = 0,
     specificity = 0,
-    f1 = 0,
-    rocAuc = 0,
     totalSamples = 0
   } = metrics;
 
@@ -156,9 +158,9 @@ export default function EvaluationMetricsCard({ metrics }) {
             borderRadius: '6px',
             padding: '8px 12px'
           }}>
- <div style={{ fontSize: '0.66rem', color: 'var(--lab-text-muted)'}}>F1-SCORE (HARMONIC)</div>
+ <div style={{ fontSize: '0.66rem', color: 'var(--lab-text-muted)'}}>F1-SCORE (TEST)</div>
  <div style={{ fontSize: '1.15rem', fontWeight: '700', color: 'var(--lab-amber)', marginTop: '2px'}}>
-              {f1.toFixed(3)}
+              {f1Val.toFixed(3)}
  </div>
  <div style={{ fontSize: '0.6rem', color: 'var(--lab-text-secondary)'}}>2 · (Prec · Rec) / (Prec + Rec)</div>
  </div>
@@ -169,9 +171,9 @@ export default function EvaluationMetricsCard({ metrics }) {
             borderRadius: '6px',
             padding: '8px 12px'
           }}>
- <div style={{ fontSize: '0.66rem', color: 'var(--lab-text-muted)'}}>ROC-AUC SCORE</div>
+ <div style={{ fontSize: '0.66rem', color: 'var(--lab-text-muted)'}}>ROC-AUC (TEST)</div>
  <div style={{ fontSize: '1.15rem', fontWeight: '700', color: '#38bdf8', marginTop: '2px'}}>
-              {rocAuc.toFixed(3)}
+              {aucVal.toFixed(3)}
  </div>
  <div style={{ fontSize: '0.6rem', color: 'var(--lab-text-secondary)'}}>Area Under ROC Curve</div>
  </div>

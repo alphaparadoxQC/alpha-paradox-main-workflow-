@@ -411,12 +411,13 @@ export default function ChemistryLabPage({ session }) {
     pushHistory(
       'IR Frequencies',
       data.browser_fallback ? 'FF Hessian (offline)' : 'PySCF Hessian',
-      data.modes?.length ? `${data.modes.length} modes` : 'Cap >12 atoms',
+      data.modes?.length ? `${data.modes.length} modes` : 'Cap >8 atoms',
       Boolean(data.browser_fallback)
     );
   };
 
   const handleRunRelax = async () => {
+    const atomCount = displayAtoms.length;
     setRelaxBusy(true);
     setOutputTab('opt');
     const data = await fetchRelaxGeometry({
@@ -428,6 +429,9 @@ export default function ChemistryLabPage({ session }) {
       spin: Math.max(0, spinMultiplicity - 1),
       max_steps: 15,
     });
+    if (atomCount > 24 && data?.browser_fallback && !data.error_message) {
+      data.note = `Molecule has ${atomCount} atoms (interactive PySCF optimization limit is 24 atoms). Showing local classical force-field relaxation.`;
+    }
     setRelaxResult(data);
     setFrameIdx(data.steps?.length ? data.steps.length - 1 : 0);
     setRelaxBusy(false);
@@ -746,6 +750,18 @@ export default function ChemistryLabPage({ session }) {
   const activeGapEv = orbitalsData?.homo_lumo_gap_ev ?? backendSimMeta?.homo_lumo_gap_ev ?? workflowResult?.properties?.homoLumoGap_eV ?? mol.homoLumoGap_eV;
   const isChemAcc = backendSimMeta ? Boolean(backendSimMeta.chemical_accuracy_achieved) : false;
   const isLiveBackend = Boolean(backendSimMeta || (orbitalsData && !orbitalsData.browser_fallback));
+  const hasExplicitHydrogens = displayAtoms.some((a) => String(a.element || '').toUpperCase() === 'H');
+  const activeCloseContacts = (orbitalsData?.close_contacts || []).map((cc) => {
+    if (cc.kind === 'H-bond' && (!viewConfig.showHydrogens || !hasExplicitHydrogens)) {
+      return null;
+    }
+    return cc;
+  }).filter(Boolean);
+  const optLimitNote = displayAtoms.length > 24
+    ? `Interactive PySCF optimization limit is 24 atoms (${displayAtoms.length} loaded — will use force-field fallback).`
+    : displayAtoms.length > 8
+      ? `PySCF analytical Hessian IR limit is 8 atoms (${displayAtoms.length} loaded); BFGS optimization supports up to 24 atoms.`
+      : null;
 
   const activeVibMode = freqResult?.modes?.[selectedModeIdx] || null;
 
@@ -862,6 +878,8 @@ export default function ChemistryLabPage({ session }) {
                 <span style={{ color: '#b45309' }}>Backend unavailable: {backendSimError}</span>
               ) : isSimulating ? (
                 <span style={{ color: '#1d4ed8' }}>Stage: {simPhase}</span>
+              ) : optLimitNote ? (
+                <span style={{ color: '#b45309' }}>{optLimitNote}</span>
               ) : null}
             </div>
             <div className="chem-ide-mono" style={{ display: 'flex', alignItems: 'center', gap: '14px', color: '#475569' }}>
@@ -953,7 +971,7 @@ export default function ChemistryLabPage({ session }) {
                   ['labels', 'Atom Labels'],
                   ['partialCharges', 'Mulliken Charges'],
                   ['dipole', 'Dipole Vector'],
-                  ['closeContacts', 'Hydrogen Bonds'],
+                  ['closeContacts', (!viewConfig.showHydrogens || !hasExplicitHydrogens) ? 'Short Contacts (H-bonds hidden)' : 'H-Bonds & Short Contacts'],
                   ['vibVectors', 'Mode Vectors'],
                   ['axes', 'Coordinate Axes'],
                 ].map(([key, lbl]) => (
@@ -1074,7 +1092,7 @@ export default function ChemistryLabPage({ session }) {
                 surfaceVisible={layerState.surface.visible}
                 mullikenCharges={orbitalsData?.mulliken_charges || []}
                 dipoleVec={activeDipole}
-                closeContacts={orbitalsData?.close_contacts || []}
+                closeContacts={activeCloseContacts}
                 vibMode={activeVibMode}
                 vibPhase={vibPhase}
                 vibAmplitude={freqParams.amplitude}
@@ -1193,8 +1211,10 @@ export default function ChemistryLabPage({ session }) {
                     <span className={`chem-ide-pill ${orbitalsData ? (orbitalsData.browser_fallback ? 'fallback' : 'live') : 'info'}`}>
                       {orbitalsData
                         ? orbitalsData.browser_fallback
-                          ? (orbitalsData.execution_mode === 'BROWSER_PRESET_FALLBACK' ? 'Offline preset' : 'FF estimate')
-                          : `${orbitalsData.method} · ${orbitalsData.mo_table.length} MOs`
+                          ? (orbitalsData.execution_mode === 'BROWSER_PRESET_FALLBACK'
+                            ? `Offline preset · ${orbitalsData.total_electrons}e⁻`
+                            : `FF est · ${orbitalsData.total_electrons}e⁻ · HOMO #${(orbitalsData.homo_index ?? 0) + 1} / ${orbitalsData.num_basis ?? orbitalsData.mo_table.length} MOs`)
+                          : `${orbitalsData.method} · ${orbitalsData.total_electrons}e⁻ · HOMO #${(orbitalsData.homo_index ?? 0) + 1} / ${orbitalsData.mo_table.length} MOs`
                         : 'Not run'}
                     </span>
                     <button type="button" className="chem-ide-btn xs primary" disabled={orbitalsBusy} onClick={() => handleRunOrbitals()}>
