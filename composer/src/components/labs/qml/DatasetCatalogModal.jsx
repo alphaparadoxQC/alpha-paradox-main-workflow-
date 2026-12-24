@@ -141,7 +141,7 @@ export default function DatasetCatalogModal({
               University QML Benchmark & Dataset Catalog (6 Primary Repositories)
             </div>
             <div style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', marginTop: '2px' }}>
-              Real datasets fetched via FastAPI + PennyLane/UCI/OpenML/IDX/CIFAR-10 loaders (offline UCI Iris #53 & local .bin/.ubyte supported)
+              Real datasets via FastAPI + local HDF5 / UCI / OpenML / IDX / CIFAR-10 loaders (source attributions shown per repository)
             </div>
           </div>
           <button
@@ -348,7 +348,7 @@ export default function DatasetCatalogModal({
                 disabled={isLoading}
                 style={{ width: '100%', justifyContent: 'center', padding: '9px' }}
               >
-                {isLoading ? 'Fetching PennyLane Low-Depth Circuits...' : 'Load Low-Depth Quantum Circuit Dataset'}
+                {isLoading ? 'Loading Low-Depth Circuits...' : 'Load Low-Depth Quantum Circuit Dataset'}
               </button>
             )}
 
@@ -356,10 +356,11 @@ export default function DatasetCatalogModal({
               <div style={{
                 padding: '10px 12px',
                 borderRadius: '6px',
-                background: 'rgba(239, 68, 68, 0.12)',
-                border: '1px solid rgba(239, 68, 68, 0.4)',
-                color: '#fca5a5',
-                fontSize: '0.73rem'
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#991b1b',
+                fontSize: '0.73rem',
+                lineHeight: 1.45
               }}>
                 {errorMsg}
               </div>
@@ -369,15 +370,15 @@ export default function DatasetCatalogModal({
               <div style={{
                 padding: '12px',
                 borderRadius: '6px',
-                background: 'rgba(16, 185, 129, 0.08)',
-                border: '1px solid rgba(16, 185, 129, 0.35)',
+                background: '#ecfdf5',
+                border: '1px solid #a7f3d0',
                 fontSize: '0.72rem',
-                color: '#d1fae5'
+                color: '#065f46'
               }}>
                 <div style={{ fontWeight: '700', marginBottom: '4px' }}>
                   Loaded: {previewInfo.title || previewInfo.dataset_id} ({previewInfo.sample_count} samples)
                 </div>
-                <div style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.67rem', color: '#a7f3d0' }}>
+                <div style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.67rem', color: '#047857' }}>
                   Classes: {(previewInfo.class_names || []).join(', ')} · Features: {previewInfo.feature_count || previewInfo.image_shape?.join('x')}
                   {previewInfo.total_gate_count ? ` · Circuit Gates: ${previewInfo.total_gate_count}` : ''}
                 </div>

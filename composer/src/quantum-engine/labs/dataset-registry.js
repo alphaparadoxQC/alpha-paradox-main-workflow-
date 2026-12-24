@@ -19,9 +19,9 @@ import { buildApiUrls } from './universal-labs-api.js';
 export const PRIMARY_QML_SOURCES = [
   {
     id: 'pennylane_benchmarks',
-    name: 'PennyLane QML Benchmarks',
+    name: 'QML Benchmarks Collection',
     url: 'https://pennylane.ai/datasets/collection/qml-benchmarks',
-    badge: 'PennyLane',
+    badge: 'Apache-2.0',
     datasets: [
       { id: 'bars-and-stripes', name: 'Bars and Stripes', desc: '4x4 / 8x8 binary grid patterns for quantum generative & discriminative models.' },
       { id: 'two-curves', name: 'Two Curves', desc: 'Intertwined 1D curves embedded in D-dim space (Bowles et al. 2024).' },
@@ -39,8 +39,8 @@ export const PRIMARY_QML_SOURCES = [
     url: 'https://pennylane.ai/datasets/collection/low-depth-image-circuits',
     badge: 'FRQI / MCRQI',
     datasets: [
-      { id: 'low-depth-mnist', name: 'Low-Depth MNIST (d=4, d=8)', desc: '11-qubit RY+CNOT FRQI circuit approximations for MNIST.' },
-      { id: 'low-depth-fashion-mnist', name: 'Low-Depth Fashion-MNIST (d=4, d=8)', desc: '11-qubit FRQI circuit layouts for Fashion-MNIST.' },
+      { id: 'low-depth-mnist', name: 'Low-Depth MNIST (d=4, d=8)', desc: '11-qubit RY+CNOT FRQI circuit approximations for MNIST.', offlineReady: true },
+      { id: 'low-depth-fashion-mnist', name: 'Low-Depth Fashion-MNIST (d=4, d=8)', desc: '11-qubit FRQI circuit layouts for Fashion-MNIST.', offlineReady: true },
       { id: 'low-depth-cifar-10', name: 'Low-Depth CIFAR-10 (MCRQI)', desc: '12-qubit MCRQI color circuit parameters for CIFAR-10.' },
       { id: 'low-depth-imagenette', name: 'Low-Depth Imagenette (MCRQI)', desc: '12-qubit MCRQI circuit approximations for Imagenette.' }
     ]
@@ -71,7 +71,7 @@ export const PRIMARY_QML_SOURCES = [
     url: 'https://archive.ics.uci.edu',
     badge: 'ucimlrepo',
     datasets: [
-      { id: '53', name: 'Iris (ID: 53) — 4 Features, 3 Classes', desc: 'Exact Fisher Iris dataset used in PennyLane Multiclass Margin Classifier.', offlineReady: true },
+      { id: '53', name: 'Iris (ID: 53) — 4 Features, 3 Classes', desc: 'Exact Fisher Iris dataset for multiclass margin classification.', offlineReady: true },
       { id: '109', name: 'Wine (ID: 109) — 13 Features, 3 Classes', desc: 'Italian wine cultivar chemical profiles.' },
       { id: '17', name: 'Breast Cancer WDBC (ID: 17) — 30 Features', desc: 'Wisconsin Diagnostic Breast Cancer (Malignant vs Benign).' },
       { id: '45', name: 'Heart Disease (ID: 45) — 13 Features', desc: 'Cleveland clinical heart disease dataset.' },

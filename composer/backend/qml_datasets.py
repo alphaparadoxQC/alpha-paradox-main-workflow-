@@ -31,6 +31,25 @@ router = APIRouter(prefix="/api/qml", tags=["QML Datasets & Training"])
 
 CACHE_DIR = Path(__file__).resolve().parent / ".cache" / "datasets"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
+LOCAL_DATASETS_DIR = Path(__file__).resolve().parent.parent / "datasets"
+
+
+def _find_local_h5(dataset_id: str) -> Optional[Path]:
+    """Locate a pre-downloaded HDF5 dataset under composer/datasets/ or backend/.cache/datasets/."""
+    candidates = [
+        LOCAL_DATASETS_DIR / dataset_id / f"{dataset_id}.h5",
+        CACHE_DIR / dataset_id / f"{dataset_id}.h5",
+        LOCAL_DATASETS_DIR / f"{dataset_id}.h5",
+    ]
+    for p in candidates:
+        if p.is_file():
+            return p
+    for root in (LOCAL_DATASETS_DIR / dataset_id, CACHE_DIR / dataset_id):
+        if root.is_dir():
+            h5s = sorted(root.glob("*.h5"))
+            if h5s:
+                return h5s[0]
+    return None
 
 
 # ─── Curated 6-Source Catalog ─────────────────────────────────────────────────
@@ -173,11 +192,21 @@ def _load_pennylane_benchmark(dataset_id: str, max_samples: int, pca_dims: Optio
     except ImportError as exc:
         raise HTTPException(status_code=501, detail=f"PennyLane not installed in backend environment: {exc}")
 
+    local_h5 = _find_local_h5(dataset_id)
     try:
-        loaded = qml.data.load("other", name=dataset_id)
-        ds = loaded[0] if isinstance(loaded, (list, tuple)) else loaded
+        if local_h5 is not None:
+            ds = qml.data.Dataset.open(str(local_h5))
+        else:
+            loaded = qml.data.load("other", name=dataset_id)
+            ds = loaded[0] if isinstance(loaded, (list, tuple)) else loaded
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Failed to load PennyLane dataset '{dataset_id}': {exc}")
+        msg = str(exc)
+        if "aiohttp" in msg.lower():
+            msg = (
+                f"Remote dataset '{dataset_id}' requires optional package 'aiohttp' "
+                f"(run: pip install aiohttp) or place {dataset_id}.h5 under composer/datasets/{dataset_id}/."
+            )
+        raise HTTPException(status_code=502, detail=f"Failed to load benchmark dataset '{dataset_id}': {msg}")
 
     # PennyLane datasets vary slightly in attribute layout (train/test dicts vs top-level inputs/labels)
     X_np, y_np = None, None
@@ -222,11 +251,22 @@ def _load_low_depth_image_circuits(dataset_id: str, max_samples: int, depth: int
     except ImportError as exc:
         raise HTTPException(status_code=501, detail=f"PennyLane not installed in backend environment: {exc}")
 
+    local_h5 = _find_local_h5(dataset_id)
+    loaded_from_local = local_h5 is not None
     try:
-        loaded = qml.data.load(dataset_id)
-        ds = loaded[0] if isinstance(loaded, (list, tuple)) else loaded
+        if local_h5 is not None:
+            ds = qml.data.Dataset.open(str(local_h5))
+        else:
+            loaded = qml.data.load(dataset_id)
+            ds = loaded[0] if isinstance(loaded, (list, tuple)) else loaded
     except Exception as exc:
-        raise HTTPException(status_code=502, detail=f"Failed to load PennyLane low-depth dataset '{dataset_id}': {exc}")
+        msg = str(exc)
+        if "aiohttp" in msg.lower():
+            msg = (
+                f"Dataset '{dataset_id}' is not cached locally and remote download needs 'aiohttp' "
+                f"(run: pip install aiohttp), or place {dataset_id}.h5 under composer/datasets/{dataset_id}/."
+            )
+        raise HTTPException(status_code=502, detail=f"Failed to load low-depth dataset '{dataset_id}': {msg}")
 
     use_d8 = depth >= 8 and hasattr(ds, "circuit_layout_d8")
     layout = getattr(ds, "circuit_layout_d8" if use_d8 else "circuit_layout_d4", None)
@@ -244,11 +284,15 @@ def _load_low_depth_image_circuits(dataset_id: str, max_samples: int, depth: int
     fid_list = np.round(np.asarray(fidelities_arr[:n], dtype=float), 5).tolist() if fidelities_arr is not None else None
 
     # Extract full serializable layout ops without truncating deep d=8 / MCRQI circuits
-    serial_layout = [[str(op[0]), list(op[1]) if isinstance(op[1], (list, tuple)) else [int(op[1])]] for op in layout]
+    serial_layout = [
+        [str(op[0]), [int(q) for q in op[1]] if isinstance(op[1], (list, tuple, np.ndarray)) else [int(op[1])]]
+        for op in layout
+    ]
 
     return {
         "source": "low_depth_images",
         "dataset_id": dataset_id,
+        "loaded_from": "local_h5_cache" if loaded_from_local else "remote_dataset_api",
         "depth_used": 8 if use_d8 else 4,
         "circuit_layout": serial_layout,
         "total_gate_count": len(serial_layout),
