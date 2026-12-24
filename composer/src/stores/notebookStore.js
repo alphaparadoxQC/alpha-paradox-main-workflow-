@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { v4 as uuidv4 } from 'uuid';
 import { executeInBrowser } from '../quantum-engine/browser-kernel';
+import { buildApiUrls } from '../quantum-engine/labs/universal-labs-api';
 
 // ─── Cell Factory ────────────────────────────────────────────────────────────
 const createCell = (type = 'code', content = '') => ({
@@ -66,9 +67,14 @@ const useNotebookStore = create((set, get) => ({
   _reconnectTimer: null,
 
   terminalHistory: [
-    { type: 'system', text: 'Quantum Notebook Terminal — Python 3.11' },
-    { type: 'system', text: 'Type commands to interact with the runtime.' },
+    { type: 'system', text: 'Alpha Paradox Local Terminal — connecting to system shell…' },
+    { type: 'system', text: 'Real OS commands (ls, cd, pwd, python, pip, git, npm) execute on localhost.' },
   ],
+  terminalCwd: '~/composer',
+  terminalShell: '/bin/zsh',
+  terminalPython: '',
+  terminalBusy: false,
+  terminalCommandHistory: [],
   variables: [],
 
   // ── Kernel Connection ──────────────────────────────────────────────────────
@@ -418,20 +424,125 @@ const useNotebookStore = create((set, get) => ({
 
   // ── Terminal & Variables ───────────────────────────────────────────────────
 
-  runTerminalCommand: (cmd) => {
+  initTerminalInfo: async () => {
+    const sid = get().sessionId || 'session-default';
+    const urls = buildApiUrls(`/api/terminal/info?session_id=${encodeURIComponent(sid)}`);
+    for (const url of urls) {
+      try {
+        const resp = await fetch(url);
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html')) continue;
+        if (resp.ok) {
+          const info = await resp.json();
+          set((s) => ({
+            terminalCwd: info.cwd || s.terminalCwd,
+            terminalShell: info.shell || s.terminalShell,
+            terminalPython: info.python_version || s.terminalPython,
+            terminalHistory: s.terminalHistory.length <= 2
+              ? [
+                  { type: 'system', text: `Local System Terminal — ${info.shell} · Python ${info.python_version}${info.venv_active ? ' (.venv)' : ''}` },
+                  { type: 'system', text: `cwd: ${info.cwd}` },
+                ]
+              : s.terminalHistory,
+          }));
+          return info;
+        }
+      } catch {
+        // try next URL
+      }
+    }
+    set((s) => ({
+      terminalHistory: s.terminalHistory.length <= 2
+        ? [
+            { type: 'system', text: 'Terminal offline — local FastAPI backend (http://127.0.0.1:8000) not connected.' },
+            { type: 'system', text: 'Start backend locally to run real system commands.' },
+          ]
+        : s.terminalHistory,
+    }));
+    return null;
+  },
+
+  runTerminalCommand: async (cmd) => {
+    const trimmed = (cmd || '').trim();
+    if (!trimmed) return;
+
+    if (trimmed === 'clear' || trimmed === 'cls') {
+      set({ terminalHistory: [] });
+      return;
+    }
+
+    const sid = get().sessionId || 'session-default';
+    const cwdBefore = get().terminalCwd || '~/composer';
+    const promptLabel = cwdBefore.split('/').filter(Boolean).pop() || '/';
+
+    set((s) => ({
+      terminalBusy: true,
+      terminalCommandHistory: [...s.terminalCommandHistory.slice(-99), trimmed],
+      terminalHistory: [...s.terminalHistory, { type: 'input', text: `${promptLabel} % ${trimmed}` }],
+    }));
+
+    const urls = buildApiUrls('/api/terminal/execute');
+    let lastErr = null;
+    for (const url of urls) {
+      try {
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ session_id: sid, command: trimmed }),
+        });
+        const ct = (resp.headers.get('content-type') || '').toLowerCase();
+        if (ct.includes('text/html')) {
+          lastErr = new Error('Remote host returned HTML instead of FastAPI terminal API.');
+          continue;
+        }
+        if (!resp.ok) {
+          const errBody = await resp.json().catch(() => ({}));
+          lastErr = new Error(errBody.detail || `HTTP ${resp.status}`);
+          break;
+        }
+        const data = await resp.json();
+        const appended = [];
+        if (data.stdout) appended.push({ type: 'output', text: data.stdout });
+        if (data.stderr) appended.push({ type: 'error', text: data.stderr });
+        if (data.exit_code !== 0 && !data.stderr) {
+          appended.push({ type: 'error', text: `[exit code ${data.exit_code}]` });
+        }
+        set((s) => ({
+          terminalBusy: false,
+          terminalCwd: data.cwd || s.terminalCwd,
+          terminalShell: data.shell || s.terminalShell,
+          terminalPython: data.python_version || s.terminalPython,
+          terminalHistory: appended.length ? [...s.terminalHistory, ...appended] : s.terminalHistory,
+        }));
+        return;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+
+    // Fallback: if WebSocket IPython kernel is open, dispatch as !cmd so nothing is silently dropped
     const ws = get()._ws;
     if (ws && ws.readyState === WebSocket.OPEN) {
-      set((s) => ({
-        terminalHistory: [...s.terminalHistory, { type: 'input', text: `$ ${cmd}` }]
-      }));
-      
-      const code = cmd.trim().startsWith('!') ? cmd : `!${cmd}`;
+      const code = trimmed.startsWith('!') ? trimmed : `!${trimmed}`;
       ws.send(JSON.stringify({
         action: 'execute',
-        code: code,
+        code,
         cell_id: 'terminal-cell',
       }));
+      set({ terminalBusy: false });
+      return;
     }
+
+    set((s) => ({
+      terminalBusy: false,
+      terminalHistory: [
+        ...s.terminalHistory,
+        {
+          type: 'error',
+          text: `Terminal unavailable: ${lastErr?.message || 'Connect local FastAPI backend on http://127.0.0.1:8000 to execute real system commands.'}`,
+        },
+      ],
+    }));
   },
 
   refreshVariables: () => {

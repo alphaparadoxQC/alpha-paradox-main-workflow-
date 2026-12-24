@@ -50,7 +50,7 @@ export default function CodeCell({ cell }) {
   };
 
   const lineCount = (cell.content.split('\n').length);
-  const editorHeight = Math.max(96, Math.min(lineCount * 24 + 28, 640));
+  const editorHeight = Math.max(60, Math.min(lineCount * 20 + 20, 500));
 
   return (
     <div
@@ -91,8 +91,7 @@ export default function CodeCell({ cell }) {
               options={{
                 minimap: { enabled: false },
                 scrollBeyondLastLine: false,
-                fontSize: 15,
-                lineHeight: 24,
+                fontSize: 14,
                 fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
                 lineNumbers: 'on',
                 glyphMargin: false,
@@ -104,7 +103,7 @@ export default function CodeCell({ cell }) {
                 overviewRulerBorder: false,
                 overviewRulerLanes: 0,
                 hideCursorInOverviewRuler: true,
-                padding: { top: 12, bottom: 12 },
+                padding: { top: 8, bottom: 8 },
                 wordWrap: 'on',
                 automaticLayout: true,
                 tabSize: 4,

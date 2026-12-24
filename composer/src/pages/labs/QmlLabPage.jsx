@@ -891,14 +891,21 @@ function QmlLabPageInner({ session }) {
                 onClick={() => setActiveTab('btech')}
                 style={{ textAlign: 'left', padding: '6px 10px' }}
               >
-                Q-Means, Q-SMOTE &amp; QAE Anomaly
+                B.Tech (7 Labs): QSVM · k-NN · Q-Means · Vision
               </button>
               <button
                 className={`lab-toggle-btn ${activeTab === 'mtech' ? 'active' : ''}`}
                 onClick={() => setActiveTab('mtech')}
                 style={{ textAlign: 'left', padding: '6px 10px' }}
               >
-                M.Tech: QBM · QRL · QNLP · QBN · QRC
+                M.Tech (10 Labs): HHL · QBM · QRL · QNLP · Robotics
+              </button>
+              <button
+                className={`lab-toggle-btn ${activeTab === 'phd' ? 'active' : ''}`}
+                onClick={() => setActiveTab('phd')}
+                style={{ textAlign: 'left', padding: '6px 10px' }}
+              >
+                PhD (10 Labs): DVAE-GRBM · TDA · PySCF · Stim
               </button>
               <button
                 className={`lab-toggle-btn ${activeTab === 'quanvolution' ? 'active' : ''}`}

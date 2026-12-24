@@ -6,13 +6,26 @@ import useNotebookStore from '../../stores/notebookStore';
  */
 export default function RightDrawer({ isOpen, onClose, activeTab, onTabChange }) {
   const [terminalInput, setTerminalInput] = useState('');
+  const [historyIdx, setHistoryIdx] = useState(-1);
   const [variableFilter, setVariableFilter] = useState('');
   const terminalOutputRef = useRef(null);
+  const terminalInputRef = useRef(null);
 
   const terminalHistory = useNotebookStore(s => s.terminalHistory);
+  const terminalCwd = useNotebookStore(s => s.terminalCwd);
+  const terminalBusy = useNotebookStore(s => s.terminalBusy);
+  const terminalCommandHistory = useNotebookStore(s => s.terminalCommandHistory);
+  const initTerminalInfo = useNotebookStore(s => s.initTerminalInfo);
   const variables = useNotebookStore(s => s.variables);
   const runTerminalCommand = useNotebookStore(s => s.runTerminalCommand);
   const refreshVariables = useNotebookStore(s => s.refreshVariables);
+
+  // Fetch real OS shell info/cwd when Terminal tab opens
+  useEffect(() => {
+    if (isOpen && activeTab === 'terminal') {
+      initTerminalInfo();
+    }
+  }, [isOpen, activeTab, initTerminalInfo]);
 
   // Auto-scroll terminal
   useEffect(() => {
@@ -35,11 +48,35 @@ export default function RightDrawer({ isOpen, onClose, activeTab, onTabChange })
   );
 
   const handleTerminalSubmit = (e) => {
-    if (e.key !== 'Enter' || !terminalInput.trim()) return;
+    if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!terminalCommandHistory.length) return;
+      const nextIdx = historyIdx === -1 ? terminalCommandHistory.length - 1 : Math.max(0, historyIdx - 1);
+      setHistoryIdx(nextIdx);
+      setTerminalInput(terminalCommandHistory[nextIdx]);
+      return;
+    }
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (historyIdx === -1) return;
+      const nextIdx = historyIdx + 1;
+      if (nextIdx >= terminalCommandHistory.length) {
+        setHistoryIdx(-1);
+        setTerminalInput('');
+      } else {
+        setHistoryIdx(nextIdx);
+        setTerminalInput(terminalCommandHistory[nextIdx]);
+      }
+      return;
+    }
+    if (e.key !== 'Enter' || !terminalInput.trim() || terminalBusy) return;
     const cmd = terminalInput.trim();
     runTerminalCommand(cmd);
     setTerminalInput('');
+    setHistoryIdx(-1);
   };
+
+  const shortPrompt = `${(terminalCwd || '').split('/').filter(Boolean).pop() || '/'} %`;
 
   if (!isOpen) return null;
 
@@ -70,8 +107,12 @@ export default function RightDrawer({ isOpen, onClose, activeTab, onTabChange })
 
       {/* Terminal */}
       {activeTab === 'terminal' && (
-        <div className="nb-right-drawer__terminal">
-          <div className="nb-right-drawer__terminal-output" ref={terminalOutputRef}>
+        <div
+          className="nb-right-drawer__terminal"
+          ref={terminalOutputRef}
+          onClick={() => terminalInputRef.current?.focus()}
+        >
+          <div className="nb-right-drawer__terminal-output">
             {(terminalHistory || []).map((line, i) => (
               <div
                 key={i}
@@ -82,13 +123,17 @@ export default function RightDrawer({ isOpen, onClose, activeTab, onTabChange })
             ))}
           </div>
           <div className="nb-right-drawer__terminal-input-row">
-            <span className="nb-right-drawer__terminal-prompt">/content#</span>
+            <span className="nb-right-drawer__terminal-prompt" title={terminalCwd}>
+              {terminalBusy ? '…' : shortPrompt}
+            </span>
             <input
+              ref={terminalInputRef}
               className="nb-right-drawer__terminal-input"
               value={terminalInput}
               onChange={(e) => setTerminalInput(e.target.value)}
               onKeyDown={handleTerminalSubmit}
-              placeholder=""
+              placeholder={terminalBusy ? 'Running command…' : 'ls, pwd, cd, python…'}
+              disabled={terminalBusy}
               autoFocus
             />
           </div>

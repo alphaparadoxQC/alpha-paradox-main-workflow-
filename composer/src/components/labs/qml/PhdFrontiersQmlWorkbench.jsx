@@ -8,6 +8,7 @@ import {
   PersistenceBarcodeAndDiagramSvg
 } from '../common/OutputChartPack';
 import MetricKpiCard from '../common/MetricKpiCard';
+import DvaeGrbmStudio from './DvaeGrbmStudio';
 import {
   trainQuantumBornMachine,
   runQuantumTdaHomology,
@@ -25,7 +26,8 @@ const PHD_TRACKS = [
   { id: 'pinn_pde', label: '6. Quantum PINN 2D PDE', backendTopic: 'pinn-pde' },
   { id: 'qnas', label: '7. Quantum NAS Pareto', backendTopic: 'qnas' },
   { id: 'xai_shapley', label: '8. Quantum Shapley (XAI)', backendTopic: 'xai-shapley' },
-  { id: 'qec_pulse', label: '9. Stim QEC & DRAG Pulse', backendTopic: 'qec-pulse' }
+  { id: 'qec_pulse', label: '9. Stim QEC & DRAG Pulse', backendTopic: 'qec-pulse' },
+  { id: 'dvae_grbm', label: '10. DVAE + GRBM Image Gen', backendTopic: 'dvae-grbm/generate' }
 ];
 
 function runBrowserPhdFallback(target) {
@@ -159,6 +161,7 @@ export default function PhdFrontiersQmlWorkbench({ onOpenUniversalInput }) {
   const [err, setErr] = useState(null);
 
   const runTrack = useCallback(async (target = track) => {
+    if (target === 'dvae_grbm') return;
     const spec = PHD_TRACKS.find((t) => t.id === target);
     if (!spec) return;
     setBusy(true);
@@ -386,6 +389,11 @@ export default function PhdFrontiersQmlWorkbench({ onOpenUniversalInput }) {
           </div>
           <DownloadArtifactBar runId={res.run_id} availableExports={res.available_exports} />
         </>
+      )}
+
+      {/* 10. HYBRID DVAE + HARDWARE-GRAPH GRBM IMAGE GENERATOR */}
+      {track === 'dvae_grbm' && (
+        <DvaeGrbmStudio onOpenUniversalInput={onOpenUniversalInput} />
       )}
     </div>
   );

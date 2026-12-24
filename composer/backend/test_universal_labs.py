@@ -328,6 +328,21 @@ probability ( Wet | Rain ) { (yes) 0.9, 0.1; (no) 0.1, 0.9; }
     poll = client.get(f"/api/labs/async/{jid}")
     assert poll.status_code == 200 and poll.json()["status"] in ("running", "completed")
 
+    # 9. DVAE + GRBM custom image batch train & generate + exports
+    vis_up = client.post(
+        "/api/ingest/inspect",
+        files=[("files", (f"img_{i}.png", _make_png_bytes(50 + i * 35), "image/png")) for i in range(6)],
+    )
+    assert vis_up.status_code == 200
+    d_train = client.post("/api/labs/phd/dvae-grbm/train", json={"artifact_id": vis_up.json()["artifact_id"], "topology": "pegasus", "latent_dims": 24, "epochs": 4})
+    assert d_train.status_code == 200, d_train.text
+    dt = d_train.json()
+    assert len(dt["generated_images"]) == 8 and len(dt["loss_history"]) == 4
+    grid_exp = client.get(f"/api/runs/{dt['run_id']}/export?kind=generated_grid.png")
+    assert grid_exp.status_code == 200 and grid_exp.content[:4] == b"\x89PNG"
+    d_gen = client.post("/api/labs/phd/dvae-grbm/generate", json={"model_id": dt["model_id"], "n_generate": 4})
+    assert d_gen.status_code == 200 and len(d_gen.json()["generated_images"]) == 4
+
 
 if __name__ == "__main__":
     test_capabilities_and_formats()
