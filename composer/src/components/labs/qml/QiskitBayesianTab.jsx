@@ -125,8 +125,8 @@ export default function QiskitBayesianTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       {/* Simulator Notice & CPT Honesty */}
-      <div className="lab-card" style={{ padding: '8px 14px', borderColor: 'rgba(245, 158, 11, 0.35)', background: 'rgba(245, 158, 11, 0.05)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-        <div style={{ fontSize: '0.68rem', color: '#fde68a' }}>
+      <div className="lab-card" style={{ padding: '8px 14px', borderColor: '#fde68a', background: '#fffbeb', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+        <div style={{ fontSize: '0.68rem', color: '#92400e' }}>
           <b>Simulator Notice ({res.execution_mode || 'classical_statevector_simulator'}):</b> Executes `QBayesian` on `StatevectorSampler` vs. exact classical $2^N$ joint enumeration. In `burglary_alarm`, you can toggle <b>Canonical Pearl CPTs</b> (`mcry(theta_A_BE)`) vs. <b>Upstream Notebook Cell 17</b> (which contains a `theta_E` argument typo in the original tutorial).
         </div>
         <span style={{ fontSize: '0.62rem', fontFamily: 'var(--lab-font-mono)', color: '#fbbf24' }}>

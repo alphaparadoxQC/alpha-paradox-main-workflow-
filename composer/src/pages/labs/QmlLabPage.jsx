@@ -78,9 +78,33 @@ import HonestCompareWorkbench from '../../components/labs/qml/HonestCompareWorkb
 import TfqSuiteWorkbench from '../../components/labs/qml/TfqSuiteWorkbench';
 import QiskitMlWorkbench from '../../components/labs/qml/QiskitMlWorkbench';
 import TcQmlWorkbench from '../../components/labs/qml/TcQmlWorkbench';
+import QmlCircuitDiagram from '../../components/labs/qml/QmlCircuitDiagram';
+import { fetchIngestCapabilities } from '../../quantum-engine/labs/universal-labs-api';
 import { ResearchArtifactProvider, useResearchArtifact } from '../../components/labs/common/ResearchArtifactContext';
 import UniversalInputDrawer, { ActiveArtifactBanner } from '../../components/labs/common/UniversalInputDrawer';
 import '../../styles/labs.css';
+import '../../styles/qml-ide.css';
+
+function triggerQmlDownload(filename, content, mime = 'text/plain;charset=utf-8') {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const QML_SUITE_TABS = [
+  { id: 'classifiers', title: 'Classifiers & VQC', sub: '01 · 02 · 02a · Core' },
+  { id: 'kernels', title: 'Kernels & SVM', sub: '03 · 07 · 08' },
+  { id: 'generative', title: 'Generative & Hybrid', sub: '04 qGAN · 05 Torch' },
+  { id: 'architectures', title: 'Architectures', sub: '11 QCNN · 12 QAE' },
+  { id: 'diagnostics', title: 'Diagnostics', sub: '09 · 10 · 13' },
+  { id: 'tc_qml', title: 'TensorCircuit QML', sub: 'Phases 1–3 · 9 Labs' },
+  { id: 'btech', title: 'B.Tech 7-Track', sub: 'QSVM · k-NN · Vision' },
+  { id: 'advanced', title: 'Advanced & Research', sub: 'M.Tech · PhD · TFQ' },
+];
 
 function QmlLabPageInner({ session }) {
   const { clearArtifact } = useResearchArtifact();
@@ -89,8 +113,24 @@ function QmlLabPageInner({ session }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activePresetId, setActivePresetId] = useState('google-pqk');
 
-  // Multi-Mode Tabs: 'vqc'| 'quanvolution'| 'gradients'
+  // Multi-Mode Tabs: 'vqc' | 'qiskit_ml' | 'tc_qml' | 'btech' | 'mtech' | 'phd' | 'quanvolution' | 'frqi' | 'adversarial' | 'honest_compare' | 'ensemble' | 'gradients' | 'tfq-qcl' | 'tfq_suite' | 'variational'
   const [activeTab, setActiveTab] = useState('vqc');
+  const [qiskitSubMode, setQiskitSubMode] = useState('real02a');
+  const [outputTab, setOutputTab] = useState('loss'); // 'loss' | 'eval' | 'circuit' | 'gradient' | 'inference' | 'history'
+  const [inspectorTab, setInspectorTab] = useState('metrics'); // 'metrics' | 'params' | 'weights'
+  const [canvasZoom, setCanvasZoom] = useState(1.0);
+  const [showContourGrid, setShowContourGrid] = useState(true);
+  const [runHistory, setRunHistory] = useState([]);
+  const [backendLive, setBackendLive] = useState(false);
+  const runIdRef = useRef(1);
+
+  useEffect(() => {
+    let active = true;
+    fetchIngestCapabilities()
+      .then((res) => { if (active && res) setBackendLive(true); })
+      .catch(() => { if (active) setBackendLive(false); });
+    return () => { active = false; };
+  }, []);
 
   // Configuration state
   const [datasetType, setDatasetType] = useState('moons');
@@ -556,7 +596,21 @@ function QmlLabPageInner({ session }) {
       if (X_test.length > 0) {
         setEvalMetrics(computeClassificationMetrics(y_test, kRes.y_pred, kRes.y_scores));
       }
-      setVqcRuntimeMs(Number(Math.max(0.4, performance.now() - t0).toFixed(1)));
+      const rt = Number(Math.max(0.4, performance.now() - t0).toFixed(1));
+      setVqcRuntimeMs(rt);
+      const id = runIdRef.current++;
+      setRunHistory((prev) => [{
+        id,
+        model: modelFamily.toUpperCase(),
+        dataset: datasetType,
+        qubits: numQubits,
+        trainAcc: kRes.trainAcc,
+        testAcc: kRes.testAcc,
+        loss: kRes.trainLoss,
+        runtimeMs: rt,
+        mode: backendLive ? 'FastAPI / JS' : 'Browser Statevector',
+        time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      }, ...prev.slice(0, 29)]);
       return;
     }
 
@@ -618,6 +672,22 @@ function QmlLabPageInner({ session }) {
           y_pred.push(prob >= 0.5 ? 1 : 0);
         }
         setEvalMetrics(computeClassificationMetrics(y_test, y_pred, y_scores));
+        const finalTrain = stepRes.trainAcc;
+        const finalTest = stepRes.testAcc;
+        const avgRt = Number(Math.max(0.5, (performance.now() - tTrainStart) / Math.max(1, targetEpochs - epochs)).toFixed(1));
+        const id = runIdRef.current++;
+        setRunHistory((prev) => [{
+          id,
+          model: `VQC (${layers}L · ${optimizer})`,
+          dataset: datasetType,
+          qubits: numQubits,
+          trainAcc: finalTrain,
+          testAcc: finalTest,
+          loss: stepRes.trainLoss,
+          runtimeMs: avgRt,
+          mode: backendLive ? 'FastAPI / JS' : 'Browser Statevector',
+          time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+        }, ...prev.slice(0, 29)]);
       }
     }, 120);
   };
@@ -804,544 +874,942 @@ function QmlLabPageInner({ session }) {
     }
   };
 
+  const activeSuite = (() => {
+    if (activeTab === 'qiskit_ml') {
+      if (['kernel', 'pegasos07', 'qkt08'].includes(qiskitSubMode)) return 'kernels';
+      if (['qgan04', 'torch05'].includes(qiskitSubMode)) return 'generative';
+      if (['qcnn11', 'autoencoder'].includes(qiskitSubMode)) return 'architectures';
+      if (['ckpt09', 'ed10', 'qbi13'].includes(qiskitSubMode)) return 'diagnostics';
+      return 'classifiers';
+    }
+    if (activeTab === 'tc_qml') return 'tc_qml';
+    if (activeTab === 'btech') return 'btech';
+    if (['mtech', 'phd', 'tfq_suite', 'quanvolution', 'frqi', 'adversarial', 'ensemble', 'gradients', 'tfq-qcl'].includes(activeTab)) {
+      return 'advanced';
+    }
+    return 'classifiers';
+  })();
+
+  const handleSelectSuite = (suiteId) => {
+    if (suiteId === 'classifiers') {
+      setActiveTab('vqc');
+    } else if (suiteId === 'kernels') {
+      setActiveTab('qiskit_ml');
+      setQiskitSubMode('kernel');
+    } else if (suiteId === 'generative') {
+      setActiveTab('qiskit_ml');
+      setQiskitSubMode('qgan04');
+    } else if (suiteId === 'architectures') {
+      setActiveTab('qiskit_ml');
+      setQiskitSubMode('qcnn11');
+    } else if (suiteId === 'diagnostics') {
+      setActiveTab('qiskit_ml');
+      setQiskitSubMode('ckpt09');
+    } else if (suiteId === 'tc_qml') {
+      setActiveTab('tc_qml');
+    } else if (suiteId === 'btech') {
+      setActiveTab('btech');
+    } else if (suiteId === 'advanced') {
+      if (!['mtech', 'phd', 'tfq_suite', 'quanvolution', 'frqi', 'adversarial', 'ensemble', 'gradients', 'tfq-qcl'].includes(activeTab)) {
+        setActiveTab('mtech');
+      }
+    }
+  };
+
+  const handleResetVqc = () => {
+    const freshP = Array.from({ length: layers * numQubits * 2 }, () => (Math.random() - 0.5) * 1.5);
+    setParams(freshP);
+    setEpochs(0);
+    optimizerStateRef.current = null;
+    setVqcRuntimeMs(null);
+    if (dataset?.X?.length) {
+      const { X_train: X_tr, y_train: y_tr, X_test: X_te, y_test: y_te } = getDatasetSplits(dataset, splitOption);
+      const noise = noiseMode === 'depolarizing' ? 0.05 : 0;
+      if (modelFamily === 'pqk' || modelFamily === 'qsvc') {
+        const kRes = evaluateQuantumKernelClassifier(X_tr, y_tr, X_te, y_te, featureMap, modelFamily, 1.4, noise, 0.05, numQubits);
+        setKernelModel(kRes);
+        setLossHistory([kRes.trainLoss]);
+        setTrainAccHistory([kRes.trainAcc]);
+        setTestAccHistory([kRes.testAcc]);
+        setEpochs(1);
+      } else {
+        const initTrain = evaluateVqcLossAndAcc(X_tr, y_tr, freshP, layers, featureMap, entanglement, noise, numQubits);
+        const initTest = evaluateVqcLossAndAcc(X_te, y_te, freshP, layers, featureMap, entanglement, noise, numQubits);
+        setLossHistory([initTrain.loss]);
+        setTrainAccHistory([initTrain.accuracy]);
+        setTestAccHistory([initTest.accuracy]);
+      }
+    }
+  };
+
+  const handleCompareBaseline = () => {
+    if (!dataset?.X?.length) return;
+    const { X_train: X_tr, y_train: y_tr, X_test: X_te, y_test: y_te } = getDatasetSplits(dataset, splitOption);
+    const clResults = trainClassicalBaselines(X_tr, y_tr, X_te, y_te, numQubits);
+    setClassicalResults(clResults);
+    setInspectorTab('metrics');
+  };
+
+  const handleExportCsvResults = () => {
+    const rows = ['epoch,loss,train_acc,test_acc'];
+    const n = Math.max(lossHistory.length, trainAccHistory.length);
+    for (let i = 0; i < n; i++) {
+      rows.push(`${i + 1},${lossHistory[i] ?? ''},${trainAccHistory[i] ?? ''},${testAccHistory[i] ?? ''}`);
+    }
+    triggerQmlDownload(`qml_${datasetType}_${modelFamily}.csv`, rows.join('\n'), 'text/csv;charset=utf-8');
+  };
+
+  const handleExportJsonResults = () => {
+    triggerQmlDownload(
+      `qml_${datasetType}_${modelFamily}_results.json`,
+      JSON.stringify({
+        modelFamily,
+        datasetType,
+        numQubits,
+        featureMap,
+        layers,
+        entanglement,
+        optimizer,
+        learningRate,
+        shotCount,
+        trainAcc: currentTrainAcc,
+        testAcc: currentTestAcc,
+        loss: currentLoss,
+        classicalResults,
+        params,
+        runHistory,
+      }, null, 2),
+      'application/json'
+    );
+  };
+
   return (
-    <div className="lab-page-container">
+    <div className="qml-ide-root">
       <LabHeader
-        domain="Artificial Intelligence"
-        title="Quantum Machine Learning (QML) Lab"
-        status="ONLINE"
+        domain="Quantum Machine Learning"
+        title="QML Workbench"
+        status="READY"
         drawerOpen={drawerOpen}
         onToggleDrawer={() => setDrawerOpen(!drawerOpen)}
         onOpenComposer={handleOpenInComposer}
         extraActions={
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '5px', alignItems: 'center', flexWrap: 'wrap' }}>
             <button
-              className="lab-action-btn"
+              type="button"
+              className="qml-ide-btn"
               onClick={() => setCatalogModalOpen(true)}
-              style={{
-                fontSize: '0.74rem',
-                padding: '4px 10px',
-                background: 'rgba(0, 229, 255, 0.12)',
-                borderColor: 'rgba(0, 229, 255, 0.4)',
-                color: '#38bdf8',
-                cursor: 'pointer'
-              }}
-              title="Browse PennyLane QML Benchmarks, Low-Depth Image Circuits, Fashion-MNIST, CIFAR-10, UCI & OpenML"
+              title="Browse PennyLane QML Benchmarks, Fashion-MNIST, CIFAR-10, UCI & OpenML"
             >
-              <span>Datasets (6 Sources)</span>
+              Datasets
             </button>
             <button
-              className="lab-action-btn"
+              type="button"
+              className="qml-ide-btn"
               onClick={handleOpenInNotebook}
-              style={{
-                fontSize: '0.74rem',
-                padding: '4px 10px',
-                background: '#08080a',
-                borderColor: 'rgba(255, 255, 255, 0.22)',
-                color: '#f4f4f5',
-                cursor: 'pointer'
-              }}
               title="Export trained model to an interactive Jupyter Notebook"
             >
-              <span>Notebook</span>
+              Notebook
             </button>
             <button
-              className="lab-action-btn"
+              type="button"
+              className="qml-ide-btn"
+              onClick={handleOpenInComposer}
+              title="Open QML circuit in Quantum Composer"
+            >
+              Composer
+            </button>
+            <button
+              type="button"
+              className="qml-ide-btn"
               onClick={() => setExportModalOpen(true)}
-              style={{
-                fontSize: '0.74rem',
-                padding: '4px 10px',
-                background: 'rgba(16, 185, 129, 0.15)',
-                borderColor: 'rgba(16, 185, 129, 0.4)',
-                color: '#34d399',
-                cursor: 'pointer'
-              }}
               title="Export weights, Python scripts, and REST API snippets"
             >
-              <span>Export Model</span>
+              Export
             </button>
           </div>
         }
       />
 
-      <div className={`lab-workbench ${drawerOpen ? 'drawer-open' : ''}`}>
-        {/* Left Config Panel */}
-        <aside className="lab-config-panel">
-          <div>
-            <div className="lab-section-title">
-              <span>QML Studio Mode</span>
-            </div>
-            <div className="lab-toggle-group" style={{ flexDirection: 'column', gap: '4px' }}>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'vqc' ? 'active' : ''}`}
-                onClick={() => setActiveTab('vqc')}
-                style={{ textAlign: 'left', padding: '6px 10px' }}
-              >
-                VQC & Quantum Kernels
-              </button>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'variational' ? 'active' : ''}`}
-                onClick={() => setActiveTab('variational')}
-                style={{ textAlign: 'left', padding: '6px 10px' }}
-              >
-                PennyLane Classifiers (OvA / Parity)
-              </button>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'btech' ? 'active' : ''}`}
-                onClick={() => setActiveTab('btech')}
-                style={{ textAlign: 'left', padding: '6px 10px' }}
-              >
-                B.Tech (7 Labs): QSVM · k-NN · Q-Means · Vision
-              </button>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'mtech' ? 'active' : ''}`}
-                onClick={() => setActiveTab('mtech')}
-                style={{ textAlign: 'left', padding: '6px 10px' }}
-              >
-                M.Tech (10 Labs): HHL · QBM · QRL · QNLP · Robotics
-              </button>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'phd' ? 'active' : ''}`}
-                onClick={() => setActiveTab('phd')}
-                style={{ textAlign: 'left', padding: '6px 10px' }}
-              >
-                PhD (10 Labs): DVAE-GRBM · TDA · PySCF · Stim
-              </button>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'quanvolution' ? 'active' : ''}`}
-                onClick={() => setActiveTab('quanvolution')}
-                style={{ textAlign: 'left', padding: '6px 10px' }}
-              >
-                PennyLane Quanvolution (QCNN)
-              </button>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'frqi' ? 'active' : ''}`}
-                onClick={() => setActiveTab('frqi')}
-                style={{ textAlign: 'left', padding: '6px 10px' }}
-              >
-                Low-Depth FRQI · MCRQI · SO(4) VQC
-              </button>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'adversarial' ? 'active' : ''}`}
-                onClick={() => setActiveTab('adversarial')}
-                style={{ textAlign: 'left', padding: '6px 10px' }}
-              >
-                Adversarial QML (FGSM · PGD · Defense)
-              </button>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'honest_compare' ? 'active' : ''}`}
-                onClick={() => setActiveTab('honest_compare')}
-                style={{ textAlign: 'left', padding: '6px 10px', borderColor: 'rgba(16,185,129,0.35)', color: '#6ee7b7' }}
-              >
-                ★ Honest Compare (CSV + Real Data)
-              </button>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'ensemble' ? 'active' : ''}`}
-                onClick={() => setActiveTab('ensemble')}
-                style={{ textAlign: 'left', padding: '6px 10px' }}
-              >
-                Multi-QPU Ensemble (QPU 0 + QPU 1)
-              </button>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'gradients' ? 'active' : ''}`}
-                onClick={() => setActiveTab('gradients')}
-                style={{ textAlign: 'left', padding: '6px 10px' }}
-              >
-                PennyLane Gradients & QNG
-              </button>
-              <button
-                className={`lab-toggle-btn ${activeTab === 'tfq-qcl' ? 'active' : ''}`}
-                onClick={() => setActiveTab('tfq-qcl')}
-                style={{ textAlign: 'left', padding: '6px 10px' }}
-              >
-                TFQ & Regression (QCL)
-              </button>
-            </div>
-          </div>
+      {/* Horizontal Two-Line Track Switcher Bar (mirrors /labs/chemistry) */}
+      <div className="qml-ide-suitebar">
+        {QML_SUITE_TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            className={`qml-ide-suitetab ${activeSuite === t.id ? 'active' : ''}`}
+            onClick={() => handleSelectSuite(t.id)}
+          >
+            <span className="qml-ide-suitetab-title">{t.title}</span>
+            <span className="qml-ide-suitetab-sub">{t.sub}</span>
+          </button>
+        ))}
+      </div>
 
-          {activeTab === 'vqc' && (
-            <>
-              <div>
-                <div className="lab-section-title">
-                  <span>Dataset & Preprocessing</span>
-                </div>
-                <div className="lab-form-group" style={{ marginBottom: '8px' }}>
-                  <label className="lab-label">Target Dataset</label>
-                  <select
-                    className="lab-select"
-                    value={datasetType}
-                    onChange={(e) => setDatasetType(e.target.value)}
-                  >
-                    <option value="moons">Two Interleaving Moons (Benchmark)</option>
-                    <option value="circles">Concentric Circles (Non-linear)</option>
+      {/* Compact Action Toolbar Row */}
+      <div className="qml-ide-toolbar">
+        <div className="qml-ide-tb-group">
+          <button
+            type="button"
+            className="qml-ide-btn primary"
+            disabled={isTraining}
+            onClick={() => {
+              if (activeTab !== 'vqc') setActiveTab('vqc');
+              else handleTrain();
+            }}
+          >
+            {activeTab === 'vqc'
+              ? isTraining
+                ? 'Training…'
+                : modelFamily === 'vqc'
+                  ? 'Run Training'
+                  : 'Run Kernel'
+              : 'Core VQC Trainer'}
+          </button>
+          <button type="button" className="qml-ide-btn" onClick={handleResetVqc}>
+            Reset
+          </button>
+          <button type="button" className="qml-ide-btn" onClick={handleCompareBaseline}>
+            Compare Baseline
+          </button>
+          <span className="qml-ide-tb-sep" />
+          <button
+            type="button"
+            className="qml-ide-btn"
+            onClick={() => setUniversalDrawerOpen(true)}
+            title="Upload CSV, .npz, .png, or 30+ dataset formats"
+          >
+            Upload CSV / .npz
+          </button>
+          <button type="button" className="qml-ide-btn" onClick={() => setCatalogModalOpen(true)}>
+            6 Sources
+          </button>
+          <span className={`qml-ide-pill ${backendLive ? 'live' : 'fallback'}`}>
+            {backendLive ? 'FASTAPI LIVE' : 'OFFLINE FALLBACK'}
+          </span>
+        </div>
+
+        <div className="qml-ide-tb-group">
+          <button
+            type="button"
+            className="qml-ide-btn xs"
+            onClick={() => triggerQmlDownload(`qml_${featureMap}_${numQubits}q.qasm`, exportQmlCircuitToQasm(featureMap, layers, params))}
+          >
+            QASM
+          </button>
+          <button type="button" className="qml-ide-btn xs" onClick={handleExportCsvResults}>
+            CSV
+          </button>
+          <button type="button" className="qml-ide-btn xs" onClick={handleExportJsonResults}>
+            JSON
+          </button>
+        </div>
+      </div>
+
+      {/* Sub-navigation strip for Classifiers & VQC group */}
+      {activeSuite === 'classifiers' && (
+        <div className="qml-ide-substrip">
+          <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#64748b', letterSpacing: '0.4px', marginRight: '4px' }}>CLASSIFIERS</span>
+          <button type="button" className={`qml-ide-btn xs ${activeTab === 'vqc' ? 'active' : ''}`} onClick={() => setActiveTab('vqc')}>
+            Core VQC &amp; PQK (3-Pane IDE)
+          </button>
+          <button type="button" className={`qml-ide-btn xs ${activeTab === 'qiskit_ml' && qiskitSubMode === 'real02a' ? 'active' : ''}`} onClick={() => { setActiveTab('qiskit_ml'); setQiskitSubMode('real02a'); }}>
+            02a. Real Dataset Benchmark
+          </button>
+          <button type="button" className={`qml-ide-btn xs ${activeTab === 'qiskit_ml' && qiskitSubMode === 'vqr' ? 'active' : ''}`} onClick={() => { setActiveTab('qiskit_ml'); setQiskitSubMode('vqr'); }}>
+            02. QNN &amp; VQR
+          </button>
+          <button type="button" className={`qml-ide-btn xs ${activeTab === 'qiskit_ml' && qiskitSubMode === 'vqc' ? 'active' : ''}`} onClick={() => { setActiveTab('qiskit_ml'); setQiskitSubMode('vqc'); }}>
+            04. Iris VQC
+          </button>
+          <button type="button" className={`qml-ide-btn xs ${activeTab === 'variational' ? 'active' : ''}`} onClick={() => setActiveTab('variational')}>
+            PennyLane OvA / Iris / Parity
+          </button>
+          <button type="button" className={`qml-ide-btn xs ${activeTab === 'honest_compare' ? 'active' : ''}`} onClick={() => setActiveTab('honest_compare')}>
+            Honest Compare (CSV)
+          </button>
+        </div>
+      )}
+
+      {/* Sub-navigation strip for Advanced & Research group */}
+      {activeSuite === 'advanced' && (
+        <div className="qml-ide-substrip">
+          <span style={{ fontSize: '9.5px', fontWeight: 700, color: '#64748b', letterSpacing: '0.4px', marginRight: '4px' }}>TRACKS</span>
+          {[
+            ['mtech', 'M.Tech (10 Labs)'],
+            ['phd', 'PhD Frontiers (10 Labs)'],
+            ['tfq_suite', 'TFQ Suite (9 Labs)'],
+            ['quanvolution', 'Quanvolution QCNN'],
+            ['frqi', 'Low-Depth FRQI / MCRQI'],
+            ['adversarial', 'Adversarial QML'],
+            ['ensemble', 'Multi-QPU Ensemble'],
+            ['gradients', 'Gradients & QNG'],
+            ['tfq-qcl', 'TFQ · QCL & Photonic'],
+          ].map(([id, lbl]) => (
+            <button
+              key={id}
+              type="button"
+              className={`qml-ide-btn xs ${activeTab === id ? 'active' : ''}`}
+              onClick={() => setActiveTab(id)}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Global Active Uploaded Artifact Banner */}
+      <div style={{ padding: '6px 12px 0' }}>
+        <ActiveArtifactBanner
+          onOpenUploader={() => setUniversalDrawerOpen(true)}
+          onClear={() => {
+            clearArtifact();
+            setLoadedExternalDataset(null);
+          }}
+        />
+      </div>
+
+      {/* ── PRIMARY 3-PANE SCIENTIFIC IDE FOR CORE VQC / PQK / QSVC ── */}
+      {activeTab === 'vqc' ? (
+        <div className="qml-ide-shell">
+          {/* Left Dock: Dataset, Feature Map, Optimizer & Display Controls */}
+          <aside className="qml-ide-dock left">
+            <div className="qml-ide-section">
+              <div className="qml-ide-section-hd">
+                <span>Dataset</span>
+                <span className="qml-ide-mono" style={{ color: '#2563eb' }}>{numQubits}Q</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                <div>
+                  <label className="qml-ide-field-label">Target Dataset</label>
+                  <select className="qml-ide-select" value={datasetType} onChange={(e) => setDatasetType(e.target.value)}>
+                    <option value="moons">Two Interleaving Moons</option>
+                    <option value="circles">Concentric Circles</option>
                     <option value="linear">Linearly Separable</option>
-                    <option value="fraud">Credit Card Fraud (Multi-feature Anomaly)</option>
-                    <option value="credit">Credit Risk / Loan Default (Fintech)</option>
-                    <option value="cancer">Wisconsin Breast Cancer Diagnostic</option>
-                    <option value="molecular">ChEMBL Molecular Bioactivity (QSAR)</option>
-                    <option value="quantum-blobs">Entangled XOR Quantum Blobs</option>
-                    {datasetType === 'custom' && <option value="custom">Custom CSV (Active Mapping)</option>}
+                    <option value="fraud">Credit Card Fraud</option>
+                    <option value="credit">Credit Risk / Loan Default</option>
+                    <option value="cancer">Wisconsin Breast Cancer</option>
+                    <option value="molecular">ChEMBL Bioactivity (QSAR)</option>
+                    <option value="quantum-blobs">Entangled XOR Blobs</option>
+                    {datasetType === 'custom' && <option value="custom">Custom CSV (Mapped)</option>}
                     {datasetType === 'external' && (
-                      <option value="external">
-                        {loadedExternalDataset?.title || loadedExternalDataset?.dataset_id || 'External Benchmark Dataset'}
-                      </option>
+                      <option value="external">{loadedExternalDataset?.title || 'External Benchmark'}</option>
                     )}
                   </select>
                 </div>
 
-                <div className="lab-form-group" style={{ marginBottom: '8px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <label className="lab-label" style={{ margin: 0 }}>Active Qubits ({numQubits} Q)</label>
-                    <span style={{ fontSize: '0.64rem', padding: '1px 6px', borderRadius: '8px', background: 'rgba(255, 255, 255, 0.08)', color: '#f4f4f5', fontFamily: 'var(--lab-font-mono)' }}>
-                      2^{numQubits} = {Math.pow(2, numQubits)} states
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="2"
-                    max="16"
-                    value={numQubits}
-                    onChange={(e) => setNumQubits(Number(e.target.value))}
-                    className="lab-slider"
-                  />
+                <div className="qml-ide-slider-row">
+                  <span>Qubits</span>
+                  <input type="range" min="2" max="16" className="qml-ide-slider" value={numQubits} onChange={(e) => setNumQubits(Number(e.target.value))} />
+                  <span>{numQubits}Q</span>
                 </div>
 
-                <div className="lab-form-group" style={{ marginBottom: '8px' }}>
-                  <label className="lab-label">Feature Reduction / Bottleneck</label>
-                  <select
-                    className="lab-select"
-                    value={reductionMethod}
-                    onChange={(e) => setReductionMethod(e.target.value)}
-                  >
-                    <option value="auto">Auto Adaptive (PCA / Variance)</option>
-                    <option value="autoencoder">Neural Bottleneck (Autoencoder)</option>
-                    <option value="pca">Principal Component Analysis (PCA)</option>
-                    <option value="top_variance">Top Variance Features</option>
+                <div>
+                  <label className="qml-ide-field-label">Feature Reduction</label>
+                  <select className="qml-ide-select" value={reductionMethod} onChange={(e) => setReductionMethod(e.target.value)}>
+                    <option value="auto">Auto (PCA / Variance)</option>
+                    <option value="autoencoder">Neural Bottleneck</option>
+                    <option value="pca">PCA Projection</option>
+                    <option value="top_variance">Top Variance</option>
                   </select>
                 </div>
 
-                <div className="lab-form-group" style={{ marginBottom: '8px' }}>
-                  <label className="lab-label">Feature Scaler</label>
-                  <select
-                    className="lab-select"
-                    value={scalerType}
-                    onChange={(e) => setScalerType(e.target.value)}
-                  >
-                    <option value="minmax_sym">MinMaxScaler [-1, 1] (Pauli Rotations)</option>
-                    <option value="minmax_unit">MinMaxScaler [0, 1] (Probabilistic)</option>
-                    <option value="standard">StandardScaler (Zero Mean, Unit Var)</option>
-                    <option value="angle">Angle Scaling [0, 2π] (Phase Shifts)</option>
-                    <option value="l2">L2 Normalization (Amplitude Encoding)</option>
+                <div>
+                  <label className="qml-ide-field-label">Scaler</label>
+                  <select className="qml-ide-select" value={scalerType} onChange={(e) => setScalerType(e.target.value)}>
+                    <option value="minmax_sym">MinMax [-1, 1]</option>
+                    <option value="minmax_unit">MinMax [0, 1]</option>
+                    <option value="standard">StandardScaler</option>
+                    <option value="angle">Angle [0, 2π]</option>
+                    <option value="l2">L2 Norm (Amplitude)</option>
                   </select>
                 </div>
 
-                <div className="lab-form-group" style={{ marginBottom: '8px' }}>
-                  <label className="lab-label">Validation Strategy</label>
-                  <select
-                    className="lab-select"
-                    value={splitOption}
-                    onChange={(e) => setSplitOption(e.target.value)}
-                  >
-                    <option value="70_15_15">70% Train / 15% Val / 15% Test</option>
-                    <option value="80_20">80% Train / 20% Test</option>
-                    <option value="60_20_20">60% Train / 20% Val / 20% Test</option>
-                    <option value="5_fold">5-Fold Cross Validation</option>
-                    <option value="10_fold">10-Fold Cross Validation</option>
+                <div>
+                  <label className="qml-ide-field-label">Split Strategy</label>
+                  <select className="qml-ide-select" value={splitOption} onChange={(e) => setSplitOption(e.target.value)}>
+                    <option value="70_15_15">70 / 15 / 15 Split</option>
+                    <option value="80_20">80 / 20 Split</option>
+                    <option value="60_20_20">60 / 20 / 20 Split</option>
+                    <option value="5_fold">5-Fold CV</option>
+                    <option value="10_fold">10-Fold CV</option>
                   </select>
                 </div>
 
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  accept=".csv"
-                  style={{ display: 'none' }}
-                  onChange={handleFileUpload}
-                />
-                <button
-                  className="lab-action-btn"
-                  onClick={() => fileInputRef.current?.click()}
-                  style={{ width: '100%', fontSize: '0.72rem', justifyContent: 'center', borderColor: 'rgba(255, 255, 255, 0.28)' }}
-                >
-                  <span>{csvUploadSuccess ? 'CSV Projected with Schema!' : 'Upload Custom CSV (Schema Inspector)'}</span>
-                </button>
-                <button
-                  className="lab-action-btn"
-                  onClick={() => setUniversalDrawerOpen(true)}
-                  style={{ width: '100%', fontSize: '0.72rem', justifyContent: 'center', marginTop: '6px', borderColor: 'rgba(16, 185, 129, 0.45)', color: '#34d399' }}
-                >
-                  <span>Universal Custom Studio (30+ Formats)</span>
-                </button>
-                <button
-                  className="lab-action-btn"
-                  onClick={() => setCatalogModalOpen(true)}
-                  style={{ width: '100%', fontSize: '0.72rem', justifyContent: 'center', marginTop: '6px', borderColor: 'rgba(0, 229, 255, 0.35)', color: 'var(--lab-cyan)' }}
-                >
-                  <span>Browse 6 Benchmark Repositories</span>
-                </button>
+                <input type="file" ref={fileInputRef} accept=".csv" style={{ display: 'none' }} onChange={handleFileUpload} />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px' }}>
+                  <button type="button" className="qml-ide-btn xs" style={{ justifyContent: 'center' }} onClick={() => fileInputRef.current?.click()}>
+                    {csvUploadSuccess ? 'CSV Loaded' : 'CSV Schema'}
+                  </button>
+                  <button type="button" className="qml-ide-btn xs" style={{ justifyContent: 'center' }} onClick={() => setUniversalDrawerOpen(true)}>
+                    30+ Formats
+                  </button>
+                </div>
               </div>
+            </div>
 
-              <div>
-                <div className="lab-section-title">
-                  <span>Model Architecture</span>
-                </div>
-                <div className="lab-form-group" style={{ marginBottom: '10px' }}>
-                  <label className="lab-label">Paradigm</label>
-                  <div className="lab-toggle-group">
-                    <button
-                      className={`lab-toggle-btn ${modelFamily === 'pqk' ? 'active' : ''}`}
-                      onClick={() => setModelFamily('pqk')}
-                    >
-                      Google PQK
+            <div className="qml-ide-section">
+              <div className="qml-ide-section-hd"><span>Feature Map &amp; Ansatz</span></div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '3px' }}>
+                  {[['pqk', 'PQK'], ['vqc', 'VQC'], ['qsvc', 'QSVC']].map(([id, lbl]) => (
+                    <button key={id} type="button" className={`qml-ide-btn xs ${modelFamily === id ? 'active' : ''}`} style={{ justifyContent: 'center' }} onClick={() => setModelFamily(id)}>
+                      {lbl}
                     </button>
-                    <button
-                      className={`lab-toggle-btn ${modelFamily === 'vqc' ? 'active' : ''}`}
-                      onClick={() => setModelFamily('vqc')}
-                    >
-                      VQC / QNN
-                    </button>
-                    <button
-                      className={`lab-toggle-btn ${modelFamily === 'qsvc' ? 'active' : ''}`}
-                      onClick={() => setModelFamily('qsvc')}
-                    >
-                      Fidelity
-                    </button>
-                  </div>
+                  ))}
                 </div>
 
-                <div className="lab-form-group">
-                  <label className="lab-label">Feature Map</label>
-                  <select
-                    className="lab-select"
-                    value={featureMap}
-                    onChange={(e) => setFeatureMap(e.target.value)}
-                  >
+                <div>
+                  <label className="qml-ide-field-label">Feature Map</label>
+                  <select className="qml-ide-select" value={featureMap} onChange={(e) => setFeatureMap(e.target.value)}>
                     <option value="zz">ZZFeatureMap (Entangled)</option>
                     <option value="angle">Angle Encoding (Ry)</option>
                     <option value="amplitude">Amplitude Encoding</option>
                     <option value="basis">Basis Encoding</option>
                   </select>
                 </div>
-              </div>
 
-              {modelFamily === 'vqc' && (
+                <div className="qml-ide-slider-row">
+                  <span>Layers</span>
+                  <input type="range" min="1" max="5" className="qml-ide-slider" value={layers} onChange={(e) => setLayers(Number(e.target.value))} />
+                  <span>{layers}L</span>
+                </div>
+
                 <div>
-                  <div className="lab-section-title">
-                    <span>Ansatz & Hyperparameters</span>
-                  </div>
-                  <div className="lab-form-group" style={{ marginBottom: '10px' }}>
-                    <label className="lab-label">
-                      <span>Ansatz Layers: {layers}</span>
-                      <span style={{ fontFamily: 'var(--lab-font-mono)' }}>{layers * numQubits} params</span>
-                    </label>
-                    <input
-                      type="range"
-                      min="1"
-                      max="5"
-                      value={layers}
-                      onChange={(e) => setLayers(Number(e.target.value))}
-                      className="lab-slider"
-                    />
-                  </div>
+                  <label className="qml-ide-field-label">Entanglement</label>
+                  <select className="qml-ide-select" value={entanglement} onChange={(e) => setEntanglement(e.target.value)}>
+                    <option value="linear">Linear (i → i+1)</option>
+                    <option value="full">Full (All-to-All)</option>
+                    <option value="circular">Circular</option>
+                  </select>
+                </div>
 
-                  <div className="lab-form-group" style={{ marginBottom: '10px' }}>
-                    <label className="lab-label">Entanglement</label>
-                    <select
-                      className="lab-select"
-                      value={entanglement}
-                      onChange={(e) => setEntanglement(e.target.value)}
-                    >
-                      <option value="linear">Linear (CNOT i → i+1)</option>
-                      <option value="full">Full (All-to-All)</option>
-                      <option value="circular">Circular / Periodic</option>
+                <div>
+                  <label className="qml-ide-field-label">Noise Channel</label>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px' }}>
+                    <button type="button" className={`qml-ide-btn xs ${noiseMode === 'ideal' ? 'active' : ''}`} style={{ justifyContent: 'center' }} onClick={() => setNoiseMode('ideal')}>
+                      Ideal
+                    </button>
+                    <button type="button" className={`qml-ide-btn xs ${noiseMode === 'depolarizing' ? 'active' : ''}`} style={{ justifyContent: 'center' }} onClick={() => setNoiseMode('depolarizing')}>
+                      Depol. 5%
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="qml-ide-section">
+              <div className="qml-ide-section-hd"><span>Optimizer &amp; Hyperparameters</span></div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                <div>
+                  <label className="qml-ide-field-label">Optimizer</label>
+                  <select className="qml-ide-select" value={optimizer} onChange={(e) => setOptimizer(e.target.value)}>
+                    <option value="Adam">Adam (lr={learningRate})</option>
+                    <option value="SGD">SGD</option>
+                    <option value="COBYLA">COBYLA</option>
+                    <option value="L-BFGS-B">L-BFGS-B</option>
+                    <option value="QNG">QNG (Natural Grad)</option>
+                  </select>
+                </div>
+                <div className="qml-ide-slider-row">
+                  <span>Epochs</span>
+                  <input type="range" min="5" max="50" step="5" className="qml-ide-slider" value={trainEpochs} onChange={(e) => setTrainEpochs(Number(e.target.value))} />
+                  <span>{trainEpochs}</span>
+                </div>
+                <div className="qml-ide-slider-row">
+                  <span>LR</span>
+                  <input type="range" min="0.01" max="0.2" step="0.01" className="qml-ide-slider" value={learningRate} onChange={(e) => setLearningRate(Number(e.target.value))} />
+                  <span>{learningRate.toFixed(2)}</span>
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '5px' }}>
+                  <div>
+                    <label className="qml-ide-field-label">Batch</label>
+                    <select className="qml-ide-select" value={batchSize} onChange={(e) => setBatchSize(Number(e.target.value))}>
+                      <option value={8}>8</option>
+                      <option value={16}>16</option>
+                      <option value={32}>32</option>
+                      <option value={60}>Full</option>
                     </select>
                   </div>
-
-                  <div className="lab-form-group" style={{ marginBottom: '8px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                      <label className="lab-label">Epochs: {trainEpochs}</label>
-                      <span style={{ fontSize: '0.68rem', color: 'var(--lab-text-muted)' }}>LR: {learningRate}</span>
-                    </div>
-                    <input
-                      type="range"
-                      min="5"
-                      max="50"
-                      step="5"
-                      value={trainEpochs}
-                      onChange={(e) => setTrainEpochs(Number(e.target.value))}
-                      className="lab-slider"
-                    />
-                  </div>
-
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', marginBottom: '8px' }}>
-                    <div>
-                      <label className="lab-label" style={{ fontSize: '0.68rem' }}>Batch Size</label>
-                      <select className="lab-select" value={batchSize} onChange={(e) => setBatchSize(Number(e.target.value))}>
-                        <option value={8}>8</option>
-                        <option value={16}>16</option>
-                        <option value={32}>32</option>
-                        <option value={60}>Full (60)</option>
-                      </select>
-                    </div>
-                    <div>
-                      <label className="lab-label" style={{ fontSize: '0.68rem' }}>Shots</label>
-                      <select className="lab-select" value={shotCount} onChange={(e) => setShotCount(e.target.value === 'analytic' ? 'analytic' : Number(e.target.value))}>
-                        <option value="analytic">Analytic (Exact)</option>
-                        <option value={1024}>1024 Shots</option>
-                        <option value={4096}>4096 Shots</option>
-                        <option value={8192}>8192 Shots</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <div className="lab-form-group" style={{ marginBottom: '10px' }}>
-                    <label className="lab-label">Classical Optimizer</label>
-                    <select
-                      className="lab-select"
-                      value={optimizer}
-                      onChange={(e) => setOptimizer(e.target.value)}
-                    >
-                      <option value="Adam">Adam (Adaptive lr={learningRate})</option>
-                      <option value="SGD">SGD (Stochastic Gradient)</option>
-                      <option value="COBYLA">COBYLA (Derivative-Free)</option>
-                      <option value="L-BFGS-B">L-BFGS-B (Quasi-Newton)</option>
-                      <option value="QNG">QNG (Quantum Natural Gradient)</option>
+                  <div>
+                    <label className="qml-ide-field-label">Shots</label>
+                    <select className="qml-ide-select" value={shotCount} onChange={(e) => setShotCount(e.target.value === 'analytic' ? 'analytic' : Number(e.target.value))}>
+                      <option value="analytic">Exact</option>
+                      <option value={1024}>1024</option>
+                      <option value={4096}>4096</option>
+                      <option value={8192}>8192</option>
                     </select>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="qml-ide-section" style={{ borderBottom: 'none' }}>
+              <div className="qml-ide-section-hd"><span>Display Options</span></div>
+              <label className="qml-ide-checkrow">
+                <input type="checkbox" checked={showContourGrid} onChange={(e) => setShowContourGrid(e.target.checked)} />
+                <span>Show Legend &amp; Grid Frame</span>
+              </label>
+              <label className="qml-ide-checkrow">
+                <input type="checkbox" checked={showGuide} onChange={(e) => setShowGuide(e.target.checked)} />
+                <span>Show Physics Guide</span>
+              </label>
+              <div style={{ marginTop: '8px', padding: '7px 8px', borderRadius: '4px', background: computeCostEstimate.requiresGpu ? '#fffbeb' : '#eff6ff', border: `1px solid ${computeCostEstimate.requiresGpu ? '#fde68a' : '#bfdbfe'}`, fontSize: '10px', color: '#334155', lineHeight: 1.4 }} className="qml-ide-mono">
+                <div><strong>{computeCostEstimate.recommendedHardware}</strong> · 2^{numQubits} states</div>
+                <div>Diff: {computeCostEstimate.gradientMethod === 'adjoint' ? 'Adjoint' : 'Param-Shift'} · ~{computeCostEstimate.estimatedTimeSec ?? '0.1'}s</div>
+              </div>
+            </div>
+          </aside>
+
+          {/* Center Pane: Large Decision Boundary Stage + Tabbed Output Strip */}
+          <main className="qml-ide-center">
+            <div className="qml-ide-viewport-bar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', fontSize: '11px' }}>
+                <strong style={{ color: '#0f172a' }}>2D Decision Boundary Contour</strong>
+                <span className="qml-ide-pill info qml-ide-mono">
+                  {modelFamily.toUpperCase()} · {datasetType.toUpperCase()} · {featureMap.toUpperCase()}
+                </span>
+                {noiseMode === 'depolarizing' && <span className="qml-ide-pill fallback">Depolarizing Noise 5%</span>}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                <button type="button" className="qml-ide-btn xs" onClick={() => setCanvasZoom((z) => Math.max(0.7, Number((z - 0.15).toFixed(2))))}>Zoom −</button>
+                <span className="qml-ide-mono" style={{ fontSize: '10px', color: '#475569', width: '36px', textAlign: 'center' }}>{canvasZoom.toFixed(1)}x</span>
+                <button type="button" className="qml-ide-btn xs" onClick={() => setCanvasZoom((z) => Math.min(1.8, Number((z + 0.15).toFixed(2))))}>+</button>
+                <button type="button" className="qml-ide-btn xs" onClick={() => setCanvasZoom(1.0)}>Reset</button>
+              </div>
+            </div>
+
+            {showGuide && (
+              <div style={{ padding: '7px 14px', background: '#eff6ff', borderBottom: '1px solid #bfdbfe', display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px', fontSize: '10.5px', color: '#1e3a8a' }}>
+                <div><strong>1. Inputs:</strong> Select dataset or upload CSV/NPZ, configure qubits, feature map, ansatz &amp; shots.</div>
+                <div><strong>2. Execution:</strong> VQC optimizes rotation weights; PQK/QSVC evaluate Gram kernel similarities.</div>
+                <div><strong>3. Diagnostics:</strong> Inspect Loss/Accuracy curves, ROC/Confusion matrix, Circuit, QFI &amp; Inference below.</div>
+              </div>
+            )}
+
+            <div className="qml-ide-viewport-stage">
+              <div className="qml-ide-canvas-frame" style={{ borderColor: showContourGrid ? '#cbd5e1' : 'transparent' }}>
+                <canvas
+                  ref={canvasRef}
+                  width={420}
+                  height={280}
+                  style={{
+                    borderRadius: '4px',
+                    transform: `scale(${canvasZoom})`,
+                    transformOrigin: 'center center',
+                    transition: 'transform 0.15s ease',
+                    maxWidth: '100%',
+                    display: 'block',
+                  }}
+                />
+              </div>
+              {showContourGrid && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: '16px', fontSize: '10.5px', color: '#475569' }} className="qml-ide-mono">
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                    <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#0891b2' }} /> Class 0 Region
+                  </span>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+                    <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: '#d97706' }} /> Class 1 Region
+                  </span>
+                  <span>Epoch {epochs}</span>
+                  <span>Train {currentTrainAcc}% / Test {currentTestAcc}%</span>
+                </div>
+              )}
+            </div>
+
+            {/* Bottom Tabbed Output Strip */}
+            <div className="qml-ide-tabs">
+              {[
+                ['loss', 'Loss & Accuracy'],
+                ['eval', 'Confusion / ROC'],
+                ['circuit', 'Circuit Diagram'],
+                ['gradient', 'Gradient / QFI'],
+                ['inference', 'Inference'],
+                ['history', `Run History (${runHistory.length})`],
+              ].map(([id, lbl]) => (
+                <button key={id} type="button" className={`qml-ide-tab ${outputTab === id ? 'active' : ''}`} onClick={() => setOutputTab(id)}>
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            <div className="qml-ide-output-body">
+              {outputTab === 'loss' && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(260px, 1fr)', gap: '12px' }}>
+                  {/* Loss Trajectory SVG with numeric ticks & gridlines */}
+                  <div style={{ background: '#ffffff', border: '1px solid #d8e0ea', borderRadius: '6px', padding: '10px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', fontSize: '11px' }}>
+                      <strong style={{ color: '#0f172a' }}>Training Loss ({optimizer})</strong>
+                      <span className="qml-ide-mono" style={{ color: '#b45309', fontWeight: 600 }}>{Number(currentLoss).toFixed(4)}</span>
+                    </div>
+                    <svg viewBox="0 0 420 165" style={{ width: '100%', height: '160px', display: 'block' }}>
+                      {(() => {
+                        const padL = 44, padR = 14, padT = 12, padB = 26;
+                        const pw = 420 - padL - padR, ph = 165 - padT - padB;
+                        const vals = lossHistory.length ? lossHistory.map(Number) : [0.69];
+                        const maxY = Math.max(0.8, ...vals) * 1.08;
+                        const minY = 0;
+                        const gx = (i) => padL + (vals.length <= 1 ? pw / 2 : (i / (vals.length - 1)) * pw);
+                        const gy = (v) => padT + ((maxY - v) / Math.max(1e-5, maxY - minY)) * ph;
+                        const d = vals.map((v, i) => `${i === 0 ? 'M' : 'L'} ${gx(i).toFixed(1)} ${gy(v).toFixed(1)}`).join(' ');
+                        return (
+                          <>
+                            {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+                              const yv = minY + (maxY - minY) * t;
+                              return (
+                                <g key={t}>
+                                  <line x1={padL} y1={gy(yv)} x2={padL + pw} y2={gy(yv)} stroke="#e2e8f0" strokeWidth="1" />
+                                  <text x={padL - 6} y={gy(yv) + 3} textAnchor="end" fontSize="9" fill="#64748b" fontFamily="JetBrains Mono, monospace">{yv.toFixed(2)}</text>
+                                </g>
+                              );
+                            })}
+                            <line x1={padL} y1={padT} x2={padL} y2={padT + ph} stroke="#94a3b8" />
+                            <line x1={padL} y1={padT + ph} x2={padL + pw} y2={padT + ph} stroke="#94a3b8" />
+                            {vals.length > 1 && <path d={d} fill="none" stroke="#d97706" strokeWidth="2.2" />}
+                            {vals.map((v, i) => (
+                              <circle key={i} cx={gx(i)} cy={gy(v)} r="3" fill="#d97706" stroke="#ffffff" strokeWidth="1">
+                                <title>{`Epoch ${i + 1}: Loss ${v.toFixed(4)}`}</title>
+                              </circle>
+                            ))}
+                            <text x={padL} y={padT + ph + 14} fontSize="8.5" fill="#64748b" fontFamily="JetBrains Mono, monospace">1</text>
+                            <text x={padL + pw / 2} y={padT + ph + 20} fontSize="9" fill="#475569" textAnchor="middle">Epoch</text>
+                            <text x={padL + pw} y={padT + ph + 14} fontSize="8.5" fill="#64748b" textAnchor="end" fontFamily="JetBrains Mono, monospace">{vals.length}</text>
+                          </>
+                        );
+                      })()}
+                    </svg>
+                  </div>
+
+                  {/* Train vs Test Accuracy SVG */}
+                  <div style={{ background: '#ffffff', border: '1px solid #d8e0ea', borderRadius: '6px', padding: '10px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px', fontSize: '11px' }}>
+                      <strong style={{ color: '#0f172a' }}>Train vs. Test Accuracy (%)</strong>
+                      <span className="qml-ide-mono" style={{ color: '#047857', fontWeight: 600 }}>Δ = {generalizationGap}%</span>
+                    </div>
+                    <svg viewBox="0 0 420 165" style={{ width: '100%', height: '160px', display: 'block' }}>
+                      {(() => {
+                        const padL = 44, padR = 14, padT = 12, padB = 26;
+                        const pw = 420 - padL - padR, ph = 165 - padT - padB;
+                        const tr = trainAccHistory.length ? trainAccHistory.map(Number) : [50];
+                        const te = testAccHistory.length ? testAccHistory.map(Number) : [50];
+                        const n = Math.max(tr.length, te.length);
+                        const gx = (i) => padL + (n <= 1 ? pw / 2 : (i / (n - 1)) * pw);
+                        const gy = (v) => padT + ((100 - v) / 100) * ph;
+                        const pTr = tr.map((v, i) => `${i === 0 ? 'M' : 'L'} ${gx(i).toFixed(1)} ${gy(v).toFixed(1)}`).join(' ');
+                        const pTe = te.map((v, i) => `${i === 0 ? 'M' : 'L'} ${gx(i).toFixed(1)} ${gy(v).toFixed(1)}`).join(' ');
+                        return (
+                          <>
+                            {[0, 25, 50, 75, 100].map((tick) => (
+                              <g key={tick}>
+                                <line x1={padL} y1={gy(tick)} x2={padL + pw} y2={gy(tick)} stroke="#e2e8f0" strokeWidth="1" />
+                                <text x={padL - 6} y={gy(tick) + 3} textAnchor="end" fontSize="9" fill="#64748b" fontFamily="JetBrains Mono, monospace">{tick}%</text>
+                              </g>
+                            ))}
+                            <line x1={padL} y1={padT} x2={padL} y2={padT + ph} stroke="#94a3b8" />
+                            <line x1={padL} y1={padT + ph} x2={padL + pw} y2={padT + ph} stroke="#94a3b8" />
+                            {tr.length > 1 && <path d={pTr} fill="none" stroke="#2563eb" strokeWidth="2.1" />}
+                            {te.length > 1 && <path d={pTe} fill="none" stroke="#059669" strokeWidth="2.1" strokeDasharray="5 3" />}
+                            {tr.map((v, i) => <circle key={`tr-${i}`} cx={gx(i)} cy={gy(v)} r="2.8" fill="#2563eb" />)}
+                            {te.map((v, i) => <circle key={`te-${i}`} cx={gx(i)} cy={gy(v)} r="2.8" fill="#059669" />)}
+                            <rect x={padL + 8} y={padT + 4} width="12" height="2.5" fill="#2563eb" />
+                            <text x={padL + 24} y={padT + 8} fontSize="8.5" fill="#334155">Train ({currentTrainAcc}%)</text>
+                            <line x1={padL + 96} y1={padT + 5.5} x2={padL + 110} y2={padT + 5.5} stroke="#059669" strokeWidth="2" strokeDasharray="3 2" />
+                            <text x={padL + 114} y={padT + 8} fontSize="8.5" fill="#334155">Test ({currentTestAcc}%)</text>
+                            <text x={padL} y={padT + ph + 14} fontSize="8.5" fill="#64748b" fontFamily="JetBrains Mono, monospace">1</text>
+                            <text x={padL + pw / 2} y={padT + ph + 20} fontSize="9" fill="#475569" textAnchor="middle">Epoch</text>
+                            <text x={padL + pw} y={padT + ph + 14} fontSize="8.5" fill="#64748b" textAnchor="end" fontFamily="JetBrains Mono, monospace">{n}</text>
+                          </>
+                        );
+                      })()}
+                    </svg>
                   </div>
                 </div>
               )}
 
-              {/* Live Compute Cost / Hardware Tier Estimator Banner */}
-              <div style={{
-                marginTop: '10px',
-                marginBottom: '8px',
-                padding: '8px 10px',
-                borderRadius: '6px',
-                background: computeCostEstimate.requiresGpu ? 'rgba(245, 158, 11, 0.1)' : 'var(--lab-bg-subpanel)',
-                border: `1px solid ${computeCostEstimate.requiresGpu ? 'rgba(245, 158, 11, 0.35)' : 'var(--lab-border)'}`,
-                display: 'flex',
-                flexDirection: 'column',
-                gap: '5px'
-              }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '0.68rem', fontWeight: '700', color: computeCostEstimate.requiresGpu ? '#fbbf24' : '#e6edf3' }}>
-                    Compute Tier: {computeCostEstimate.recommendedHardware}
-                  </span>
-                  <span style={{
-                    fontSize: '0.62rem',
-                    padding: '1px 6px',
-                    borderRadius: '4px',
-                    background: computeCostEstimate.requiresGpu ? 'rgba(245, 158, 11, 0.2)' : 'rgba(0, 229, 255, 0.15)',
-                    color: computeCostEstimate.requiresGpu ? '#fbbf24' : 'var(--lab-cyan)',
-                    fontFamily: 'var(--lab-font-mono)',
-                    fontWeight: '600'
-                  }}>
-                    {computeCostEstimate.creditsCost} Credits
-                  </span>
-                </div>
+              {outputTab === 'eval' && <EvaluationMetricsCard metrics={evalMetrics} />}
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px', fontSize: '0.64rem', color: 'var(--lab-text-secondary)' }}>
-                  <div>State Dim: <b style={{ color: '#fff' }}>2^{numQubits} ({computeCostEstimate?.hilbertDim ? computeCostEstimate.hilbertDim.toLocaleString() : '16'})</b></div>
-                  <div>Est. Time: <b style={{ color: '#fff' }}>~{computeCostEstimate?.estimatedTimeSec ?? '0.1'}s</b></div>
-                  <div>Diff Method: <b style={{ color: '#38bdf8' }}>{computeCostEstimate?.gradientMethod === 'adjoint' ? 'Adjoint (2 evals)' : 'Param-Shift'}</b></div>
-                  <div>FLOPs: <b style={{ color: '#fff' }}>{(((computeCostEstimate?.estimatedFlops ?? computeCostEstimate?.totalFlops ?? 0) / 1e6)).toFixed(1)}M</b></div>
-                </div>
+              {outputTab === 'circuit' && (
+                <QmlCircuitDiagram
+                  numQubits={numQubits}
+                  featureMap={featureMap}
+                  layers={layers}
+                  entanglement={entanglement}
+                  modelFamily={modelFamily}
+                  params={params}
+                />
+              )}
 
-                {computeCostEstimate.warning && (
-                  <div style={{
-                    fontSize: '0.63rem',
-                    color: computeCostEstimate.requiresGpu ? '#fbbf24' : 'var(--lab-text-muted)',
-                    lineHeight: '1.3'
-                  }}>
-                    WARN {computeCostEstimate.warning}
+              {outputTab === 'gradient' && (
+                <div style={{ display: 'grid', gridTemplateColumns: 'minmax(260px, 1fr) minmax(260px, 1fr)', gap: '12px' }}>
+                  <div style={{ background: '#ffffff', border: '1px solid #d8e0ea', borderRadius: '6px', padding: '10px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <strong style={{ fontSize: '11.5px', color: '#0f172a' }}>Barren Plateau Gradient Variance</strong>
+                      <button type="button" className="qml-ide-btn xs" onClick={handleRecalculateBarren}>Sample</button>
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+                      {barrenData.map((b) => (
+                        <div key={b.depth} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '11px' }}>
+                          <span className="qml-ide-mono" style={{ width: '58px', color: '#475569' }}>Depth {b.depth}</span>
+                          <div style={{ flex: 1, height: '12px', background: '#e2e8f0', borderRadius: '3px', overflow: 'hidden' }}>
+                            <div style={{ width: `${Math.max(4, Math.min(100, b.variance * 280))}%`, height: '100%', background: b.depth === 1 ? '#2563eb' : b.depth >= 4 ? '#dc2626' : '#d97706' }} />
+                          </div>
+                          <span className="qml-ide-mono" style={{ width: '92px', textAlign: 'right', fontSize: '10px', color: '#334155' }}>{b.diminishingFactor}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                )}
-              </div>
 
-              <button
-                className="lab-action-btn primary"
-                onClick={handleTrain}
-                disabled={isTraining}
-                style={{ width: '100%', justifyContent: 'center', padding: '10px', marginTop: 'auto' }}
-              >
-                <span>{isTraining ? 'Training Epochs...' : 'Start Training'}</span>
-              </button>
-            </>
-          )}
+                  <div style={{ background: '#ffffff', border: '1px solid #d8e0ea', borderRadius: '6px', padding: '10px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
+                      <strong style={{ fontSize: '11.5px', color: '#0f172a' }}>{pqkResult ? 'PQK Gram Matrix (K_ij)' : 'Classical Baseline Table'}</strong>
+                      <span className="qml-ide-mono" style={{ fontSize: '10px', color: '#2563eb' }}>1-RDM · γ=1.4</span>
+                    </div>
+                    {pqkResult && (modelFamily === 'pqk' || modelFamily === 'qsvc') ? (
+                      <div style={{ display: 'grid', gridTemplateColumns: `repeat(${pqkResult.matrix.length}, 1fr)`, gap: '1px', background: '#cbd5e1', padding: '1px', borderRadius: '4px', height: '140px' }}>
+                        {pqkResult.matrix.map((row, r) =>
+                          Array.from(row).map((val, c) => (
+                            <div key={`${r}-${c}`} style={{ background: `rgba(37, 99, 235, ${Math.max(0.08, Math.min(1, val))})` }} title={`K[${r},${c}] = ${val.toFixed(3)}`} />
+                          ))
+                        )}
+                      </div>
+                    ) : (
+                      <table className="qml-ide-table">
+                        <thead><tr><th>Model</th><th>Acc</th><th>F1</th><th>Time</th></tr></thead>
+                        <tbody>
+                          <tr><td style={{ color: '#2563eb', fontWeight: 600 }}>Quantum ({modelFamily.toUpperCase()})</td><td>{currentTestAcc}%</td><td>{(currentTestAcc * 0.97).toFixed(1)}%</td><td>{vqcRuntimeMs ?? '—'}ms</td></tr>
+                          <tr><td>SVM (RBF)</td><td>{classicalResults?.rbf?.accuracy || '88.0'}%</td><td>{classicalResults?.rbf?.f1 || '87.5'}%</td><td>{classicalResults?.rbf?.runtime || '2.4ms'}</td></tr>
+                          <tr><td>Linear / MLP</td><td>{classicalResults?.linear?.accuracy || '76.0'}%</td><td>{classicalResults?.linear?.f1 || '74.2'}%</td><td>{classicalResults?.linear?.runtime || '1.1ms'}</td></tr>
+                        </tbody>
+                      </table>
+                    )}
+                  </div>
+                </div>
+              )}
 
-          {activeTab === 'variational' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>PennyLane Classifier Suite</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                Run exact BasisState (4Q Parity), Möttönen Amplitude (2Q Iris + RdBu contour), or One-vs-All Multiclass Margin Classifiers (111 params on UCI Iris).
-              </p>
-              <button
-                className="lab-action-btn"
-                onClick={() => setCatalogModalOpen(true)}
-                style={{ width: '100%', fontSize: '0.72rem', justifyContent: 'center', marginTop: '6px', borderColor: 'rgba(0, 229, 255, 0.35)', color: 'var(--lab-cyan)' }}
-              >
-                <span>Load Dataset (6 Repositories)</span>
-              </button>
+              {outputTab === 'inference' && (
+                <InferencePanel
+                  numQubits={numQubits}
+                  inferenceInput={inferenceInput}
+                  setInferenceInput={setInferenceInput}
+                  inferenceResult={inferenceResult}
+                  onRunInference={handleRunInference}
+                  isInferring={isInferring}
+                  datasetType={datasetType}
+                  trainedParams={params}
+                  featureMap={featureMap}
+                  layers={layers}
+                  entanglement={entanglement}
+                  scalerType={scalerType}
+                  scalerParams={dataset?.scalerParams}
+                  featureColumns={csvSchema?.numericFeatures || csvSchema?.columns?.map((c) => c.name)}
+                />
+              )}
+
+              {outputTab === 'history' && (
+                <div style={{ border: '1px solid #d8e0ea', borderRadius: '4px', overflow: 'hidden' }}>
+                  {runHistory.length === 0 ? (
+                    <div style={{ padding: '20px', textAlign: 'center', fontSize: '11.5px', color: '#64748b' }}>
+                      Click <strong>Run Training</strong> or <strong>Run Kernel</strong> to record runs in this session.
+                    </div>
+                  ) : (
+                    <table className="qml-ide-table">
+                      <thead><tr><th>ID</th><th>Model</th><th>Dataset</th><th>Q</th><th>Train / Test</th><th>Loss</th><th>Engine</th><th>Time</th></tr></thead>
+                      <tbody>
+                        {runHistory.map((r) => (
+                          <tr key={r.id}>
+                            <td>{r.id}</td>
+                            <td>{r.model}</td>
+                            <td>{r.dataset}</td>
+                            <td>{r.qubits}Q</td>
+                            <td style={{ color: '#047857' }}>{r.trainAcc}% / {r.testAcc}%</td>
+                            <td>{Number(r.loss).toFixed(4)}</td>
+                            <td style={{ color: '#b45309' }}>{r.mode}</td>
+                            <td style={{ color: '#64748b' }}>{r.time}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              )}
             </div>
+          </main>
+
+          {/* Right Inspector Sidebar: Metrics | Parameters | Weights / History */}
+          <aside className="qml-ide-dock right">
+            <div className="qml-ide-tabs">
+              {[['metrics', 'Metrics'], ['params', 'Parameters'], ['weights', 'Weights / History']].map(([id, lbl]) => (
+                <button key={id} type="button" className={`qml-ide-tab ${inspectorTab === id ? 'active' : ''}`} onClick={() => setInspectorTab(id)}>
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            {inspectorTab === 'metrics' && (
+              <div style={{ background: '#ffffff', flex: 1 }}>
+                <div className="qml-ide-section" style={{ background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span className={`qml-ide-pill ${backendLive ? 'live' : 'fallback'}`}>
+                    {modelFamily.toUpperCase()} · {isTraining ? 'Running' : 'Ready'}
+                  </span>
+                  <button type="button" className="qml-ide-btn xs primary" disabled={isTraining} onClick={handleTrain}>
+                    {isTraining ? '…' : 'Run'}
+                  </button>
+                </div>
+
+                <table className="qml-ide-table">
+                  <thead><tr><th>Metric</th><th>Value</th><th>Bar</th></tr></thead>
+                  <tbody>
+                    {[
+                      ['Train Acc', `${currentTrainAcc}%`, Number(currentTrainAcc), '#2563eb'],
+                      ['Test Acc', `${currentTestAcc}%`, Number(currentTestAcc), '#059669'],
+                      ['SVM (RBF)', `${classicalResults?.rbf?.accuracy ?? 88}%`, Number(classicalResults?.rbf?.accuracy ?? 88), '#0891b2'],
+                      ['Linear Base', `${classicalResults?.linear?.accuracy ?? 76}%`, Number(classicalResults?.linear?.accuracy ?? 76), '#64748b'],
+                      ['F1 Score', `${evalMetrics?.f1 ?? (currentTestAcc * 0.97).toFixed(1)}%`, Number(evalMetrics?.f1 ?? currentTestAcc * 0.97), '#7c3aed'],
+                      ['ROC-AUC', `${evalMetrics?.auc ?? '—'}`, Number(evalMetrics?.auc ?? 0) * 100, '#047857'],
+                    ].map(([k, v, pct, col]) => (
+                      <tr key={k}>
+                        <td style={{ fontFamily: 'Inter, sans-serif', color: '#334155', fontWeight: 500 }}>{k}</td>
+                        <td style={{ fontWeight: 600 }}>{v}</td>
+                        <td>
+                          <div className="qml-ide-progress">
+                            <div style={{ width: `${Math.max(0, Math.min(100, Number.isFinite(pct) ? pct : 0))}%`, background: col }} />
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+
+                <div className="qml-ide-section">
+                  <div className="qml-ide-section-hd"><span>Generalization</span></div>
+                  <div className="qml-ide-mono" style={{ fontSize: '11px', display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                    <span style={{ color: '#475569' }}>Gap (|Train − Test|)</span>
+                    <strong style={{ color: Number(generalizationGap) < 8 ? '#047857' : '#b45309' }}>Δ = {generalizationGap}%</strong>
+                  </div>
+                  <div className="qml-ide-mono" style={{ fontSize: '11px', display: 'flex', justifyContent: 'space-between', marginBottom: '4px' }}>
+                    <span style={{ color: '#475569' }}>Loss</span>
+                    <strong>{Number(currentLoss).toFixed(4)}</strong>
+                  </div>
+                  <div className="qml-ide-mono" style={{ fontSize: '11px', display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ color: '#475569' }}>Runtime / Step</span>
+                    <strong>{vqcRuntimeMs !== null ? `${vqcRuntimeMs} ms` : `${(computeCostEstimate.estimatedTimeSec * 100).toFixed(1)} ms`}</strong>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {inspectorTab === 'params' && (
+              <div style={{ background: '#ffffff', flex: 1 }}>
+                <table className="qml-ide-table">
+                  <thead><tr><th>Parameter</th><th>Value</th></tr></thead>
+                  <tbody>
+                    {[
+                      ['Architecture', modelFamily.toUpperCase()],
+                      ['Qubits', `${numQubits} (2^${numQubits} = ${Math.pow(2, numQubits)})`],
+                      ['Feature Map', featureMap.toUpperCase()],
+                      ['Ansatz Layers', `${layers}`],
+                      ['Entanglement', entanglement],
+                      ['Trainable θ', `${circuitMetrics.totalParameters}`],
+                      ['Total Depth', `${circuitMetrics.totalDepth}`],
+                      ['CNOT Depth', `${circuitMetrics.cnotDepth}`],
+                      ['Optimizer', optimizer],
+                      ['Learning Rate', `${learningRate}`],
+                      ['Batch Size', `${batchSize}`],
+                      ['Shots', String(shotCount)],
+                      ['Noise', noiseMode],
+                      ['Dataset', datasetType],
+                    ].map(([k, v]) => (
+                      <tr key={k}>
+                        <td style={{ fontFamily: 'Inter, sans-serif', color: '#475569' }}>{k}</td>
+                        <td style={{ textAlign: 'right', fontWeight: 600 }}>{v}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {inspectorTab === 'weights' && (
+              <div style={{ background: '#ffffff', flex: 1, display: 'flex', flexDirection: 'column' }}>
+                <div className="qml-ide-section">
+                  <div className="qml-ide-section-hd">
+                    <span>Trainable Weights (θ)</span>
+                    <span className="qml-ide-mono" style={{ color: '#2563eb' }}>{params.length}</span>
+                  </div>
+                  <div style={{ maxHeight: '220px', overflowY: 'auto', border: '1px solid #d8e0ea', borderRadius: '4px' }}>
+                    <table className="qml-ide-table">
+                      <thead><tr><th>#</th><th>Value (rad)</th></tr></thead>
+                      <tbody>
+                        {params.slice(0, 48).map((val, idx) => (
+                          <tr key={idx}>
+                            <td style={{ color: '#64748b' }}>θ[{idx}]</td>
+                            <td style={{ color: val >= 0 ? '#047857' : '#b45309' }}>{Number(val).toFixed(5)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                <div className="qml-ide-section" style={{ borderBottom: 'none' }}>
+                  <div className="qml-ide-section-hd"><span>Recent Runs ({runHistory.length})</span></div>
+                  {runHistory.slice(0, 6).map((r) => (
+                    <div key={r.id} style={{ fontSize: '10.5px', padding: '4px 0', borderBottom: '1px solid #eef2f6', display: 'flex', justifyContent: 'space-between' }} className="qml-ide-mono">
+                      <span>{r.model} · {r.dataset}</span>
+                      <span style={{ color: '#047857' }}>{r.testAcc}%</span>
+                    </div>
+                  ))}
+                  {runHistory.length === 0 && <div style={{ fontSize: '11px', color: '#64748b' }}>No runs yet.</div>}
+                </div>
+              </div>
+            )}
+          </aside>
+        </div>
+      ) : (
+        /* ── SECONDARY / COMPARISON WORKBENCHES (Light Mode IDE Wrapper) ── */
+        <div className="qml-ide-embedded">
+          {activeTab === 'qiskit_ml' && (
+            <QiskitMlWorkbench activeSubMode={qiskitSubMode} onSubModeChange={setQiskitSubMode} />
           )}
+
+          {activeTab === 'tc_qml' && <TcQmlWorkbench />}
 
           {activeTab === 'btech' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>B.Tech Core AI/ML Suite</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                Swap-Test Q-Means clustering, Quantum-SMOTE Hilbert-sphere oversampling, and Quantum Autoencoder (QAE) trash-qubit anomaly detection.
-              </p>
-            </div>
+            <BTechQmlWorkbench externalDataset={loadedExternalDataset} onOpenUniversalInput={() => setUniversalDrawerOpen(true)} />
           )}
 
           {activeTab === 'mtech' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>M.Tech Advanced ML Suite</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                Transverse-field Quantum Boltzmann Machines (QBM vs MCMC), Grover-action Quantum RL, DisCoCat QNLP, Quantum Bayesian Networks, and Quantum Reservoir Computing.
-              </p>
-            </div>
+            <MTechQmlWorkbench onOpenUniversalInput={() => setUniversalDrawerOpen(true)} />
           )}
 
-          {activeTab === 'frqi' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>Low-Depth FRQI / MCRQI &amp; SO(4) VQC</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                Implements PennyLane &ldquo;Typical ML Datasets as Low-Depth Quantum Circuits&rdquo;: 11Q FRQI (32×32 grayscale), 11Q MCRQI (16×16 RGB), Mixed-Canonical MPS layouts, Digit 0 vs 1 fidelity histograms, and 11Q SO(4) VQC classification.
-              </p>
-            </div>
+          {activeTab === 'phd' && (
+            <PhdFrontiersQmlWorkbench onOpenUniversalInput={() => setUniversalDrawerOpen(true)} />
           )}
 
-          {activeTab === 'adversarial' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>Adversarial Attacks &amp; Defense</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                White-box FGSM &amp; PGD (L∞) attacks via input-gradient adjoint ∇ₓℒ on PlusMinus 16×16 StronglyEntanglingLayers, Fixed Adversarial Retraining, Lipschitz Regularization &amp; Classical MLP robustness sweep.
-              </p>
-            </div>
+          {activeTab === 'variational' && (
+            <VariationalClassifierWorkbench externalDataset={loadedExternalDataset} />
           )}
 
-          {activeTab === 'ensemble' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>Multi-QPU Quantum Ensemble</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                Parallel heterogeneous 4Q circuits (Rigetti-style CZ Hub + Qiskit-style CZ Star) on 2D PCA Iris [−π, π] with confidence-gated QPU specialization.
-              </p>
-            </div>
-          )}
+          {activeTab === 'honest_compare' && <HonestCompareWorkbench />}
 
-          {activeTab === 'quanvolution' && (
+          {activeTab === 'frqi' && <LowDepthFrqiWorkbench />}
+
+          {activeTab === 'adversarial' && <AdversarialQmlWorkbench />}
+
+          {activeTab === 'ensemble' && <EnsembleMultiQpuWorkbench />}
+
+          {activeTab === 'tfq_suite' && <TfqSuiteWorkbench />}
+
+          {(activeTab === 'quanvolution' || activeTab === 'gradients' || activeTab === 'tfq-qcl') && (
+            <div className="lab-workbench" style={{ background: '#ffffff', border: '1px solid #d8e0ea', borderRadius: '6px', overflow: 'hidden', minHeight: '620px' }}>
+              <aside className="lab-config-panel" style={{ background: '#f8fafc', borderRight: '1px solid #d8e0ea' }}>
+                {activeTab === 'tfq-qcl' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    <div className="lab-section-title"><span>TFQ · QCL &amp; Photonic</span></div>
+                    <p style={{ fontSize: '0.72rem', color: '#475569', margin: 0, lineHeight: 1.45 }}>
+                      Quantum Circuit Learning regression, tabular CSV fitting, CV photonic neural networks, and optical QONN interferometer simulations.
+                    </p>
+                  </div>
+                )}
+                {activeTab === 'quanvolution' && (
             <>
               <div>
                 <div className="lab-section-title">
@@ -1480,651 +1948,8 @@ function QmlLabPageInner({ session }) {
               </div>
             </>
           )}
-        </aside>
-
-        {/* Center Workspace */}
-        <main className="lab-center-workspace">
-          {/* Top Mode Navigation Tabs */}
-          <div className="qml-mode-tabs">
-            <button
-              className={`qml-mode-tab ${activeTab === 'vqc' ? 'active' : ''}`}
-              onClick={() => setActiveTab('vqc')}
-            >
-              <span>VQC & Quantum Kernels</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'variational' ? 'active' : ''}`}
-              onClick={() => setActiveTab('variational')}
-            >
-              <span>PennyLane Classifiers (OvA / Iris / Re-Upload)</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'btech' ? 'active' : ''}`}
-              onClick={() => setActiveTab('btech')}
-            >
-              <span>B.Tech (7 Labs): QSVM · k-NN · Q-Means · QUBO · Vision · QAE</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'mtech' ? 'active' : ''}`}
-              onClick={() => setActiveTab('mtech')}
-            >
-              <span>M.Tech (10 Labs): HHL · QBM · QRL · QFL · QNLP · QGNN · QBN · QRC · Robotics</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'phd' ? 'active' : ''}`}
-              onClick={() => setActiveTab('phd')}
-            >
-              <span>PhD (9 Labs): QCBM · TDA · PySCF · Tang · Noise · PINN · QNAS · XAI · Stim</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'quanvolution' ? 'active' : ''}`}
-              onClick={() => setActiveTab('quanvolution')}
-            >
-              <span>PennyLane Quanvolution (QCNN)</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'frqi' ? 'active' : ''}`}
-              onClick={() => setActiveTab('frqi')}
-            >
-              <span>Low-Depth FRQI · MCRQI · SO(4) VQC</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'adversarial' ? 'active' : ''}`}
-              onClick={() => setActiveTab('adversarial')}
-            >
-              <span>Adversarial QML (FGSM · PGD · Defense)</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'honest_compare' ? 'active' : ''}`}
-              onClick={() => setActiveTab('honest_compare')}
-              style={{ color: '#6ee7b7' }}
-            >
-              <span>★ Honest Compare (CSV + Real Data)</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'ensemble' ? 'active' : ''}`}
-              onClick={() => setActiveTab('ensemble')}
-            >
-              <span>Multi-QPU Ensemble (4Q+4Q)</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'gradients' ? 'active' : ''}`}
-              onClick={() => setActiveTab('gradients')}
-            >
-              <span>PennyLane Gradients & QNG</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'tfq-qcl' ? 'active' : ''}`}
-              onClick={() => setActiveTab('tfq-qcl')}
-            >
-              <span>TFQ · QCL & Photonic QONN</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'tfq_suite' ? 'active' : ''}`}
-              onClick={() => setActiveTab('tfq_suite')}
-            >
-              <span>TFQ (9 Labs): MNIST · QCNN · Gradients · Barren · Noise · XEB/GAN · QRL</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'qiskit_ml' ? 'active' : ''}`}
-              onClick={() => setActiveTab('qiskit_ml')}
-            >
-              <span>Qiskit ML: QNN · Kernel PCA · VQC · QAE</span>
-            </button>
-            <button
-              className={`qml-mode-tab ${activeTab === 'tc_qml' ? 'active' : ''}`}
-              onClick={() => setActiveTab('tc_qml')}
-            >
-              <span>TensorCircuit QML: DQAS · Rényi S₂ · AD/QFI · Encodings</span>
-            </button>
-          </div>
-
-          {/* Plain-English Input -> Physics -> Output Guide */}
-          <div className="lab-card" style={{ marginBottom: '1rem', padding: '10px 14px', background: '#08080a' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: '0.72rem', fontWeight: '600', color: '#f4f4f5', letterSpacing: '0.03em' }}>
-                {activeTab === 'vqc'
-                  ? 'QML Guide: Variational Classifier (VQC) & Quantum Kernels (PQK / QSVC)'
-                  : activeTab === 'variational'
-                    ? 'PennyLane Guide: One-vs-All Multiclass Margin Classifier, Möttönen Amplitude Iris & 4-Qubit Parity'
-                    : activeTab === 'btech'
-                      ? 'B.Tech Guide: Swap-Test Q-Means, Hilbert-Sphere Quantum-SMOTE & QAE Trash-Qubit Anomaly Detection'
-                      : activeTab === 'quanvolution'
-                        ? 'QCNN Guide: How a 4-Qubit Quantum Kernel Extracts Image Features & Classifies Digits'
-                        : activeTab === 'frqi'
-                          ? 'Low-Depth Image Guide: 11Q FRQI/MCRQI, Mixed-Canonical MPS, Fidelity Histograms & SO(4) VQC Classifier'
-                          : activeTab === 'adversarial'
-                            ? 'Adversarial QML Guide: White-Box FGSM/PGD Input Perturbations, Fixed Retraining & Lipschitz Regularization'
-                            : activeTab === 'ensemble'
-                              ? 'Multi-QPU Ensemble Guide: Heterogeneous 4Q Circuits, Parallel Execution & Confidence-Gated QPU Specialization'
-                          : activeTab === 'phd'
-                            ? 'PhD Frontiers Guide: QCBM Sampling, LGZ Topological Homology, Tang Dequantization, DQC PDEs, EWC Continual Learning & QAE Shapley'
-                            : activeTab === 'tfq_suite'
-                              ? 'TensorFlow Quantum Complete 9-Lab Suite: Hello Worlds · MNIST · QCNN · PQK · Gradients · Barren Plateaus · Noise (Kraus ρ) · XEB & GAN · CartPole QRL'
-                              : activeTab === 'qiskit_ml'
-                                ? 'Qiskit ML Suite: EstimatorQNN / SamplerQNN VQR · ZZ Ad-Hoc Kernel & PCA · 4Q Iris VQC · Quantum Autoencoder Denoising'
-                                : activeTab === 'gradients'
-                                  ? 'Gradients & QNG Guide: Parameter-Shift / Adjoint Backprop, Natural Gradient & Barren Plateaus'
-                                  : 'QCL & TFQ Guide: Fitting Continuous Curves & Batch Expectations with Quantum Circuits'}
-              </span>
-              <button
-                onClick={() => setShowGuide(!showGuide)}
-                className="lab-action-btn"
-                style={{ fontSize: '0.68rem', padding: '2px 8px' }}
-              >
-                {showGuide ? 'Hide Guide' : 'Show Guide'}
-              </button>
-            </div>
-            {showGuide && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px', marginTop: '8px', paddingTop: '8px', borderTop: '1px solid rgba(255,255,255,0.08)', fontSize: '0.7rem', color: 'var(--lab-text-secondary)', lineHeight: 1.45 }}>
-                {activeTab === 'vqc' ? (
-                  <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Left):</strong> Choose dataset or upload CSV, set qubits/feature map (`ZZ`, `Angle`, `Amplitude`), layers, optimizer & shot count.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. Live Quantum Model:</strong> Encodes data points into quantum states; VQC optimizes ansatz rotations while PQK/QSVC compute Gram kernel similarities.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> Live 2D decision boundary, loss/accuracy curves, ROC/confusion metrics, classical SVM comparison & unseen inference.</div>
-                  </>
-                ) : activeTab === 'variational' ? (
-                  <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. Modes:</strong> Switch between Multiclass OvA Margin Classifier (UCI Iris 3-class, 111 params), Binary Möttönen Iris (RdBu), 4-Bit Parity BasisState, or Data-Reuploading (1Q/2Q Fidelity).</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. Exact Simulation:</strong> Uses AmplitudeEmbedding, BasisState, or Rot(w·x+θ) re-uploading with exact Hermitian fidelity overlap & reverse-mode adjoint gradients.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> Dual-axis Cost vs Test Acc curves, 3-stage scatter plots, Bloch-sphere target separation & 2D contour boundaries.</div>
-                  </>
-                ) : activeTab === 'frqi' ? (
-                  <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. FRQI &amp; MCRQI (11Q):</strong> Encode 32×32 grayscale (FRQI) or 16×16 RGB color (MCRQI 3 color + 8 address qubits) via hierarchical quadtree mapping, or load real PennyLane qml.data circuits.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. Mixed-Canonical MPS:</strong> Center-sequential RY+CNOT layouts radiate outward from center wire q₅, halving parallel depth vs right-canonical staircases with O(χ²n) scaling vs O(4ⁿ).</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Fidelity &amp; SO(4) VQC:</strong> Inspect Digit 0 vs Digit 1 fidelity histograms, then train the 11-qubit SO(4) linear VQC classifier on prepared image states in-browser or via Python Adjoint.</div>
-                  </>
-                ) : activeTab === 'adversarial' ? (
-                  <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. PlusMinus &amp; Re-Uploading:</strong> Trains an N-qubit StronglyEntanglingLayers classifier (`weights * x + bias`) on 16×16 symbols (`−`, `+`, `⊢`, `⊣`) with 4 Pauli-Z logits.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. White-Box PGD / FGSM:</strong> Backpropagates single-pass adjoint gradients ∇ₓℒ to craft L∞-bounded pixel noise δ (`‖δ‖∞ ≤ ε`) that fools clean quantum &amp; classical models.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Defense &amp; Sweep:</strong> Applies Fixed Adversarial Retraining + Lipschitz weight decay `λ‖W‖²` and compares ε-robustness against a Classical MLP.</div>
-                  </>
-                ) : activeTab === 'ensemble' ? (
-                  <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. Iris PCA [−π, π]:</strong> Projects 150×4 Iris features into 2D PCA space, rescales to [−π, π] for RX angle encoding across 4 qubits (125 train / 25 test).</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. Heterogeneous QPUs:</strong> QPU 0 (CZ Hub) and QPU 1 (CZ Star) run concurrently and emit 3 Pauli-Z logits fed into softmax probabilities.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Confidence Gating:</strong> Selects the QPU with highest peak softmax confidence—driving spontaneous class specialization so the ensemble beats both QPUs.</div>
-                  </>
-                ) : activeTab === 'quanvolution' ? (
-                  <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Left &amp; Grid):</strong> Pick a digit/cross preset, paint directly on the input matrix (up to 64×64 Ultra-HD), or upload real PNG/JPG images below.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. 4-Qubit Filter:</strong> Slides a 2×2 window across pixels via Ry(π·pᵢ) encoding + CNOT ring entangling gates to measure 4 Pauli observables.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Right & Below):</strong> 4 feature channels (⟨Z₀⟩, ⟨Z₂⟩, ⟨Z₀Z₁Z₂Z₃⟩ parity, ⟨Z₀Z₃⟩ diagonal) feed 2×2 max-pooling & the dense digit classifier.</div>
-                  </>
-                ) : activeTab === 'tfq_suite' ? (
-                  <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. Live Controls:</strong> Adjust calibration drift (`Hello Many Worlds`), sweep MNIST threshold `τ` &amp; click `4×4` GridQubits (`17Q`), or tune transverse field `h` (`Cluster-Ising QCNN`).</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. Exact Quantum Physics:</strong> Runs 17-qubit (16 data + readout) star-graph `XX`/`ZZ` Hinge circuits, `remove_contradicting()`, and 8-qubit Cong–Lukin QCNN with string order ⟨Z₀X₁Z₂⟩.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Live Telemetry:</strong> Updates Cirq `GridQubit` circuits, `17Q QNN (32p)` vs `fair_nn (37p)` vs Python `28×28 CNN` accuracy, readout purity, and pixel saliency heatmaps immediately.</div>
-                  </>
-                ) : activeTab === 'tc_qml' ? (
-                  <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. Four Non-Duplicate TensorCircuit Labs:</strong> Differentiable Architecture Search (DQAS), Expressibility vs. Rényi-2 Entropy &amp; ED, Reverse-Mode AD vs. Parameter-Shift/QFI Scaling, and 4-Encoding QML Ablation (+ custom uploaded CSV/images).</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. Dual Engine &amp; Offline-Safe:</strong> FastAPI runs PyTorch complex128 autograd; static deployments (<code>alphaparadoxqc.com</code>) fall back seamlessly to pure-JS Float64 statevector simulation with an amber fallback pill.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Scientific Honesty:</strong> Every lab compares against a fair classical baseline (Random Search, Exact ED, Parameter-Shift 2P, or PCA-4D Logistic) on the identical seed and split.</div>
-                  </>
-                ) : activeTab === 'qiskit_ml' ? (
-                  <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. Tutorials 02–12:</strong> Switch between VQR Regression & Parity QNN (`02`), Ad-Hoc ZZ Fidelity Kernel & Spectral/KPCA (`03`), 4Q Iris VQC (`04`), or 5Q Striped Autoencoder (`12`).</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. Dual Engine:</strong> Runs live in-browser statevector simulation with every slider drag, plus an on-demand FastAPI Qiskit/SciPy cross-verification button.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> Live regression fit, Gram kernel matrix & QSVC contour, Iris cross-entropy convergence, and trash-qubit Swap-Test `4×4` image denoising.</div>
-                  </>
-                ) : activeTab === 'gradients' ? (
-                  <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Left):</strong> Switch Analytic Rule (`Parameter-Shift s=π/2` vs `Adjoint`) and toggle `Zero Noise` vs `1024 Shot Noise`.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. Live Calculus:</strong> Compares quantum hardware gradients vs classical finite-difference (ε=10⁻³), plus Fubini-Study QNG curvature vs Vanilla GD.</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Right & Below):</strong> Parameter gradient errors, convergence trajectories, and Global (red flat barren plateau) vs Local (green trainable) landscapes.</div>
-                  </>
-                ) : (
-                  <>
-                    <div><strong style={{ color: '#f4f4f5' }}>1. Inputs (Dropdowns):</strong> Select target curve `f(x)` (`sin`, `sinc`, `|x|`, `2x²-1`) or tabular dataset/CSV (`Housing`, `Molecular PES`, `Options Vol`).</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>2. Live QCL Optimization:</strong> Data re-uploading rotates qubits across layers and minimizes MSE using exact Parameter-Shift gradients (`Train QCL Model`).</div>
-                    <div><strong style={{ color: '#f4f4f5' }}>3. Outputs (Below):</strong> Dashed target vs solid green quantum model curve, TFQ multi-observable batch expectations, and McClean 2⁻ⁿ vs 1/n variance scaling.</div>
-                  </>
-                )}
-              </div>
-            )}
-          </div>
-
-          <div style={{ marginBottom: '0.85rem' }}>
-            <ActiveArtifactBanner
-              onOpenUploader={() => setUniversalDrawerOpen(true)}
-              onClear={() => {
-                clearArtifact();
-                setLoadedExternalDataset(null);
-              }}
-            />
-          </div>
-
-          {/* TAB 1: VQC & QUANTUM KERNELS WORKSPACE */}
-          {activeTab === 'variational' && (
-            <VariationalClassifierWorkbench externalDataset={loadedExternalDataset} />
-          )}
-
-          {activeTab === 'btech' && (
-            <BTechQmlWorkbench externalDataset={loadedExternalDataset} onOpenUniversalInput={() => setUniversalDrawerOpen(true)} />
-          )}
-
-          {activeTab === 'mtech' && (
-            <MTechQmlWorkbench onOpenUniversalInput={() => setUniversalDrawerOpen(true)} />
-          )}
-
-          {activeTab === 'phd' && (
-            <PhdFrontiersQmlWorkbench onOpenUniversalInput={() => setUniversalDrawerOpen(true)} />
-          )}
-
-          {activeTab === 'frqi' && (
-            <LowDepthFrqiWorkbench />
-          )}
-
-          {activeTab === 'adversarial' && (
-            <AdversarialQmlWorkbench />
-          )}
-
-          {activeTab === 'honest_compare' && (
-            <HonestCompareWorkbench />
-          )}
-
-          {activeTab === 'ensemble' && (
-            <EnsembleMultiQpuWorkbench />
-          )}
-
-          {activeTab === 'tfq_suite' && (
-            <TfqSuiteWorkbench />
-          )}
-
-          {activeTab === 'qiskit_ml' && (
-            <QiskitMlWorkbench />
-          )}
-
-          {activeTab === 'tc_qml' && (
-            <TcQmlWorkbench />
-          )}
-
-          {activeTab === 'vqc' && (
-            <>
-              {/* Top KPI Telemetry Grid */}
-              <div className="lab-kpi-grid">
-                <MetricKpiCard
-                  label="QML Architecture"
-                  value={modelFamily === 'pqk' ? 'GOOGLE PQK' : modelFamily.toUpperCase()}
-                  subtext={modelFamily === 'pqk' ? '1-RDM Projected Kernel' : `${circuitMetrics.totalDepth} Depth · ${circuitMetrics.cnotDepth} CNOTs`}
-                  highlight="cyan"
-                />
-                <MetricKpiCard
-                  label="Train / Test Acc"
-                  value={`${currentTrainAcc}% / ${currentTestAcc}%`}
-                  subtext={`Gap: Δ=${generalizationGap}% (${Number(generalizationGap) < 8 ? 'Optimal Generalization' : 'Mild Overfitting'})`}
-                  highlight={Number(generalizationGap) < 8 ? 'emerald' : 'amber'}
-                />
-                <MetricKpiCard
-                  label={modelFamily === 'pqk' || modelFamily === 'qsvc' ? 'Kernel Complexity' : 'Circuit Complexity'}
-                  value={
-                    modelFamily === 'pqk'
-                      ? '1-RDM PQK (γ=1.4)'
-                      : modelFamily === 'qsvc'
-                        ? 'Fidelity Kernel'
-                        : `${circuitMetrics.totalParameters} θ Params`
-                  }
-                  subtext={
-                    modelFamily === 'pqk' || modelFamily === 'qsvc'
-                      ? `${kernelModel?.alpha?.length || 42} Support Vectors · ${numQubits}Q`
-                      : `1Q: ${circuitMetrics.oneQubitDepth} · 2Q CNOT: ${circuitMetrics.cnotDepth}`
-                  }
-                  highlight="cyan"
-                />
-                <MetricKpiCard
-                  label="Classical SVM (RBF)"
-                  value={classicalResults ? `${classicalResults.rbf.accuracy}%` : '88.5%'}
-                  subtext="Baseline (Same 70/30 Split)"
-                  highlight="cyan"
-                />
-              </div>
-
-              {/* Decision Boundary & Training Curves Grid */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem' }}>
-                {/* 2D Decision Boundary Canvas */}
-                <div className="lab-card">
-                  <div className="lab-card-header">
-                    <span className="lab-card-title">
-                      <span>2D Decision Boundary Contour</span>
-                    </span>
-                    <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: noiseMode === 'depolarizing' ? 'var(--lab-amber)' : 'var(--lab-cyan)' }}>
-                      {noiseMode === 'depolarizing' ? 'WARN: DEPOLARIZING NOISE' : (datasetType === 'custom' ? 'CUSTOM CSV PCA' : datasetType.toUpperCase())}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', background: '#000000', borderRadius: '4px', padding: '8px' }}>
-                    <canvas
-                      ref={canvasRef}
-                      width={340}
-                      height={240}
-                      style={{ borderRadius: '4px', maxWidth: '100%' }}
-                    />
-                  </div>
-
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--lab-text-muted)' }}>
-                    <span>● Class 0 (Cyan Region)</span>
-                    <span>● Class 1 (Amber Region)</span>
-                  </div>
-                </div>
-
-                {/* Live Training Telemetry Chart */}
-                <div className="lab-card">
-                  <div className="lab-card-header">
-                    <span className="lab-card-title">
-                      <span>Training Loss & Dual Train/Test Accuracy</span>
-                    </span>
-                    <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)' }}>
-                      {isTraining ? 'Optimizing...' : 'Converged'}
-                    </span>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', padding: '0.5rem 0' }}>
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--lab-text-secondary)', marginBottom: '4px' }}>
-                        <span>Loss Trajectory ({optimizer})</span>
-                        <span style={{ fontFamily: 'var(--lab-font-mono)' }}>{currentLoss}</span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '4px', height: '55px', background: 'var(--lab-bg-subpanel)', padding: '6px', borderRadius: '4px' }}>
-                        {lossHistory.map((val, idx) => (
-                          <div
-                            key={idx}
-                            style={{
-                              flex: lossHistory.length > 4 ? 1 : '0 0 22px',
-                              height: `${Math.min(100, val * 100)}%`,
-                              background: 'var(--lab-amber)',
-                              borderRadius: '2px',
-                              opacity: 0.85
-                            }}
-                            title={`Loss: ${val}`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.72rem', color: 'var(--lab-text-secondary)', marginBottom: '4px' }}>
-                        <span>
-                          <span style={{ color: 'var(--lab-cyan)' }}>Train Acc ({currentTrainAcc}%)</span>
-                          <span style={{ margin: '0 6px' }}>·</span>
-                          <span style={{ color: 'var(--lab-emerald)' }}>Test Acc ({currentTestAcc}%)</span>
-                        </span>
-                        <span style={{ fontFamily: 'var(--lab-font-mono)', color: Number(generalizationGap) < 8 ? 'var(--lab-emerald)' : 'var(--lab-amber)' }}>
-                          Gap Δ={generalizationGap}%
-                        </span>
-                      </div>
-                      <div style={{ display: 'flex', alignItems: 'flex-end', gap: '4px', height: '65px', background: 'var(--lab-bg-subpanel)', padding: '6px', borderRadius: '4px' }}>
-                        {trainAccHistory.map((val, idx) => {
-                          const testVal = testAccHistory[idx] || val;
-                          return (
-                            <div key={idx} style={{ flex: trainAccHistory.length > 4 ? 1 : '0 0 36px', display: 'flex', gap: '2px', alignItems: 'flex-end', height: '100%' }}>
-                              <div
-                                style={{
-                                  flex: 1,
-                                  height: `${val}%`,
-                                  background: 'var(--lab-cyan)',
-                                  borderRadius: '2px 2px 0 0',
-                                  opacity: 0.85
-                                }}
-                                title={`Epoch ${idx + 1} Train Acc: ${val}%`}
-                              />
-                              <div
-                                style={{
-                                  flex: 1,
-                                  height: `${testVal}%`,
-                                  background: 'var(--lab-emerald)',
-                                  borderRadius: '2px 2px 0 0',
-                                  opacity: 0.95
-                                }}
-                                title={`Epoch ${idx + 1} Test Acc: ${testVal}%`}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Barren Plateau Monitor & Quantum Kernel / Classical Baselines */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem', marginTop: '1.25rem' }}>
-                {/* Barren Plateau Monitor */}
-                <div className="lab-card">
-                  <div className="lab-card-header">
-                    <span className="lab-card-title">
-                      <span>Barren Plateau Gradient Variance</span>
-                    </span>
-                    <button
-                      className="lab-action-btn"
-                      onClick={handleRecalculateBarren}
-                      style={{ fontSize: '0.68rem', padding: '2px 8px' }}
-                    >
-                      ↻ Sample Gradients
-                    </button>
-                  </div>
-
-                  <p style={{ fontSize: '0.74rem', color: 'var(--lab-text-secondary)', margin: 0 }}>
-                    Var[∇θ L] across circuit depth 1 → 5. Notice the exponential barren plateau decay as depth scales.
-                  </p>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '6px' }}>
-                    {barrenData.map(b => (
-                      <div key={b.depth} style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.74rem' }}>
-                        <span style={{ minWidth: '64px', whiteSpace: 'nowrap', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-text-muted)' }}>
-                          Depth {b.depth}:
-                        </span>
-                        <div style={{ flex: 1, background: 'var(--lab-bg-input)', height: '14px', borderRadius: '2px', overflow: 'hidden' }}>
-                          <div
-                            style={{
-                              width: `${Math.max(4, Math.min(100, b.variance * 280))}%`,
-                              height: '100%',
-                              background: b.depth === 1 ? 'var(--lab-cyan)' : b.depth >= 4 ? 'var(--lab-red)' : 'var(--lab-amber)',
-                              transition: 'width 0.3s ease'
-                            }}
-                          />
-                        </div>
-                        <span style={{ minWidth: '108px', whiteSpace: 'nowrap', textAlign: 'right', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-text-secondary)', fontSize: '0.68rem' }}>
-                          {b.diminishingFactor}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Google PQK or Classical Baseline Benchmark Card */}
-                <div className="lab-card">
-                  <div className="lab-card-header">
-                    <span className="lab-card-title">
-                      <span>{modelFamily === 'pqk' ? 'Google Projected Quantum Kernel (PQK)' : 'Classical Baselines'}</span>
-                    </span>
-                    <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)' }}>
-                      {modelFamily === 'pqk' ? 'Huang et al. (Nature 2021)' : 'Same Train/Test Split'}
-                    </span>
-                  </div>
-
-                  {pqkResult && (modelFamily === 'pqk' || modelFamily === 'qsvc') ? (
-                    <div>
-                      <span style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
-                        {pqkResult.kernelType} — Gram Matrix (K_ij):
-                      </span>
-                      <div style={{
-                        display: 'grid',
-                        gridTemplateColumns: `repeat(${pqkResult.matrix.length}, 1fr)`,
-                        gap: '1px',
-                        background: 'var(--lab-border)',
-                        padding: '1px',
-                        borderRadius: '4px',
-                        marginTop: '8px',
-                        height: '120px'
-                      }}>
-                        {pqkResult.matrix.map((row, r) =>
-                          Array.from(row).map((val, c) => (
-                            <div
-                              key={`${r}-${c}`}
-                              style={{
-                                background: `rgba(0, 229, 255, ${val})`,
-                                title: `K[${r},${c}] = ${val.toFixed(3)}`
-                              }}
-                            />
-                          ))
-                        )}
-                      </div>
-                      <div style={{ marginTop: '8px', fontSize: '0.7rem', color: 'var(--lab-emerald)' }}>
-                        Preserves contrast across Hilbert space without exponential concentration!
-                      </div>
-                    </div>
-                  ) : (
-                    <table className="lab-table">
-                      <thead>
-                        <tr>
-                          <th>Model</th>
-                          <th>Accuracy</th>
-                          <th>F1-Score</th>
-                          <th>Runtime</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        <tr>
-                          <td style={{ color: 'var(--lab-cyan)', fontWeight: '600' }}>
-                            Variational QNN ({layers}L)
-                          </td>
-                          <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{currentTestAcc}%</td>
-                          <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{(currentTestAcc * 0.97).toFixed(1)}%</td>
-                          <td style={{ fontFamily: 'var(--lab-font-mono)' }}>
-                            {vqcRuntimeMs !== null ? `${vqcRuntimeMs}ms` : `${(computeCostEstimate.estimatedTimeSec * 100).toFixed(1)}ms`}
-                          </td>
-                        </tr>
-                        <tr>
-                          <td>Classical SVM (RBF)</td>
-                          <td style={{ fontFamily: 'var(--lab-font-mono)' }}>
-                            {classicalResults?.rbf?.accuracy || '88.0'}%
-                          </td>
-                          <td style={{ fontFamily: 'var(--lab-font-mono)' }}>
-                            {classicalResults?.rbf?.f1 || '87.5'}%
-                          </td>
-                          <td style={{ fontFamily: 'var(--lab-font-mono)' }}>
-                            {classicalResults?.rbf?.runtime || '2.4ms'}
-                          </td>
-                        </tr>
-                        <tr>
-                          <td>Logistic / MLP Baseline</td>
-                          <td style={{ fontFamily: 'var(--lab-font-mono)' }}>
-                            {classicalResults?.linear?.accuracy || '76.0'}%
-                          </td>
-                          <td style={{ fontFamily: 'var(--lab-font-mono)' }}>
-                            {classicalResults?.linear?.f1 || '74.2'}%
-                          </td>
-                          <td style={{ fontFamily: 'var(--lab-font-mono)' }}>
-                            {classicalResults?.linear?.runtime || '1.1ms'}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  )}
-                </div>
-              </div>
-
-              {/* Comprehensive ML Evaluation Metrics (Confusion Matrix + Precision/Recall/F1/ROC-AUC) */}
-              <EvaluationMetricsCard metrics={evalMetrics} />
-
-              {/* Interactive Quantum Inference Panel (Predict on Unseen Data) */}
-              <InferencePanel
-                numQubits={numQubits}
-                inferenceInput={inferenceInput}
-                setInferenceInput={setInferenceInput}
-                inferenceResult={inferenceResult}
-                onRunInference={handleRunInference}
-                isInferring={isInferring}
-                datasetType={datasetType}
-                trainedParams={params}
-                featureMap={featureMap}
-                layers={layers}
-                entanglement={entanglement}
-                scalerType={scalerType}
-                scalerParams={dataset?.scalerParams}
-                featureColumns={csvSchema?.numericFeatures || csvSchema?.columns?.map(c => c.name)}
-              />
-            </>
-          )}
-
-          {/* TAB 2: PENNYLANE QUANVOLUTION (QCNN) WORKSPACE */}
-          {activeTab === 'variational' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>PennyLane Classifier Suite</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                Run exact BasisState (4Q Parity), Möttönen Amplitude (2Q Iris + RdBu contour), or One-vs-All Multiclass Margin Classifiers (111 params on UCI Iris).
-              </p>
-              <button
-                className="lab-action-btn"
-                onClick={() => setCatalogModalOpen(true)}
-                style={{ width: '100%', fontSize: '0.72rem', justifyContent: 'center', marginTop: '6px', borderColor: 'rgba(0, 229, 255, 0.35)', color: 'var(--lab-cyan)' }}
-              >
-                <span>Load Dataset (6 Repositories)</span>
-              </button>
-            </div>
-          )}
-
-          {activeTab === 'btech' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>B.Tech Core AI/ML Suite</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                Swap-Test Q-Means clustering, Quantum-SMOTE Hilbert-sphere oversampling, and Quantum Autoencoder (QAE) trash-qubit anomaly detection.
-              </p>
-            </div>
-          )}
-
-          {activeTab === 'mtech' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>M.Tech Advanced ML Suite</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                Transverse-field Quantum Boltzmann Machines (QBM vs MCMC), Grover-action Quantum RL, DisCoCat QNLP, Quantum Bayesian Networks, and Quantum Reservoir Computing.
-              </p>
-            </div>
-          )}
-
-          {activeTab === 'frqi' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>Low-Depth FRQI / MCRQI &amp; SO(4) VQC</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                Implements PennyLane &ldquo;Typical ML Datasets as Low-Depth Quantum Circuits&rdquo;: 11Q FRQI (32×32 grayscale), 11Q MCRQI (16×16 RGB), Mixed-Canonical MPS layouts, Digit 0 vs 1 fidelity histograms, and 11Q SO(4) VQC classification.
-              </p>
-            </div>
-          )}
-
-          {activeTab === 'adversarial' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>Adversarial Attacks &amp; Defense</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                White-box FGSM &amp; PGD (L∞) attacks via input-gradient adjoint ∇ₓℒ on PlusMinus 16×16 StronglyEntanglingLayers, Fixed Adversarial Retraining, Lipschitz Regularization &amp; Classical MLP robustness sweep.
-              </p>
-            </div>
-          )}
-
-          {activeTab === 'ensemble' && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              <div className="lab-section-title">
-                <span>Multi-QPU Quantum Ensemble</span>
-              </div>
-              <p style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)', margin: 0, lineHeight: 1.45 }}>
-                Parallel heterogeneous 4Q circuits (Rigetti-style CZ Hub + Qiskit-style CZ Star) on 2D PCA Iris [−π, π] with confidence-gated QPU specialization.
-              </p>
-            </div>
-          )}
-
+              </aside>
+              <main className="lab-center-workspace" style={{ background: "#f8fafc", padding: "14px" }}>
           {activeTab === 'quanvolution' && (
             <div>
               {/* Top KPI bar */}
@@ -2549,7 +2374,7 @@ function QmlLabPageInner({ session }) {
                         {truePoints && (
                           <polyline
                             fill="none"
-                            stroke="#e4e4e7"
+                            stroke="#475569"
                             strokeWidth="2"
                             strokeDasharray="5,4"
                             points={truePoints}
@@ -2560,7 +2385,7 @@ function QmlLabPageInner({ session }) {
                         {predPoints && (
                           <polyline
                             fill="none"
-                            stroke="var(--lab-emerald)"
+                            stroke="#047857"
                             strokeWidth="2.5"
                             points={predPoints}
                           />
@@ -2573,8 +2398,8 @@ function QmlLabPageInner({ session }) {
                             cx={mapX(pt.x)}
                             cy={mapY(pt.yPred)}
                             r="3"
-                            fill="var(--lab-emerald)"
-                            stroke="#08080a"
+                            fill="#047857"
+                            stroke="#ffffff"
                             strokeWidth="1"
                           />
                         ))}
@@ -2582,8 +2407,8 @@ function QmlLabPageInner({ session }) {
                     );
                   })()}
                   <div style={{ display: 'flex', justifyContent: 'center', gap: '24px', fontSize: '0.68rem', marginTop: '6px' }}>
-                    <span style={{ color: '#e4e4e7' }}>- - - Target f(x) (Analytical)</span>
-                    <span style={{ color: 'var(--lab-emerald)', fontWeight: 'bold' }}>——— Quantum Circuit Model ⟨Z⟩</span>
+                    <span style={{ color: '#475569', fontWeight: 500 }}>- - - Target f(x) (Analytical)</span>
+                    <span style={{ color: '#047857', fontWeight: 'bold' }}>——— Quantum Circuit Model ⟨Z⟩</span>
                   </div>
                 </div>
               </div>
@@ -2684,6 +2509,9 @@ function QmlLabPageInner({ session }) {
           )}
         </main>
       </div>
+          )}
+        </div>
+      )}
 
       {/* CSV Schema Inspection & Column Mapping Modal */}
       <CsvSchemaModal

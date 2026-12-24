@@ -272,11 +272,11 @@ export default function QiskitTorchQganTab() {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       {/* Simulator Honesty & Trade-off Banner */}
-      <div className="lab-card" style={{ padding: '8px 14px', borderColor: 'rgba(245, 158, 11, 0.35)', background: 'rgba(245, 158, 11, 0.05)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
-        <div style={{ fontSize: '0.68rem', color: '#fde68a' }}>
+      <div className="lab-card" style={{ padding: '8px 14px', borderColor: '#fde68a', background: '#fffbeb', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+        <div style={{ fontSize: '0.68rem', color: '#92400e' }}>
           <b>Simulator Notice ({res.execution_mode || 'classical_statevector_simulator'}):</b> Runs exact classical statevector simulation (<code>SamplerQNN</code>), not real QPU hardware. Lower interactive defaults (<code>4×4 = 4Q</code>, <code>20</code> epochs) train quickly on laptops; higher resolution (<code>8×8 = 6Q</code>) and <code>50</code> epochs yield lower KL divergence.
         </div>
-        <span style={{ fontSize: '0.62rem', fontFamily: 'var(--lab-font-mono)', color: '#fbbf24' }}>
+        <span style={{ fontSize: '0.62rem', fontFamily: 'var(--lab-font-mono)', color: '#b45309', fontWeight: 600 }}>
           seed={res.seed} · {res.num_qubits}Q · reps={res.ansatz_reps}
         </span>
       </div>
@@ -368,11 +368,11 @@ export default function QiskitTorchQganTab() {
                 <path d={pD} fill="none" stroke="#ec4899" strokeWidth="1.9" />
                 <path d={pG} fill="none" stroke="#38bdf8" strokeWidth="2.1" />
                 {/* Legend Box */}
-                <rect x={w - padR - 118} y={padT + 6} width={112} height={32} rx="3" fill="rgba(7,7,9,0.88)" stroke="rgba(255,255,255,0.18)" />
-                <line x1={w - padR - 110} y1={padT + 16} x2={w - padR - 95} y2={padT + 16} stroke="#38bdf8" strokeWidth="2" />
-                <text x={w - padR - 90} y={padT + 19} fill="#e2e8f0" fontSize="7.5">generator loss</text>
-                <line x1={w - padR - 110} y1={padT + 29} x2={w - padR - 95} y2={padT + 29} stroke="#ec4899" strokeWidth="2" />
-                <text x={w - padR - 90} y={padT + 32} fill="#e2e8f0" fontSize="7.5">discriminator loss</text>
+                <rect x={w - padR - 118} y={padT + 6} width={112} height={32} rx="3" fill="#ffffff" stroke="#cbd5e1" />
+                <line x1={w - padR - 110} y1={padT + 16} x2={w - padR - 95} y2={padT + 16} stroke="#0284c7" strokeWidth="2" />
+                <text x={w - padR - 90} y={padT + 19} fill="#0f172a" fontSize="7.5">generator loss</text>
+                <line x1={w - padR - 110} y1={padT + 29} x2={w - padR - 95} y2={padT + 29} stroke="#db2777" strokeWidth="2" />
+                <text x={w - padR - 90} y={padT + 32} fill="#0f172a" fontSize="7.5">discriminator loss</text>
                 <text x={(padL + w - padR) / 2} y={h - 6} fill="#94a3b8" fontSize="8.5" textAnchor="middle">Iteration</text>
                 <text x={11} y={(padT + h - padB) / 2} fill="#94a3b8" fontSize="8" textAnchor="middle" transform={`rotate(-90 11 ${(padT + h - padB) / 2})`}>Loss</text>
               </svg>
@@ -414,11 +414,11 @@ export default function QiskitTorchQganTab() {
                 ))}
                 <path d={pC} fill="none" stroke="#38bdf8" strokeDasharray="4,3" strokeWidth="1.8" />
                 <path d={pQ} fill="none" stroke="#10b981" strokeWidth="2.3" />
-                <rect x={w - padR - 122} y={padT + 6} width={116} height={32} rx="3" fill="rgba(7,7,9,0.88)" stroke="rgba(255,255,255,0.18)" />
-                <line x1={w - padR - 114} y1={padT + 16} x2={w - padR - 99} y2={padT + 16} stroke="#10b981" strokeWidth="2.1" />
-                <text x={w - padR - 94} y={padT + 19} fill="#e2e8f0" fontSize="7.5">{`Quantum (${qData.kl_divergence})`}</text>
-                <line x1={w - padR - 114} y1={padT + 29} x2={w - padR - 99} y2={padT + 29} stroke="#38bdf8" strokeWidth="1.8" strokeDasharray="3,2" />
-                <text x={w - padR - 94} y={padT + 32} fill="#e2e8f0" fontSize="7.5">{`Classical (${cData.kl_divergence})`}</text>
+                <rect x={w - padR - 122} y={padT + 6} width={116} height={32} rx="3" fill="#ffffff" stroke="#cbd5e1" />
+                <line x1={w - padR - 114} y1={padT + 16} x2={w - padR - 99} y2={padT + 16} stroke="#059669" strokeWidth="2.1" />
+                <text x={w - padR - 94} y={padT + 19} fill="#0f172a" fontSize="7.5">{`Quantum (${qData.kl_divergence})`}</text>
+                <line x1={w - padR - 114} y1={padT + 29} x2={w - padR - 99} y2={padT + 29} stroke="#0284c7" strokeWidth="1.8" strokeDasharray="3,2" />
+                <text x={w - padR - 94} y={padT + 32} fill="#0f172a" fontSize="7.5">{`Classical (${cData.kl_divergence})`}</text>
                 <text x={(padL + w - padR) / 2} y={h - 6} fill="#94a3b8" fontSize="8.5" textAnchor="middle">Iteration</text>
                 <text x={11} y={(padT + h - padB) / 2} fill="#94a3b8" fontSize="8" textAnchor="middle" transform={`rotate(-90 11 ${(padT + h - padB) / 2})`}>Relative entropy</text>
               </svg>

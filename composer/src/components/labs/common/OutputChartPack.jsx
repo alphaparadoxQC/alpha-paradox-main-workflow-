@@ -84,12 +84,12 @@ export function ConfusionMatrixCard({ matrix = [], labels = [], title = 'Confusi
                   borderRadius: '4px',
                   textAlign: 'center',
                   background: isDiag ? `rgba(16, 185, 129, ${alpha})` : `rgba(239, 68, 68, ${alpha * 0.75})`,
-                  border: '1px solid rgba(255,255,255,0.12)',
+                  border: '1px solid rgba(15,23,42,0.14)',
                   fontFamily: 'var(--lab-font-mono)'
                 }}
               >
-                <div style={{ fontSize: '0.9rem', fontWeight: '700', color: '#fff' }}>{val}</div>
-                <div style={{ fontSize: '0.58rem', color: 'rgba(255,255,255,0.75)' }}>
+                <div style={{ fontSize: '0.9rem', fontWeight: '700', color: alpha > 0.48 ? '#ffffff' : '#0f172a' }}>{val}</div>
+                <div style={{ fontSize: '0.58rem', color: alpha > 0.48 ? 'rgba(255,255,255,0.92)' : '#334155' }}>
                   T:{labels[r] ?? r} / P:{labels[c] ?? c}
                 </div>
               </div>

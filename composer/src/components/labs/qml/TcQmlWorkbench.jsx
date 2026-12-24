@@ -26,17 +26,17 @@ export default function TcQmlWorkbench() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-      <div className="lab-card" style={{ padding: '12px 14px', background: 'linear-gradient(135deg, rgba(16,185,129,0.06), rgba(56,189,248,0.05))' }}>
+      <div className="lab-card" style={{ padding: '12px 16px', background: '#ffffff', border: '1px solid #d8e0ea' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
           <div>
-            <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#f4f4f5' }}>
+            <div style={{ fontSize: '0.94rem', fontWeight: 700, color: '#0f172a' }}>
               TensorCircuit QML &amp; AI Diagnostics Lab (Phases 1–3 — 9 Non-Duplicate Modules)
             </div>
-            <div style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)', marginTop: '2px' }}>
+            <div style={{ fontSize: '0.7rem', color: '#475569', marginTop: '2px' }}>
               PyTorch <code>torch.autograd</code> statevector backend (NumPy 2.x safe) with deterministic pure-JS fallbacks for static hosting. 100% offline/air-gapped.
             </div>
           </div>
-          <span style={{ fontSize: '0.62rem', color: '#94a3b8', border: '1px solid var(--lab-border)', borderRadius: '10px', padding: '2px 8px' }}>
+          <span style={{ fontSize: '0.64rem', color: '#475569', background: '#f8fafc', border: '1px solid #d8e0ea', borderRadius: '999px', padding: '2px 9px', fontFamily: 'monospace' }}>
             Apache-2.0 · tencent-quantum-lab/tensorcircuit
           </span>
         </div>

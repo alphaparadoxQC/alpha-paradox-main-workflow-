@@ -18,9 +18,9 @@ import QiskitTorchConnectorTab from './QiskitTorchConnectorTab';
 import QiskitTorchQganTab from './QiskitTorchQganTab';
 import QiskitBayesianTab from './QiskitBayesianTab';
 
-function Pixel4x4Card({ title, grid, accent = '#38bdf8' }) {
+function Pixel4x4Card({ title, grid, accent = '#1d4ed8' }) {
   return (
-    <div style={{ background: '#070709', border: '1px solid var(--lab-border)', borderRadius: '6px', padding: '10px', textAlign: 'center' }}>
+    <div style={{ background: '#f8fafc', border: '1px solid #d8e0ea', borderRadius: '6px', padding: '10px', textAlign: 'center' }}>
       <div style={{ fontSize: '0.72rem', fontWeight: '600', color: accent, marginBottom: '8px' }}>{title}</div>
       <div style={{ display: 'inline-grid', gridTemplateColumns: 'repeat(4, 38px)', gap: '4px' }}>
         {grid.flatMap((row, r) =>
@@ -33,14 +33,14 @@ function Pixel4x4Card({ title, grid, accent = '#38bdf8' }) {
                   width: '38px',
                   height: '38px',
                   background: `rgb(${v},${v},${v})`,
-                  border: '1px solid rgba(255,255,255,0.16)',
+                  border: '1px solid #cbd5e1',
                   borderRadius: '4px',
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
                   fontSize: '0.58rem',
                   fontFamily: 'monospace',
-                  color: v > 130 ? '#000' : '#94a3b8'
+                  color: v > 130 ? '#0f172a' : '#e2e8f0'
                 }}
               >
                 {val.toFixed(2)}
@@ -53,8 +53,13 @@ function Pixel4x4Card({ title, grid, accent = '#38bdf8' }) {
   );
 }
 
-export default function QiskitMlWorkbench() {
-  const [subMode, setSubMode] = useState('real02a'); // 'real02a' | 'pegasos07' | 'qkt08' | 'qcnn11' | 'ed10' | 'ckpt09' | 'torch05' | 'qgan04' | 'qbi13' | 'vqr' | 'kernel' | 'vqc' | 'autoencoder'
+export default function QiskitMlWorkbench({ activeSubMode, onSubModeChange } = {}) {
+  const [internalSubMode, setInternalSubMode] = useState('real02a'); // 'real02a' | 'pegasos07' | 'qkt08' | 'qcnn11' | 'ed10' | 'ckpt09' | 'torch05' | 'qgan04' | 'qbi13' | 'vqr' | 'kernel' | 'vqc' | 'autoencoder'
+  const subMode = activeSubMode || internalSubMode;
+  const setSubMode = (next) => {
+    setInternalSubMode(next);
+    if (onSubModeChange) onSubModeChange(next);
+  };
   const isSelfManagedTab = ['real02a', 'pegasos07', 'qkt08', 'qcnn11', 'ed10', 'ckpt09', 'torch05', 'qgan04', 'qbi13'].includes(subMode);
 
   // 1. VQR

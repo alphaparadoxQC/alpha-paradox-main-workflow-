@@ -385,7 +385,7 @@ export default function QiskitRealBenchmarkTab() {
               className="lab-action-btn"
               onClick={() => handleRun(true, false)}
               disabled={!!busyMode}
-              style={{ fontSize: '0.72rem', padding: '6px 12px', borderColor: 'rgba(168,85,247,0.45)', color: '#d8b4fe' }}
+              style={{ fontSize: '0.72rem', padding: '6px 12px', borderColor: 'rgba(124,58,237,0.4)', color: '#6d28d9' }}
             >
               {busyMode === 'suite' ? 'Running 5-Model Suite...' : 'Run Full 5-Model Suite (Cell 46)'}
             </button>
