@@ -300,6 +300,7 @@ def run_torch_qgan_lab(req: TorchQganRequest) -> dict[str, Any]:
         },
         "real_prob_grid": np.round(real_grid, 4).tolist(),
         "real_cdf_grid": np.round(real_cdf, 4).tolist(),
+        "gen_cdf_grid": np.round(q_cdf, 4).tolist(),
         "cdf_diff_grid": np.round(cdf_diff, 4).tolist(),
         "history": training_history,
         "runtime_ms": round((time.perf_counter() - t0) * 1000.0, 2),

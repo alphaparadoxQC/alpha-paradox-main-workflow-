@@ -3,6 +3,163 @@ import { runTorchQganLab } from '../../../quantum-engine/labs/qiskit-ml-engine';
 import { runBackendQiskitMl } from '../../../quantum-engine/labs/dataset-registry';
 import MetricKpiCard from '../common/MetricKpiCard';
 
+// Coolwarm diverging colormap matching matplotlib's cm.coolwarm
+function coolwarmRgb(t) {
+  const x = Math.max(0, Math.min(1, t));
+  if (x <= 0.5) {
+    const u = x * 2;
+    return [
+      Math.round(59 + (221 - 59) * u),
+      Math.round(76 + (221 - 76) * u),
+      Math.round(192 + (221 - 192) * u),
+    ];
+  }
+  const u = (x - 0.5) * 2;
+  return [
+    Math.round(221 + (180 - 221) * u),
+    Math.round(221 + (4 - 221) * u),
+    Math.round(221 + (38 - 221) * u),
+  ];
+}
+
+function Surface3DPlot({ grid = [], title, accent = '#38bdf8', diverge = false, yaw = -0.68, pitch = 0.52 }) {
+  const rows = grid.length;
+  const cols = grid[0]?.length || 0;
+  if (!rows || !cols) {
+    return (
+      <div style={{ background: '#070709', border: '1px solid var(--lab-border)', borderRadius: '6px', padding: '12px', textAlign: 'center', fontSize: '0.66rem', color: '#94a3b8' }}>
+        {title} (no data)
+      </div>
+    );
+  }
+
+  const flat = grid.flat();
+  const rawMin = Math.min(...flat);
+  const rawMax = Math.max(...flat);
+  const zMin = diverge ? Math.min(rawMin, -0.02) : 0;
+  const zMax = diverge ? Math.max(rawMax, 0.02) : Math.max(rawMax, 0.01);
+  const zSpan = Math.max(1e-5, zMax - zMin);
+
+  const w = 310;
+  const h = 225;
+  const cx = 136;
+  const cy = 134;
+  const scaleXY = 46;
+  const scaleZ = 76;
+  const cosY = Math.cos(yaw);
+  const sinY = Math.sin(yaw);
+  const cosP = Math.cos(pitch);
+  const sinP = Math.sin(pitch);
+
+  const proj = (x, y, zNorm) => {
+    // x, y in [-1, 1], zNorm in [0, 1]
+    const rx = x * cosY - y * sinY;
+    const ry = x * sinY + y * cosY;
+    const px = cx + rx * scaleXY * 1.45;
+    const py = cy + ry * scaleXY * sinP - (zNorm - 0.12) * scaleZ * cosP;
+    return [px, py, ry];
+  };
+
+  // Build quad faces from grid vertices
+  const quads = [];
+  for (let r = 0; r < rows - 1; r++) {
+    for (let c = 0; c < cols - 1; c++) {
+      const gx0 = -1 + (2 * c) / Math.max(1, cols - 1);
+      const gx1 = -1 + (2 * (c + 1)) / Math.max(1, cols - 1);
+      const gy0 = -1 + (2 * r) / Math.max(1, rows - 1);
+      const gy1 = -1 + (2 * (r + 1)) / Math.max(1, rows - 1);
+
+      const v00 = grid[r][c];
+      const v10 = grid[r][c + 1];
+      const v11 = grid[r + 1][c + 1];
+      const v01 = grid[r + 1][c];
+      const vAvg = (v00 + v10 + v11 + v01) / 4;
+
+      const p00 = proj(gx0, gy0, (v00 - zMin) / zSpan);
+      const p10 = proj(gx1, gy0, (v10 - zMin) / zSpan);
+      const p11 = proj(gx1, gy1, (v11 - zMin) / zSpan);
+      const p01 = proj(gx0, gy1, (v01 - zMin) / zSpan);
+      const depth = (p00[2] + p10[2] + p11[2] + p01[2]) / 4;
+
+      const t = diverge
+        ? 0.5 + 0.5 * (vAvg / Math.max(0.01, Math.abs(zMin), Math.abs(zMax)))
+        : (vAvg - zMin) / zSpan;
+      const [cr, cg, cb] = coolwarmRgb(t);
+      quads.push({
+        depth,
+        points: `${p00[0].toFixed(1)},${p00[1].toFixed(1)} ${p10[0].toFixed(1)},${p10[1].toFixed(1)} ${p11[0].toFixed(1)},${p11[1].toFixed(1)} ${p01[0].toFixed(1)},${p01[1].toFixed(1)}`,
+        fill: `rgb(${cr},${cg},${cb})`,
+        val: vAvg,
+      });
+    }
+  }
+  quads.sort((a, b) => a.depth - b.depth);
+
+  // Base box edges for [-2, 2] x [-2, 2]
+  const b00 = proj(-1, -1, 0);
+  const b10 = proj(1, -1, 0);
+  const b11 = proj(1, 1, 0);
+  const b01 = proj(-1, 1, 0);
+  const t01 = proj(-1, 1, 1);
+  const t00 = proj(-1, -1, 1);
+  const t10 = proj(1, -1, 1);
+
+  const gradId = `cw_${title.replace(/[^a-zA-Z0-9]/g, '')}`;
+  const zTicks = [zMin, (zMin + zMax) / 2, zMax];
+
+  return (
+    <div style={{ background: '#070709', border: '1px solid var(--lab-border)', borderRadius: '6px', padding: '8px' }}>
+      <div style={{ fontSize: '0.7rem', fontWeight: 600, color: accent, marginBottom: '4px', textAlign: 'center' }}>{title}</div>
+      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', display: 'block', background: '#0c0e13', borderRadius: '4px' }}>
+        <defs>
+          <linearGradient id={gradId} x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0%" stopColor="rgb(59,76,192)" />
+            <stop offset="50%" stopColor="rgb(221,221,221)" />
+            <stop offset="100%" stopColor="rgb(180,4,38)" />
+          </linearGradient>
+        </defs>
+
+        {/* Wireframe back box */}
+        <path
+          d={`M ${b00[0]},${b00[1]} L ${b10[0]},${b10[1]} L ${b11[0]},${b11[1]} L ${b01[0]},${b01[1]} Z M ${b00[0]},${b00[1]} L ${t00[0]},${t00[1]} M ${b10[0]},${b10[1]} L ${t10[0]},${t10[1]} M ${b01[0]},${b01[1]} L ${t01[0]},${t01[1]}`}
+          fill="none"
+          stroke="rgba(148,163,184,0.22)"
+          strokeWidth="0.9"
+        />
+
+        {/* [-2, 2] X/Y axis ticks */}
+        <text x={b01[0] - 6} y={b01[1] + 10} fill="#94a3b8" fontSize="7.2" textAnchor="end" fontFamily="monospace">-2</text>
+        <text x={(b01[0] + b11[0]) / 2} y={(b01[1] + b11[1]) / 2 + 13} fill="#cbd5e1" fontSize="7.5" textAnchor="middle" fontFamily="monospace">x ∈ [-2, 2]</text>
+        <text x={b11[0] + 4} y={b11[1] + 10} fill="#94a3b8" fontSize="7.2" fontFamily="monospace">2</text>
+        <text x={b10[0] + 6} y={b10[1] + 4} fill="#94a3b8" fontSize="7.2" fontFamily="monospace">y=2</text>
+
+        {/* Sorted 3D surface polygons */}
+        {quads.map((q, idx) => (
+          <polygon key={idx} points={q.points} fill={q.fill} stroke="rgba(15,23,42,0.38)" strokeWidth="0.55">
+            <title>{`val ≈ ${q.val.toFixed(4)}`}</title>
+          </polygon>
+        ))}
+
+        {/* Z-axis tick labels */}
+        {zTicks.map((zv, idx) => {
+          const zp = proj(-1, -1, (zv - zMin) / zSpan);
+          return (
+            <text key={idx} x={zp[0] - 5} y={zp[1] + 3} fill="#94a3b8" fontSize="6.8" textAnchor="end" fontFamily="monospace">
+              {zv.toFixed(2)}
+            </text>
+          );
+        })}
+
+        {/* Colorbar */}
+        <rect x={264} y={24} width={11} height={162} rx="2" fill={`url(#${gradId})`} stroke="rgba(255,255,255,0.22)" strokeWidth="0.6" />
+        <text x={279} y={29} fill="#cbd5e1" fontSize="6.8" fontFamily="monospace">{zMax.toFixed(2)}</text>
+        <text x={279} y={108} fill="#94a3b8" fontSize="6.8" fontFamily="monospace">{((zMin + zMax) / 2).toFixed(2)}</text>
+        <text x={279} y={187} fill="#cbd5e1" fontSize="6.8" fontFamily="monospace">{zMin.toFixed(2)}</text>
+      </svg>
+    </div>
+  );
+}
+
 function DensityHeatmapCard({ grid = [], title, accent, diverge = false }) {
   const cols = grid[0]?.length || 1;
   const maxAbs = diverge
@@ -37,7 +194,7 @@ function DensityHeatmapCard({ grid = [], title, accent, diverge = false }) {
                   justifyContent: 'center',
                   fontSize: cols <= 4 ? '0.62rem' : '0.46rem',
                   fontFamily: 'monospace',
-                  color: '#f8fafc'
+                  color: '#f8fafc',
                 }}
               >
                 {cols <= 4 ? val.toFixed(3) : val.toFixed(2)}
@@ -50,6 +207,18 @@ function DensityHeatmapCard({ grid = [], title, accent, diverge = false }) {
   );
 }
 
+function buildLinearCdfFallback(pmfGrid = []) {
+  const rows = pmfGrid.length;
+  const cols = pmfGrid[0]?.length || 0;
+  let acc = 0;
+  return Array.from({ length: rows }, (_, r) =>
+    Array.from({ length: cols }, (_, c) => {
+      acc += Number(pmfGrid[r][c] || 0);
+      return Number(acc.toFixed(4));
+    })
+  );
+}
+
 export default function QiskitTorchQganTab() {
   const [gridBins, setGridBins] = useState(4);
   const [distribution, setDistribution] = useState('gaussian');
@@ -57,6 +226,8 @@ export default function QiskitTorchQganTab() {
   const [nEpochs, setNEpochs] = useState(20);
   const [lr, setLr] = useState(0.015);
   const [seed, setSeed] = useState(123456);
+  const [surfaceView, setSurfaceView] = useState('3d');
+  const [yaw, setYaw] = useState(-0.68);
   const [busy, setBusy] = useState(false);
 
   const [res, setRes] = useState(() =>
@@ -75,7 +246,7 @@ export default function QiskitTorchQganTab() {
         ansatz_reps: ansatzReps,
         n_epochs: nEpochs,
         lr,
-        seed
+        seed,
       });
       setRes(out);
       setStatus(`Completed via [${out.backend}] (${out.execution_mode}) in ${out.runtime_ms} ms — ${out.num_qubits}Q, seed=${out.seed}.`);
@@ -92,12 +263,18 @@ export default function QiskitTorchQganTab() {
   const cData = res.classical || {};
   const hist = res.history || [];
 
+  const genCdfGrid = res.gen_cdf_grid || qData.cdf_grid || buildLinearCdfFallback(qData.prob_grid || []);
+  const realCdfGrid = res.real_cdf_grid || buildLinearCdfFallback(res.real_prob_grid || []);
+  const diffCdfGrid =
+    res.cdf_diff_grid ||
+    realCdfGrid.map((row, r) => row.map((v, c) => Number((v - (genCdfGrid[r]?.[c] || 0)).toFixed(4))));
+
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
       {/* Simulator Honesty & Trade-off Banner */}
       <div className="lab-card" style={{ padding: '8px 14px', borderColor: 'rgba(245, 158, 11, 0.35)', background: 'rgba(245, 158, 11, 0.05)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
         <div style={{ fontSize: '0.68rem', color: '#fde68a' }}>
-          <b>Simulator Notice ({res.execution_mode || 'classical_statevector_simulator'}):</b> Runs exact classical statevector simulation (`SamplerQNN`), not real QPU hardware. Lower interactive defaults (`4×4 = 4Q`, `20` epochs) train quickly on laptops; higher resolution (`8×8 = 6Q`) and `50` epochs yield lower KL divergence.
+          <b>Simulator Notice ({res.execution_mode || 'classical_statevector_simulator'}):</b> Runs exact classical statevector simulation (<code>SamplerQNN</code>), not real QPU hardware. Lower interactive defaults (<code>4×4 = 4Q</code>, <code>20</code> epochs) train quickly on laptops; higher resolution (<code>8×8 = 6Q</code>) and <code>50</code> epochs yield lower KL divergence.
         </div>
         <span style={{ fontSize: '0.62rem', fontFamily: 'var(--lab-font-mono)', color: '#fbbf24' }}>
           seed={res.seed} · {res.num_qubits}Q · reps={res.ansatz_reps}
@@ -146,7 +323,7 @@ export default function QiskitTorchQganTab() {
         <div style={{ fontSize: '0.68rem', color: 'var(--lab-cyan)', fontFamily: 'var(--lab-font-mono)' }}>{status}</div>
       </div>
 
-      {/* KPI Cards comparing Quantum vs Classical fairly */}
+      {/* KPI Cards */}
       <div className="lab-kpi-grid">
         <MetricKpiCard label="Quantum KL Divergence" value={`${qData.kl_divergence ?? 0}`} subtext={`Params: ${qData.num_params ?? 0} θ · ${res.num_qubits}Q EfficientSU2`} highlight="emerald" />
         <MetricKpiCard label="Classical MLP KL Div" value={`${cData.kl_divergence ?? 0}`} subtext={`Params: ${cData.num_params ?? 0} · Softmax Baseline`} highlight="cyan" />
@@ -154,31 +331,50 @@ export default function QiskitTorchQganTab() {
         <MetricKpiCard label="Runtime & Backend" value={`${res.runtime_ms ?? 0} ms`} subtext={`${res.backend} · ${res.n_epochs} epochs`} highlight="neutral" />
       </div>
 
-      {/* Loss + Relative Entropy Charts */}
+      {/* Loss + Relative Entropy Charts with axis ticks, gridlines & legends */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '1rem' }}>
         <div className="lab-card">
           <div className="lab-card-header">
-            <span className="lab-card-title">Adversarial Loss: Quantum Generator (Blue) vs. Discriminator (Pink)</span>
+            <span className="lab-card-title">Adversarial Loss: Generator vs. Discriminator</span>
           </div>
           {hist.length > 0 && (() => {
-            const w = 380;
-            const h = 195;
-            const pad = 28;
-            const allV = hist.flatMap(d => [d.gen_loss, d.disc_loss]);
+            const w = 400;
+            const h = 215;
+            const padL = 42, padR = 16, padT = 16, padB = 30;
+            const allV = hist.flatMap((d) => [d.gen_loss, d.disc_loss]);
             const minV = Math.min(...allV);
             const maxV = Math.max(minV + 0.05, ...allV);
-            const xAt = (i) => pad + (i / Math.max(1, hist.length - 1)) * (w - 2 * pad);
-            const yAt = (v) => h - pad - ((v - minV) / (maxV - minV)) * (h - 2 * pad);
+            const xAt = (i) => padL + (i / Math.max(1, hist.length - 1)) * (w - padL - padR);
+            const yAt = (v) => h - padB - ((v - minV) / (maxV - minV)) * (h - padT - padB);
             const pG = hist.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(d.gen_loss)}`).join(' ');
             const pD = hist.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(d.disc_loss)}`).join(' ');
+            const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => minV + t * (maxV - minV));
+            const xTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(t * Math.max(0, hist.length - 1)));
             return (
               <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', background: '#070709', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
-                <rect x={pad} y={12} width={w - 2 * pad} height={h - pad - 12} fill="#0c0e13" stroke="rgba(255,255,255,0.12)" />
+                <rect x={padL} y={padT} width={w - padL - padR} height={h - padT - padB} fill="#0c0e13" stroke="rgba(255,255,255,0.16)" />
+                {yTicks.map((tv, i) => (
+                  <g key={i}>
+                    <line x1={padL} y1={yAt(tv)} x2={w - padR} y2={yAt(tv)} stroke="rgba(148,163,184,0.14)" strokeDasharray="3,3" />
+                    <text x={padL - 5} y={yAt(tv) + 3} fill="#94a3b8" fontSize="7.5" textAnchor="end" fontFamily="monospace">{tv.toFixed(2)}</text>
+                  </g>
+                ))}
+                {xTicks.map((idx, i) => (
+                  <g key={i}>
+                    <line x1={xAt(idx)} y1={padT} x2={xAt(idx)} y2={h - padB} stroke="rgba(148,163,184,0.10)" />
+                    <text x={xAt(idx)} y={h - padB + 11} fill="#94a3b8" fontSize="7.5" textAnchor="middle" fontFamily="monospace">{idx + 1}</text>
+                  </g>
+                ))}
                 <path d={pD} fill="none" stroke="#ec4899" strokeWidth="1.9" />
                 <path d={pG} fill="none" stroke="#38bdf8" strokeWidth="2.1" />
-                <text x={w / 2} y={h - 6} fill="#94a3b8" fontSize="8.5" textAnchor="middle">
-                  {`Epoch (1 → ${hist.length}) · L_adv = −Σ w [y log D + (1−y) log(1−D)]`}
-                </text>
+                {/* Legend Box */}
+                <rect x={w - padR - 118} y={padT + 6} width={112} height={32} rx="3" fill="rgba(7,7,9,0.88)" stroke="rgba(255,255,255,0.18)" />
+                <line x1={w - padR - 110} y1={padT + 16} x2={w - padR - 95} y2={padT + 16} stroke="#38bdf8" strokeWidth="2" />
+                <text x={w - padR - 90} y={padT + 19} fill="#e2e8f0" fontSize="7.5">generator loss</text>
+                <line x1={w - padR - 110} y1={padT + 29} x2={w - padR - 95} y2={padT + 29} stroke="#ec4899" strokeWidth="2" />
+                <text x={w - padR - 90} y={padT + 32} fill="#e2e8f0" fontSize="7.5">discriminator loss</text>
+                <text x={(padL + w - padR) / 2} y={h - 6} fill="#94a3b8" fontSize="8.5" textAnchor="middle">Iteration</text>
+                <text x={11} y={(padT + h - padB) / 2} fill="#94a3b8" fontSize="8" textAnchor="middle" transform={`rotate(-90 11 ${(padT + h - padB) / 2})`}>Loss</text>
               </svg>
             );
           })()}
@@ -186,39 +382,90 @@ export default function QiskitTorchQganTab() {
 
         <div className="lab-card">
           <div className="lab-card-header">
-            <span className="lab-card-title">Relative Entropy D_KL(p_gen ‖ p_real): Quantum (Green) vs. Classical MLP (Cyan)</span>
+            <span className="lab-card-title">Relative Entropy D_KL(p_gen ‖ p_real)</span>
           </div>
           {hist.length > 0 && (() => {
-            const w = 380;
-            const h = 195;
-            const pad = 28;
-            const allV = hist.flatMap(d => [d.kl_quantum, d.kl_classical]);
+            const w = 400;
+            const h = 215;
+            const padL = 42, padR = 16, padT = 16, padB = 30;
+            const allV = hist.flatMap((d) => [d.kl_quantum, d.kl_classical]);
             const minV = 0;
             const maxV = Math.max(0.2, ...allV);
-            const xAt = (i) => pad + (i / Math.max(1, hist.length - 1)) * (w - 2 * pad);
-            const yAt = (v) => h - pad - ((v - minV) / (maxV - minV)) * (h - 2 * pad);
+            const xAt = (i) => padL + (i / Math.max(1, hist.length - 1)) * (w - padL - padR);
+            const yAt = (v) => h - padB - ((v - minV) / (maxV - minV)) * (h - padT - padB);
             const pQ = hist.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(d.kl_quantum)}`).join(' ');
             const pC = hist.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(d.kl_classical)}`).join(' ');
+            const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => minV + t * (maxV - minV));
+            const xTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(t * Math.max(0, hist.length - 1)));
             return (
               <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', background: '#070709', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
-                <rect x={pad} y={12} width={w - 2 * pad} height={h - pad - 12} fill="#0c0e13" stroke="rgba(255,255,255,0.12)" />
+                <rect x={padL} y={padT} width={w - padL - padR} height={h - padT - padB} fill="#0c0e13" stroke="rgba(255,255,255,0.16)" />
+                {yTicks.map((tv, i) => (
+                  <g key={i}>
+                    <line x1={padL} y1={yAt(tv)} x2={w - padR} y2={yAt(tv)} stroke="rgba(148,163,184,0.14)" strokeDasharray="3,3" />
+                    <text x={padL - 5} y={yAt(tv) + 3} fill="#94a3b8" fontSize="7.5" textAnchor="end" fontFamily="monospace">{tv.toFixed(2)}</text>
+                  </g>
+                ))}
+                {xTicks.map((idx, i) => (
+                  <g key={i}>
+                    <line x1={xAt(idx)} y1={padT} x2={xAt(idx)} y2={h - padB} stroke="rgba(148,163,184,0.10)" />
+                    <text x={xAt(idx)} y={h - padB + 11} fill="#94a3b8" fontSize="7.5" textAnchor="middle" fontFamily="monospace">{idx + 1}</text>
+                  </g>
+                ))}
                 <path d={pC} fill="none" stroke="#38bdf8" strokeDasharray="4,3" strokeWidth="1.8" />
                 <path d={pQ} fill="none" stroke="#10b981" strokeWidth="2.3" />
-                <text x={w / 2} y={h - 6} fill="#94a3b8" fontSize="8.5" textAnchor="middle">
-                  {`Final D_KL — Quantum: ${qData.kl_divergence} | Classical: ${cData.kl_divergence}`}
-                </text>
+                <rect x={w - padR - 122} y={padT + 6} width={116} height={32} rx="3" fill="rgba(7,7,9,0.88)" stroke="rgba(255,255,255,0.18)" />
+                <line x1={w - padR - 114} y1={padT + 16} x2={w - padR - 99} y2={padT + 16} stroke="#10b981" strokeWidth="2.1" />
+                <text x={w - padR - 94} y={padT + 19} fill="#e2e8f0" fontSize="7.5">{`Quantum (${qData.kl_divergence})`}</text>
+                <line x1={w - padR - 114} y1={padT + 29} x2={w - padR - 99} y2={padT + 29} stroke="#38bdf8" strokeWidth="1.8" strokeDasharray="3,2" />
+                <text x={w - padR - 94} y={padT + 32} fill="#e2e8f0" fontSize="7.5">{`Classical (${cData.kl_divergence})`}</text>
+                <text x={(padL + w - padR) / 2} y={h - 6} fill="#94a3b8" fontSize="8.5" textAnchor="middle">Iteration</text>
+                <text x={11} y={(padT + h - padB) / 2} fill="#94a3b8" fontSize="8" textAnchor="middle" transform={`rotate(-90 11 ${(padT + h - padB) / 2})`}>Relative entropy</text>
               </svg>
             );
           })()}
         </div>
       </div>
 
-      {/* Density & CDF Residual Heatmaps */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '1rem' }}>
-        <DensityHeatmapCard grid={res.real_prob_grid} title="Target PMF p_real(x, y)" accent="#38bdf8" />
-        <DensityHeatmapCard grid={qData.prob_grid} title="Quantum qGAN PMF p_gen(x, y)" accent="#10b981" />
-        <DensityHeatmapCard grid={cData.prob_grid} title="Classical MLP PMF p_cls(x, y)" accent="#c084fc" />
-        <DensityHeatmapCard grid={res.cdf_diff_grid} title="CDF Residual (F_real − F_gen)" accent="#f59e0b" diverge />
+      {/* 3D Surface / 2D Heatmap Switcher */}
+      <div className="lab-card" style={{ padding: '12px 14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
+          <span className="lab-card-title" style={{ color: '#e2e8f0' }}>
+            2D PDF &amp; 3-Panel CDF Comparison ({surfaceView === '3d' ? 'Isometric 3D Surface Plots' : '2D Grid Heatmaps'})
+          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            {surfaceView === '3d' && (
+              <label style={{ fontSize: '0.68rem', color: 'var(--lab-text-secondary)', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                Rotate Azimuth:
+                <input type="range" min="-1.6" max="1.6" step="0.05" value={yaw} onChange={(e) => setYaw(Number(e.target.value))} style={{ width: '80px' }} />
+              </label>
+            )}
+            <div style={{ display: 'flex', gap: '4px' }}>
+              <button type="button" className={`lab-toggle-btn ${surfaceView === '3d' ? 'active' : ''}`} style={{ fontSize: '0.66rem', padding: '3px 9px' }} onClick={() => setSurfaceView('3d')}>
+                3D Surfaces
+              </button>
+              <button type="button" className={`lab-toggle-btn ${surfaceView === '2d' ? 'active' : ''}`} style={{ fontSize: '0.66rem', padding: '3px 9px' }} onClick={() => setSurfaceView('2d')}>
+                2D Heatmaps
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {surfaceView === '3d' ? (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '10px' }}>
+            <Surface3DPlot grid={qData.prob_grid || []} title="Generated PDF p_gen(x, y)" accent="#10b981" yaw={yaw} />
+            <Surface3DPlot grid={genCdfGrid} title="Generated CDF F_gen(x, y)" accent="#38bdf8" yaw={yaw} />
+            <Surface3DPlot grid={realCdfGrid} title="True CDF F_real(x, y)" accent="#c084fc" yaw={yaw} />
+            <Surface3DPlot grid={diffCdfGrid} title="Difference between CDFs (F_real − F_gen)" accent="#f59e0b" diverge yaw={yaw} />
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '10px' }}>
+            <DensityHeatmapCard grid={res.real_prob_grid} title="Target PMF p_real(x, y)" accent="#38bdf8" />
+            <DensityHeatmapCard grid={qData.prob_grid} title="Quantum qGAN PMF p_gen(x, y)" accent="#10b981" />
+            <DensityHeatmapCard grid={cData.prob_grid} title="Classical MLP PMF p_cls(x, y)" accent="#c084fc" />
+            <DensityHeatmapCard grid={diffCdfGrid} title="CDF Residual (F_real − F_gen)" accent="#f59e0b" diverge />
+          </div>
+        )}
       </div>
 
       {/* Formula, Hyperparameters & License Footer */}

@@ -1558,6 +1558,15 @@ export function runQcnnStripesLab({
       { stage: 'Conv2 + Pool2', qubits: '4 → 2', detail: 'Active qubits q[4..7] reduced to q[6..7] (18 params)' },
       { stage: 'Conv3 + Pool3', qubits: '2 → 1', detail: 'Final 2Q conv+pool + SparsePauliOp("ZIIIIIII") readout (9 params)' }
     ],
+    train_samples: Xtr.slice(0, 4).map((im, i) => ({
+      id: i,
+      label: ytr[i],
+      label_name: ytr[i] === 1 ? 'Vertical Line' : 'Horizontal Line',
+      pixels_2x4: [
+        im.slice(0, 4).map(v => Number((v / (Math.PI / 2)).toFixed(3))),
+        im.slice(4, 8).map(v => Number((v / (Math.PI / 2)).toFixed(3)))
+      ]
+    })),
     test_samples: Xte.slice(0, 8).map((im, i) => ({
       id: i,
       pixels_2x4: [
@@ -2088,6 +2097,7 @@ export function runTorchQganLab({
     },
     real_prob_grid: toGrid(probData),
     real_cdf_grid: toGrid(rCdf),
+    gen_cdf_grid: toGrid(qCdf),
     cdf_diff_grid: toGrid(cdfDiff),
     history,
     runtime_ms: Number((t1 - t0).toFixed(2))

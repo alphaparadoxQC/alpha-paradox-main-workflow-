@@ -252,6 +252,40 @@ export default function QiskitMlWorkbench() {
 
           <div className="lab-card">
             <div className="lab-card-header">
+              <span className="lab-card-title">Quantum Autoencoder Bottleneck Architecture (Input → Latent + Trash → Output)</span>
+            </div>
+            <svg viewBox="0 0 640 165" style={{ width: '100%', height: 'auto', display: 'block', background: '#0c0e13', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
+              <rect x="24" y="16" width="160" height="122" rx="6" fill="rgba(56,189,248,0.08)" stroke="rgba(56,189,248,0.35)" />
+              <rect x="240" y="16" width="160" height="122" rx="6" fill="rgba(245,158,11,0.08)" stroke="rgba(245,158,11,0.35)" />
+              <rect x="456" y="16" width="160" height="122" rx="6" fill="rgba(16,185,129,0.08)" stroke="rgba(16,185,129,0.35)" />
+              {[0, 1, 2, 3].map((r) => {
+                const yIn = 34 + r * 28;
+                const yOut = 34 + r * 28;
+                const isTrash = r >= (qaeRes.latentQubits || 3);
+                const yMid = 34 + r * 28;
+                return (
+                  <g key={r}>
+                    <line x1="116" y1={yIn} x2="306" y2={yMid} stroke="rgba(148,163,184,0.35)" strokeWidth="1.2" />
+                    <line x1="334" y1={yMid} x2="524" y2={yOut} stroke={isTrash ? 'rgba(239,68,68,0.32)' : 'rgba(16,185,129,0.45)'} strokeDasharray={isTrash ? '3,2' : undefined} strokeWidth="1.2" />
+                    <circle cx="104" cy={yIn} r="10" fill="#1e3a8a" stroke="#38bdf8" strokeWidth="1.4" />
+                    <text x="104" y={yIn + 3.5} fill="#e0f2fe" fontSize="8" textAnchor="middle" fontFamily="monospace">{`q${r}`}</text>
+                    <circle cx="320" cy={yMid} r="10" fill={isTrash ? '#7f1d1d' : '#065f46'} stroke={isTrash ? '#f87171' : '#34d399'} strokeWidth="1.4" />
+                    <text x="320" y={yMid + 3.5} fill="#f8fafc" fontSize="7.2" textAnchor="middle" fontFamily="monospace">{isTrash ? '|0⟩' : `L${r}`}</text>
+                    <circle cx="536" cy={yOut} r="10" fill="#064e3b" stroke="#10b981" strokeWidth="1.4" />
+                    <text x="536" y={yOut + 3.5} fill="#d1fae5" fontSize="8" textAnchor="middle" fontFamily="monospace">{`q${r}'`}</text>
+                  </g>
+                );
+              })}
+              <text x="104" y="152" fill="#7dd3fc" fontSize="8.5" textAnchor="middle" fontWeight="600">(1) Input Layer (4Q Amplitude)</text>
+              <text x="320" y="152" fill="#fcd34d" fontSize="8.5" textAnchor="middle" fontWeight="600">{`(2) Bottleneck (${qaeRes.latentQubits}L + ${qaeRes.trashQubits}T Reset)`}</text>
+              <text x="536" y="152" fill="#6ee7b7" fontSize="8.5" textAnchor="middle" fontWeight="600">(3) Adjoint Decoder Output</text>
+              <text x="212" y="76" fill="#cbd5e1" fontSize="8" textAnchor="middle" fontFamily="monospace">U(θ)</text>
+              <text x="428" y="76" fill="#cbd5e1" fontSize="8" textAnchor="middle" fontFamily="monospace">U†(θ)</text>
+            </svg>
+          </div>
+
+          <div className="lab-card">
+            <div className="lab-card-header">
               <span className="lab-card-title">Qiskit RawFeatureVector → RealAmplitudes Encoder → Zero-Trash Reset → Adjoint Reconstruction</span>
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '1rem', justifyItems: 'center' }}>
@@ -259,6 +293,41 @@ export default function QiskitMlWorkbench() {
               <Pixel4x4Card title={`2. Corrupted Input (MSE ${qaeRes.mseNoisy})`} grid={qaeRes.corruptedGrid} accent="#ef4444" />
               <Pixel4x4Card title={`3. Quantum Autoencoder Output (MSE ${qaeRes.mseDenoised})`} grid={qaeRes.denoisedGrid} accent="#10b981" />
             </div>
+          </div>
+
+          <div className="lab-card">
+            <div className="lab-card-header">
+              <span className="lab-card-title">QAE Swap-Test Trash Loss vs. Training Iteration</span>
+            </div>
+            {(() => {
+              const hist = qaeRes.history || [];
+              if (!hist.length) return null;
+              const w = 520, h = 195, padL = 44, padR = 16, padT = 16, padB = 30;
+              const vals = hist.map((d) => d.trashLoss);
+              const yMin = Math.max(0, Math.min(...vals) * 0.9);
+              const yMax = Math.max(yMin + 0.05, ...vals);
+              const xAt = (i) => padL + (i / Math.max(1, hist.length - 1)) * (w - padL - padR);
+              const yAt = (v) => h - padB - ((v - yMin) / (yMax - yMin)) * (h - padT - padB);
+              const pL = hist.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(d.trashLoss)}`).join(' ');
+              const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => yMin + t * (yMax - yMin));
+              const xTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(t * Math.max(0, hist.length - 1)));
+              return (
+                <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', background: '#070709', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
+                  <rect x={padL} y={padT} width={w - padL - padR} height={h - padT - padB} fill="#0c0e13" stroke="rgba(255,255,255,0.16)" />
+                  {yTicks.map((tv, i) => (
+                    <g key={i}>
+                      <line x1={padL} y1={yAt(tv)} x2={w - padR} y2={yAt(tv)} stroke="rgba(148,163,184,0.14)" strokeDasharray="3,3" />
+                      <text x={padL - 5} y={yAt(tv) + 3} fill="#94a3b8" fontSize="7.5" textAnchor="end" fontFamily="monospace">{tv.toFixed(3)}</text>
+                    </g>
+                  ))}
+                  {xTicks.map((idx, i) => (
+                    <text key={i} x={xAt(idx)} y={h - padB + 11} fill="#94a3b8" fontSize="7.5" textAnchor="middle" fontFamily="monospace">{hist[idx]?.iter ?? idx + 1}</text>
+                  ))}
+                  <path d={pL} fill="none" stroke="#10b981" strokeWidth="2.2" />
+                  <text x={(padL + w - padR) / 2} y={h - 6} fill="#94a3b8" fontSize="8.5" textAnchor="middle">Iteration (Swap-Test Fidelity Loss 1 − P(|0⟩_trash))</text>
+                </svg>
+              );
+            })()}
           </div>
         </>
       )}
@@ -371,24 +440,81 @@ export default function QiskitMlWorkbench() {
             <MetricKpiCard label="Runtime" value={`${vqcRes.runtimeMs}ms`} subtext={`Optimizer: ${vqcRes.optimizer.toUpperCase()}`} highlight="amber" />
           </div>
 
-          <div className="lab-card">
-            <div className="lab-card-header"><span className="lab-card-title">Cross-Entropy Loss &amp; Validation Accuracy Trajectory</span></div>
-            {(() => {
-              const hist = vqcRes.history || [];
-              const w = 520, h = 210, pad = 34;
-              const maxC = Math.max(0.8, ...hist.map(d => d.cost));
-              const xAt = (i) => pad + (i / Math.max(1, hist.length - 1)) * (w - 2 * pad);
-              const pC = hist.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${h - pad - (d.cost / maxC) * (h - 2 * pad)}`).join(' ');
-              const pA = hist.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${h - pad - (d.testAcc / 100) * (h - 2 * pad)}`).join(' ');
-              return (
-                <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', background: '#070709', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
-                  <rect x={pad} y={12} width={w - 2 * pad} height={h - pad - 12} fill="#0c0e13" stroke="rgba(255,255,255,0.12)" />
-                  <path d={pC} fill="none" stroke="#ef4444" strokeWidth="2" />
-                  <path d={pA} fill="none" stroke="#10b981" strokeWidth="2.2" />
-                  <text x={w / 2} y={h - 6} fill="#94a3b8" fontSize="9" textAnchor="middle">Step (Red=Cross-Entropy Loss, Green=Test Accuracy)</text>
-                </svg>
-              );
-            })()}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
+            <div className="lab-card">
+              <div className="lab-card-header"><span className="lab-card-title">Cross-Entropy Loss &amp; Validation Accuracy Trajectory</span></div>
+              {(() => {
+                const hist = vqcRes.history || [];
+                const w = 420, h = 215, padL = 40, padR = 16, padT = 16, padB = 30;
+                const maxC = Math.max(0.8, ...hist.map(d => d.cost));
+                const xAt = (i) => padL + (i / Math.max(1, hist.length - 1)) * (w - padL - padR);
+                const pC = hist.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${h - padB - (d.cost / maxC) * (h - padT - padB)}`).join(' ');
+                const pA = hist.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${h - padB - (d.testAcc / 100) * (h - padT - padB)}`).join(' ');
+                const yTicks = [0, 0.25, 0.5, 0.75, 1];
+                return (
+                  <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', background: '#070709', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
+                    <rect x={padL} y={padT} width={w - padL - padR} height={h - padT - padB} fill="#0c0e13" stroke="rgba(255,255,255,0.16)" />
+                    {yTicks.map((t, i) => {
+                      const yy = h - padB - t * (h - padT - padB);
+                      return (
+                        <g key={i}>
+                          <line x1={padL} y1={yy} x2={w - padR} y2={yy} stroke="rgba(148,163,184,0.14)" strokeDasharray="3,3" />
+                          <text x={padL - 5} y={yy + 3} fill="#94a3b8" fontSize="7.2" textAnchor="end" fontFamily="monospace">{(t * 100).toFixed(0)}%</text>
+                        </g>
+                      );
+                    })}
+                    <path d={pC} fill="none" stroke="#ef4444" strokeWidth="2" />
+                    <path d={pA} fill="none" stroke="#10b981" strokeWidth="2.2" />
+                    <text x={(padL + w - padR) / 2} y={h - 6} fill="#94a3b8" fontSize="8.5" textAnchor="middle">Step (Red=Loss, Green=Test Accuracy)</text>
+                  </svg>
+                );
+              })()}
+            </div>
+
+            <div className="lab-card">
+              <div className="lab-card-header"><span className="lab-card-title">2D Binary Classifier Scatter (y = −x Boundary, Red Ring = Misclassified)</span></div>
+              {(() => {
+                // Deterministic 20-point synthetic [-1, 1]^2 classification view matching Tutorial 02
+                const pts = [
+                  [-0.78, 0.95, 1, false], [-0.26, 0.85, 1, false], [0.28, 0.65, 1, false], [0.49, 0.93, 1, false],
+                  [0.52, 0.58, 1, false], [0.65, 0.27, 1, false], [0.71, 0.39, 1, false], [0.93, 0.78, 1, false],
+                  [0.54, -0.12, 1, false], [0.51, -0.29, 1, true],
+                  [-0.69, 0.36, 0, false], [-0.55, 0.34, 0, false], [-0.74, -0.05, 0, true], [-0.75, -0.10, 0, true],
+                  [-0.35, -0.26, 0, false], [-0.11, -0.55, 0, false], [-0.06, -0.62, 0, false], [-0.07, -0.92, 0, true],
+                  [0.11, -0.87, 0, true], [0.56, -0.61, 0, false],
+                ];
+                const w = 360, h = 215, padL = 38, padR = 16, padT = 14, padB = 28;
+                const xAt = (x) => padL + ((x + 1.05) / 2.1) * (w - padL - padR);
+                const yAt = (y) => h - padB - ((y + 1.05) / 2.1) * (h - padT - padB);
+                const ticks = [-1.0, -0.5, 0.0, 0.5, 1.0];
+                const accFlip = (vqcRes.finalMetrics?.testAcc ?? 70) >= 85;
+                return (
+                  <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', background: '#070709', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
+                    <rect x={padL} y={padT} width={w - padL - padR} height={h - padT - padB} fill="#0c0e13" stroke="rgba(255,255,255,0.16)" />
+                    {ticks.map((tv) => (
+                      <g key={tv}>
+                        <line x1={padL} y1={yAt(tv)} x2={w - padR} y2={yAt(tv)} stroke="rgba(148,163,184,0.10)" />
+                        <line x1={xAt(tv)} y1={padT} x2={xAt(tv)} y2={h - padB} stroke="rgba(148,163,184,0.10)" />
+                        <text x={padL - 4} y={yAt(tv) + 3} fill="#94a3b8" fontSize="7" textAnchor="end" fontFamily="monospace">{tv.toFixed(1)}</text>
+                        <text x={xAt(tv)} y={h - padB + 10} fill="#94a3b8" fontSize="7" textAnchor="middle" fontFamily="monospace">{tv.toFixed(1)}</text>
+                      </g>
+                    ))}
+                    {/* Dashed linear separator y = -x */}
+                    <line x1={xAt(-1)} y1={yAt(1)} x2={xAt(1)} y2={yAt(-1)} stroke="#e2e8f0" strokeWidth="1.5" strokeDasharray="5,4" />
+                    {pts.map(([x, y, cls, isErr], i) => {
+                      const showErr = accFlip ? i === 9 : isErr;
+                      return (
+                        <g key={i}>
+                          {showErr && <circle cx={xAt(x)} cy={yAt(y)} r={7} fill="none" stroke="#ef4444" strokeWidth="1.7" />}
+                          <circle cx={xAt(x)} cy={yAt(y)} r={3.6} fill={cls === 1 ? '#3b82f6' : '#22c55e'} stroke="#070709" strokeWidth="0.6" />
+                        </g>
+                      );
+                    })}
+                    <text x={(padL + w - padR) / 2} y={h - 5} fill="#94a3b8" fontSize="7.8" textAnchor="middle">x₁ · Dashed line: y = −x · Red ring: misclassified (Tutorial 02 illustration)</text>
+                  </svg>
+                );
+              })()}
+            </div>
           </div>
         </>
       )}
@@ -430,17 +556,41 @@ export default function QiskitMlWorkbench() {
               <div className="lab-card-header"><span className="lab-card-title">EstimatorQNN VQR Regression Fit vs Noisy Samples</span></div>
               {(() => {
                 const pts = vqrRes.curve || [];
-                const w = 380, h = 210, pad = 34;
-                const xM = (x) => pad + ((x + 1) / 2) * (w - 2 * pad);
-                const yM = (y) => h - pad - ((Math.max(-1.4, Math.min(1.4, y)) + 1.4) / 2.8) * (h - 2 * pad);
+                const w = 400, h = 220, padL = 42, padR = 16, padT = 16, padB = 30;
+                const xM = (x) => padL + ((x + 1) / 2) * (w - padL - padR);
+                const yM = (y) => h - padB - ((Math.max(-1.4, Math.min(1.4, y)) + 1.4) / 2.8) * (h - padT - padB);
                 const pClean = pts.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xM(d.x)} ${yM(d.yClean)}`).join(' ');
-                const pPred = pts.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xM(d.x)} ${yM(d.yPred)}`).join(' ');
+                const xTicks = [-1.0, -0.5, 0.0, 0.5, 1.0];
+                const yTicks = [-1.0, -0.5, 0.0, 0.5, 1.0];
                 return (
                   <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', background: '#070709', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
-                    <rect x={pad} y={12} width={w - 2 * pad} height={h - pad - 12} fill="#0c0e13" stroke="rgba(255,255,255,0.12)" />
-                    <path d={pClean} fill="none" stroke="#94a3b8" strokeDasharray="4,3" strokeWidth="1.5" />
-                    <path d={pPred} fill="none" stroke="#10b981" strokeWidth="2.3" />
-                    {pts.map((d, i) => <circle key={i} cx={xM(d.x)} cy={yM(d.yNoisy)} r={2.8} fill="#38bdf8" />)}
+                    <rect x={padL} y={padT} width={w - padL - padR} height={h - padT - padB} fill="#0c0e13" stroke="rgba(255,255,255,0.16)" />
+                    {yTicks.map((tv) => (
+                      <g key={`y-${tv}`}>
+                        <line x1={padL} y1={yM(tv)} x2={w - padR} y2={yM(tv)} stroke="rgba(148,163,184,0.12)" strokeDasharray="3,3" />
+                        <text x={padL - 5} y={yM(tv) + 3} fill="#94a3b8" fontSize="7.2" textAnchor="end" fontFamily="monospace">{tv.toFixed(1)}</text>
+                      </g>
+                    ))}
+                    {xTicks.map((tv) => (
+                      <g key={`x-${tv}`}>
+                        <line x1={xM(tv)} y1={padT} x2={xM(tv)} y2={h - padB} stroke="rgba(148,163,184,0.08)" />
+                        <text x={xM(tv)} y={h - padB + 11} fill="#94a3b8" fontSize="7.2" textAnchor="middle" fontFamily="monospace">{tv.toFixed(1)}</text>
+                      </g>
+                    ))}
+                    {/* Dashed red true function curve */}
+                    <path d={pClean} fill="none" stroke="#ef4444" strokeDasharray="5,3" strokeWidth="1.9" />
+                    {/* Discrete blue predicted points */}
+                    {pts.map((d, i) => (
+                      <circle key={i} cx={xM(d.x)} cy={yM(d.yPred)} r={3.4} fill="#3b82f6" stroke="#dbeafe" strokeWidth="0.7">
+                        <title>{`x=${d.x}: pred=${d.yPred}, true=${d.yClean}`}</title>
+                      </circle>
+                    ))}
+                    <rect x={padL + 6} y={padT + 5} width={118} height={28} rx="3" fill="rgba(7,7,9,0.88)" stroke="rgba(255,255,255,0.16)" />
+                    <line x1={padL + 12} y1={padT + 14} x2={padL + 28} y2={padT + 14} stroke="#ef4444" strokeDasharray="4,2" strokeWidth="1.8" />
+                    <text x={padL + 33} y={padT + 17} fill="#e2e8f0" fontSize="7.3">True f(x)</text>
+                    <circle cx={padL + 20} cy={padT + 25} r={2.8} fill="#3b82f6" />
+                    <text x={padL + 33} y={padT + 28} fill="#e2e8f0" fontSize="7.3">VQR Predicted</text>
+                    <text x={(padL + w - padR) / 2} y={h - 6} fill="#94a3b8" fontSize="8.2" textAnchor="middle">Input x (scaled domain [-1, 1])</text>
                   </svg>
                 );
               })()}

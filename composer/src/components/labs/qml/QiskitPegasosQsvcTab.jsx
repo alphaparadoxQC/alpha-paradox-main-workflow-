@@ -5,43 +5,55 @@ import { useResearchArtifact } from '../common/ResearchArtifactContext';
 import MetricKpiCard from '../common/MetricKpiCard';
 
 function PegasosRdBuSurface({ grid = [], points = [], xRange = [-0.2, 3.34], yRange = [-0.2, 3.34], title, accent }) {
-  const w = 360;
-  const h = 240;
-  const pad = 28;
+  const w = 410;
+  const h = 250;
+  const padL = 36, padR = 76, padT = 16, padB = 30;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
   const rows = grid.length;
   const cols = grid[0]?.length || 0;
   const [xMin, xMax] = xRange;
   const [yMin, yMax] = yRange;
-  const xPos = (x) => pad + ((x - xMin) / Math.max(1e-6, xMax - xMin)) * (w - 2 * pad);
-  const yPos = (y) => h - pad - ((y - yMin) / Math.max(1e-6, yMax - yMin)) * (h - 2 * pad);
+  const xPos = (x) => padL + ((x - xMin) / Math.max(1e-6, xMax - xMin)) * plotW;
+  const yPos = (y) => h - padB - ((y - yMin) / Math.max(1e-6, yMax - yMin)) * plotH;
+  const xTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => xMin + t * (xMax - xMin));
+  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => yMin + t * (yMax - yMin));
 
   return (
     <div style={{ background: '#070709', border: '1px solid var(--lab-border)', borderRadius: '6px', padding: '10px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
         <span style={{ fontSize: '0.72rem', fontWeight: '600', color: accent }}>{title}</span>
-        <span style={{ fontSize: '0.6rem', color: 'var(--lab-text-muted)' }}>
-          RdBu Surface · Hollow=Train, Filled=Test
-        </span>
+        <span style={{ fontSize: '0.6rem', color: 'var(--lab-text-muted)' }}>RdBu Surface</span>
       </div>
       <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
         {grid.map((row, r) =>
           row.map((cls, c) => {
-            const cw = (w - 2 * pad) / Math.max(1, cols);
-            const ch = (h - 2 * pad) / Math.max(1, rows);
+            const cw = plotW / Math.max(1, cols);
+            const ch = plotH / Math.max(1, rows);
             return (
               <rect
                 key={`${r}-${c}`}
-                x={pad + c * cw}
-                y={h - pad - (r + 1) * ch}
+                x={padL + c * cw}
+                y={h - padB - (r + 1) * ch}
                 width={cw + 0.6}
                 height={ch + 0.6}
                 fill={cls === 0 ? '#ef4444' : '#3b82f6'}
-                fillOpacity="0.24"
+                fillOpacity="0.28"
               />
             );
           })
         )}
-        <rect x={pad} y={pad} width={w - 2 * pad} height={h - 2 * pad} fill="none" stroke="rgba(255,255,255,0.16)" />
+        <rect x={padL} y={padT} width={plotW} height={plotH} fill="none" stroke="rgba(255,255,255,0.2)" />
+        {xTicks.map((tv, i) => (
+          <text key={`x-${i}`} x={xPos(tv)} y={h - padB + 11} fill="#94a3b8" fontSize="7.2" textAnchor="middle" fontFamily="monospace">
+            {tv.toFixed(1)}
+          </text>
+        ))}
+        {yTicks.map((tv, i) => (
+          <text key={`y-${i}`} x={padL - 5} y={yPos(tv) + 3} fill="#94a3b8" fontSize="7.2" textAnchor="end" fontFamily="monospace">
+            {tv.toFixed(1)}
+          </text>
+        ))}
         {points.map((pt, i) => {
           const cx = xPos(pt.x);
           const cy = yPos(pt.y);
@@ -49,34 +61,28 @@ function PegasosRdBuSurface({ grid = [], points = [], xRange = [-0.2, 3.34], yRa
           const isTrain = pt.split === 'train';
           if (pt.label === 0) {
             return (
-              <rect
-                key={i}
-                x={cx - 3.6}
-                y={cy - 3.6}
-                width={7.2}
-                height={7.2}
-                fill={isTrain ? '#070709' : col}
-                stroke={col}
-                strokeWidth="1.6"
-              >
+              <rect key={i} x={cx - 3.6} y={cy - 3.6} width={7.2} height={7.2} fill={isTrain ? '#070709' : col} stroke={col} strokeWidth="1.6">
                 <title>{`Class A (${pt.split}): (${pt.x}, ${pt.y})`}</title>
               </rect>
             );
           }
           return (
-            <circle
-              key={i}
-              cx={cx}
-              cy={cy}
-              r={3.8}
-              fill={isTrain ? '#070709' : col}
-              stroke={col}
-              strokeWidth="1.6"
-            >
+            <circle key={i} cx={cx} cy={cy} r={3.8} fill={isTrain ? '#070709' : col} stroke={col} strokeWidth="1.6">
               <title>{`Class B (${pt.split}): (${pt.x}, ${pt.y})`}</title>
             </circle>
           );
         })}
+        {/* Boxed 4-Item Legend */}
+        <rect x={w - padR + 8} y={padT} width={64} height={72} rx="3" fill="rgba(7,7,9,0.9)" stroke="rgba(255,255,255,0.2)" />
+        <rect x={w - padR + 14} y={padT + 10} width={7} height={7} fill="#070709" stroke="#f87171" strokeWidth="1.5" />
+        <text x={w - padR + 26} y={padT + 16} fill="#e2e8f0" fontSize="7.5">A train</text>
+        <circle cx={w - padR + 17.5} cy={padT + 30} r={3.4} fill="#070709" stroke="#60a5fa" strokeWidth="1.5" />
+        <text x={w - padR + 26} y={padT + 33} fill="#e2e8f0" fontSize="7.5">B train</text>
+        <rect x={w - padR + 14} y={padT + 42} width={7} height={7} fill="#f87171" stroke="#f87171" />
+        <text x={w - padR + 26} y={padT + 48} fill="#e2e8f0" fontSize="7.5">A test</text>
+        <circle cx={w - padR + 17.5} cy={padT + 61} r={3.4} fill="#60a5fa" />
+        <text x={w - padR + 26} y={padT + 64} fill="#e2e8f0" fontSize="7.5">B test</text>
+        <text x={padL + plotW / 2} y={h - 6} fill="#94a3b8" fontSize="8" textAnchor="middle">Feature x₁</text>
       </svg>
     </div>
   );

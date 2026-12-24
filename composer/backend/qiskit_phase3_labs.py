@@ -294,7 +294,7 @@ class CheckpointResumeRequest(BaseModel):
     num_samples: int = Field(default=40, ge=24, le=60)
     reps: int = Field(default=2, ge=1, le=3)
     maxiter_1: int = Field(default=20, ge=8, le=50)
-    maxiter_2: int = Field(default=25, ge=8, le=60)
+    maxiter_2: int = Field(default=25, ge=8, le=80)
     seed: int = 42
 
 

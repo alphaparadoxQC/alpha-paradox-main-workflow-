@@ -91,7 +91,7 @@ export default function QiskitCheckpointResumeTab() {
             </label>
             <label style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)' }}>
               Stage 2 Warm-Resume MaxIter: <b>{maxiter2}</b>
-              <input type="range" min="10" max="50" step="5" value={maxiter2} onChange={(e) => setMaxiter2(Number(e.target.value))} style={{ marginLeft: '6px', width: '75px' }} />
+              <input type="range" min="10" max="80" step="5" value={maxiter2} onChange={(e) => setMaxiter2(Number(e.target.value))} style={{ marginLeft: '6px', width: '75px' }} />
             </label>
           </div>
 
@@ -131,29 +131,45 @@ export default function QiskitCheckpointResumeTab() {
           </div>
           {(() => {
             if (hist.length === 0) return null;
-            const w = 390;
-            const h = 210;
-            const pad = 30;
-            const vals = hist.map(d => d.cost);
+            const w = 410;
+            const h = 215;
+            const padL = 44, padR = 16, padT = 16, padB = 30;
+            const vals = hist.map((d) => d.cost);
             const yMin = Math.min(...vals);
             const yMax = Math.max(yMin + 0.05, ...vals);
-            const xAt = (i) => pad + (i / Math.max(1, hist.length - 1)) * (w - 2 * pad);
-            const yAt = (v) => h - pad - ((v - yMin) / (yMax - yMin)) * (h - 2 * pad);
-            const pAll = hist.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(d.cost)}`).join(' ');
-            const bIdx = boundary ? Math.max(0, Math.min(hist.length - 1, boundary - 1)) : null;
+            const xAt = (i) => padL + (i / Math.max(1, hist.length - 1)) * (w - padL - padR);
+            const yAt = (v) => h - padB - ((v - yMin) / (yMax - yMin)) * (h - padT - padB);
+            const bIdx = boundary ? Math.max(0, Math.min(hist.length - 1, boundary - 1)) : hist.length - 1;
+            const stage1 = hist.slice(0, bIdx + 1);
+            const stage2 = hist.slice(bIdx);
+            const pS1 = stage1.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(d.cost)}`).join(' ');
+            const pS2 = stage2.length > 1 ? stage2.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(bIdx + i)} ${yAt(d.cost)}`).join(' ') : '';
+            const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => yMin + t * (yMax - yMin));
+            const xTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(t * Math.max(0, hist.length - 1)));
             return (
               <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', background: '#070709', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
-                <rect x={pad} y={14} width={w - 2 * pad} height={h - pad - 14} fill="#0c0e13" stroke="rgba(255,255,255,0.12)" />
-                {bIdx !== null && (
-                  <g>
-                    <line x1={xAt(bIdx)} y1={14} x2={xAt(bIdx)} y2={h - pad} stroke="#f59e0b" strokeDasharray="4,3" strokeWidth="1.6" />
-                    <text x={xAt(bIdx) + 4} y={26} fill="#f59e0b" fontSize="8" fontFamily="monospace">Warm-Start Resume</text>
+                <rect x={padL} y={padT} width={w - padL - padR} height={h - padT - padB} fill="#0c0e13" stroke="rgba(255,255,255,0.16)" />
+                {yTicks.map((tv, i) => (
+                  <g key={i}>
+                    <line x1={padL} y1={yAt(tv)} x2={w - padR} y2={yAt(tv)} stroke="rgba(148,163,184,0.14)" strokeDasharray="3,3" />
+                    <text x={padL - 5} y={yAt(tv) + 3} fill="#94a3b8" fontSize="7.2" textAnchor="end" fontFamily="monospace">{tv.toFixed(2)}</text>
                   </g>
+                ))}
+                {xTicks.map((idx, i) => (
+                  <text key={i} x={xAt(idx)} y={h - padB + 11} fill="#94a3b8" fontSize="7.2" textAnchor="middle" fontFamily="monospace">{idx + 1}</text>
+                ))}
+                {boundary && (
+                  <line x1={xAt(bIdx)} y1={padT} x2={xAt(bIdx)} y2={h - padB} stroke="rgba(255,255,255,0.28)" strokeDasharray="4,3" strokeWidth="1.2" />
                 )}
-                <path d={pAll} fill="none" stroke="#10b981" strokeWidth="2.1" />
-                <text x={w / 2} y={h - 6} fill="#94a3b8" fontSize="8.5" textAnchor="middle">
-                  {`Total Iterations: ${hist.length} (Stage 1 ${s1.iters ?? 0} + Stage 2 ${s2?.iters ?? 0})`}
-                </text>
+                <path d={pS1} fill="none" stroke="#eab308" strokeWidth="2.1" />
+                {pS2 && <path d={pS2} fill="none" stroke="#a855f7" strokeWidth="2.1" />}
+                <rect x={w - padR - 134} y={padT + 5} width={128} height={32} rx="3" fill="rgba(7,7,9,0.9)" stroke="rgba(255,255,255,0.18)" />
+                <line x1={w - padR - 126} y1={padT + 15} x2={w - padR - 110} y2={padT + 15} stroke="#eab308" strokeWidth="2.1" />
+                <text x={w - padR - 105} y={padT + 18} fill="#e2e8f0" fontSize="7.2">{`Stage 1 (1–${bIdx + 1})`}</text>
+                <line x1={w - padR - 126} y1={padT + 28} x2={w - padR - 110} y2={padT + 28} stroke="#a855f7" strokeWidth="2.1" />
+                <text x={w - padR - 105} y={padT + 31} fill="#e2e8f0" fontSize="7.2">{`Stage 2 (${bIdx + 1}–${hist.length})`}</text>
+                <text x={(padL + w - padR) / 2} y={h - 6} fill="#94a3b8" fontSize="8.2" textAnchor="middle">Iteration</text>
+                <text x={11} y={(padT + h - padB) / 2} fill="#94a3b8" fontSize="7.6" textAnchor="middle" transform={`rotate(-90 11 ${(padT + h - padB) / 2})`}>Objective</text>
               </svg>
             );
           })()}

@@ -108,53 +108,84 @@ export default function QiskitTrainableKernelTab() {
           </div>
           {(() => {
             if (lossHist.length === 0) return null;
-            const w = 380;
-            const h = 215;
-            const pad = 32;
-            const vals = lossHist.map(d => d.loss);
+            const w = 400;
+            const h = 220;
+            const padL = 44, padR = 16, padT = 16, padB = 30;
+            const vals = lossHist.map((d) => d.loss);
             const yMin = Math.min(...vals);
             const yMax = Math.max(yMin + 0.05, ...vals);
-            const xAt = (i) => pad + (i / Math.max(1, lossHist.length - 1)) * (w - 2 * pad);
-            const yAt = (v) => h - pad - ((v - yMin) / (yMax - yMin)) * (h - 2 * pad);
+            const xAt = (i) => padL + (i / Math.max(1, lossHist.length - 1)) * (w - padL - padR);
+            const yAt = (v) => h - padB - ((v - yMin) / (yMax - yMin)) * (h - padT - padB);
             const pathD = lossHist.map((d, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i)} ${yAt(d.loss)}`).join(' ');
+            const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => yMin + t * (yMax - yMin));
+            const xTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => Math.round(t * Math.max(0, lossHist.length - 1)));
             return (
               <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', background: '#070709', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
-                <rect x={pad} y={14} width={w - 2 * pad} height={h - pad - 14} fill="#0c0e13" stroke="rgba(255,255,255,0.12)" />
+                <rect x={padL} y={padT} width={w - padL - padR} height={h - padT - padB} fill="#0c0e13" stroke="rgba(255,255,255,0.16)" />
+                {yTicks.map((tv, i) => (
+                  <g key={i}>
+                    <line x1={padL} y1={yAt(tv)} x2={w - padR} y2={yAt(tv)} stroke="rgba(148,163,184,0.14)" strokeDasharray="3,3" />
+                    <text x={padL - 5} y={yAt(tv) + 3} fill="#94a3b8" fontSize="7.2" textAnchor="end" fontFamily="monospace">{tv.toFixed(2)}</text>
+                  </g>
+                ))}
+                {xTicks.map((idx, i) => (
+                  <text key={i} x={xAt(idx)} y={h - padB + 11} fill="#94a3b8" fontSize="7.2" textAnchor="middle" fontFamily="monospace">{lossHist[idx]?.iter ?? idx + 1}</text>
+                ))}
                 <path d={pathD} fill="none" stroke="#c084fc" strokeWidth="2.2" />
                 {lossHist.map((d, i) => (
                   <circle key={i} cx={xAt(i)} cy={yAt(d.loss)} r={3.2} fill="#e9d5ff">
                     <title>{`Iter ${d.iter}: loss=${d.loss}, θ=${d.theta}`}</title>
                   </circle>
                 ))}
-                <text x={w / 2} y={h - 6} fill="#94a3b8" fontSize="9" textAnchor="middle">
-                  {`SPSA Iteration (1 → ${lossHist.length}) · Range ${yMin.toFixed(2)} – ${yMax.toFixed(2)}`}
-                </text>
+                <text x={(padL + w - padR) / 2} y={h - 6} fill="#94a3b8" fontSize="8.5" textAnchor="middle">SPSA Iterations</text>
+                <text x={11} y={(padT + h - padB) / 2} fill="#94a3b8" fontSize="7.8" textAnchor="middle" transform={`rotate(-90 11 ${(padT + h - padB) / 2})`}>Loss</text>
               </svg>
             );
           })()}
         </div>
 
-        {/* Right: Trained Fidelity Kernel Gram Matrix Heatmap */}
+        {/* Right: Trained Fidelity Kernel Gram Matrix Heatmap with ticks & colorbar */}
         <div className="lab-card">
           <div className="lab-card-header">
             <span className="lab-card-title">Trained Kernel Matrix K(xᵢ, xⱼ) Heatmap ({nG}×{nG})</span>
           </div>
-          <svg viewBox="0 0 260 220" style={{ width: '100%', maxHeight: '225px', background: '#070709', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
+          <svg viewBox="0 0 300 225" style={{ width: '100%', maxHeight: '230px', background: '#070709', borderRadius: '6px', border: '1px solid var(--lab-border)' }}>
+            <defs>
+              <linearGradient id="qktBwr" x1="0" y1="1" x2="0" y2="0">
+                <stop offset="0%" stopColor="rgba(56,189,248,0.9)" />
+                <stop offset="50%" stopColor="rgba(226,232,240,0.45)" />
+                <stop offset="100%" stopColor="rgba(239,68,68,0.95)" />
+              </linearGradient>
+            </defs>
             {gram.map((row, r) =>
               row.map((val, c) => {
-                const cell = 190 / nG;
+                const cell = 186 / nG;
                 const intensity = Math.min(1, Math.max(0, val));
                 const color =
                   intensity > 0.5
                     ? `rgba(239, 68, 68, ${0.25 + 0.75 * ((intensity - 0.5) * 2)})`
                     : `rgba(56, 189, 248, ${0.2 + 0.7 * (1 - intensity * 2)})`;
                 return (
-                  <rect key={`${r}-${c}`} x={35 + c * cell} y={14 + r * cell} width={cell} height={cell} fill={color}>
+                  <rect key={`${r}-${c}`} x={38 + c * cell} y={12 + r * cell} width={cell} height={cell} fill={color}>
                     <title>{`K[${r},${c}] = ${val}`}</title>
                   </rect>
                 );
               })
             )}
+            <rect x={38} y={12} width={186} height={186} fill="none" stroke="rgba(255,255,255,0.22)" />
+            {[0, 0.25, 0.5, 0.75, 1].map((t, i) => {
+              const tickVal = Math.round(t * (nG - 1));
+              return (
+                <g key={i}>
+                  <text x={38 + t * 186} y={211} fill="#94a3b8" fontSize="7.5" textAnchor="middle" fontFamily="monospace">{tickVal}</text>
+                  <text x={32} y={15 + t * 186} fill="#94a3b8" fontSize="7.5" textAnchor="end" fontFamily="monospace">{tickVal}</text>
+                </g>
+              );
+            })}
+            <rect x={242} y={12} width={12} height={186} rx="2" fill="url(#qktBwr)" stroke="rgba(255,255,255,0.2)" />
+            <text x={259} y={18} fill="#cbd5e1" fontSize="7.2" fontFamily="monospace">1.0</text>
+            <text x={259} y={108} fill="#94a3b8" fontSize="7.2" fontFamily="monospace">0.5</text>
+            <text x={259} y={198} fill="#cbd5e1" fontSize="7.2" fontFamily="monospace">0.0</text>
           </svg>
         </div>
       </div>
