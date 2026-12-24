@@ -476,7 +476,38 @@ export function generateDataset(type = 'moons', numSamples = 60, noise = 0.15, n
   }
 
   const { X_scaled, scalerParams } = applyScaler(X, 'minmax_sym');
-  return { X: X_scaled, y, numQubits, nQubits: numQubits, scalerParams };
+  const hasHarmonicExpansion = numQubits > 2 && type !== 'fraud' && type !== 'credit';
+  return { X: X_scaled, y, numQubits, nQubits: numQubits, scalerParams, hasHarmonicExpansion };
+}
+
+/**
+ * Reconstruct the exact N-qubit feature vector corresponding to a plotted 2D point (x0, x1).
+ * For synthetic 2D datasets expanded to >2 qubits via harmonic features, this evaluates the
+ * true data manifold instead of a flat slice at constant mean(x2..xN), preventing false
+ * cyan-in-orange visual artifacts on the 2D decision boundary contour.
+ */
+export function projectScaled2DPoint(x0Scaled, x1Scaled, dataset, baseVec = []) {
+  const nQ = dataset?.numQubits || baseVec.length || 2;
+  const pt = Array.from({ length: nQ }, (_, q) => (q === 0 ? x0Scaled : q === 1 ? x1Scaled : Number(baseVec[q] ?? 0)));
+  if (!dataset?.hasHarmonicExpansion || nQ <= 2 || !dataset?.scalerParams?.mins || !dataset?.scalerParams?.maxs) {
+    return pt;
+  }
+  const { type, mins, maxs } = dataset.scalerParams;
+  if (type !== 'minmax_sym') return pt;
+
+  const span0 = (maxs[0] - mins[0]) || 1e-6;
+  const span1 = (maxs[1] - mins[1]) || 1e-6;
+  const rawBase = [
+    ((x0Scaled + 1) / 2) * span0 + mins[0],
+    ((x1Scaled + 1) / 2) * span1 + mins[1],
+  ];
+  for (let q = 2; q < nQ; q++) {
+    const parentRaw = rawBase[q % 2];
+    const hRaw = Math.sin((parentRaw + q * 0.4) * Math.PI) * 0.7;
+    const spanQ = (maxs[q] - mins[q]) || 1e-6;
+    pt[q] = ((hRaw - mins[q]) / spanQ) * 2 - 1;
+  }
+  return pt;
 }
 
 function expandToNQubits(base2D, numQubits, rand, noise) {

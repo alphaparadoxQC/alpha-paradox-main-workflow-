@@ -18,6 +18,7 @@ import {
   applyAnsatz,
   measureExpectationZ,
   predictQuantumModelPoint,
+  projectScaled2DPoint,
   computeCircuitMetrics,
   computeParameterShiftGradients,
   computeQuantumNaturalGradient,
@@ -833,9 +834,7 @@ function QmlLabPageInner({ session }) {
       for (let j = 0; j < gridSize; j++) {
         // Canvas Y increases downward, so row j=0 is y_max (top) and row j=gridSize-1 is y_min (bottom)
         const x1 = x1Max - ((j + 0.5) / gridSize) * span1;
-        const gridPt = [...baseVec];
-        gridPt[0] = x0;
-        if (numQubits > 1) gridPt[1] = x1;
+        const gridPt = projectScaled2DPoint(x0, x1, dataset, baseVec);
 
         const { score, predClass } = predictQuantumModelPoint(gridPt, modelCfg);
         const alpha = Math.min(0.48, Math.abs(score) * 0.5 + 0.06);
@@ -1498,6 +1497,9 @@ function QmlLabPageInner({ session }) {
                   </span>
                   <span>Epoch {epochs}</span>
                   <span>Train {currentTrainAcc}% / Test {currentTestAcc}%</span>
+                  {numQubits > 2 && !dataset?.hasHarmonicExpansion && (
+                    <span style={{ color: '#b45309' }}>2D slice (dims 3–{numQubits} at mean)</span>
+                  )}
                 </div>
               )}
             </div>
