@@ -337,8 +337,9 @@ export default function ChemistryLabPage({ session }) {
     const targetMol = overrideMol || mol;
     setOrbitalsBusy(true);
     const data = await fetchOrbitals({
+      atoms: targetMol.atoms || displayAtoms,
       atoms_xyz: atomsPayloadXyz(targetMol),
-      preset: presetKeyForApi(targetMol) || 'H2O',
+      preset: presetKeyForApi(targetMol) || String(targetMol?.id || 'H2O'),
       basis: basisSet.toLowerCase(),
       charge: netCharge,
       spin: Math.max(0, spinMultiplicity - 1),
@@ -352,8 +353,8 @@ export default function ChemistryLabPage({ session }) {
     }
     pushHistory(
       `Orbitals (${data.method || hfMethod})`,
-      data.browser_fallback ? 'Offline preset' : `PySCF ${data.method || hfMethod}`,
-      data.total_energy ? `${Number(data.total_energy).toFixed(5)} Ha` : 'Preset',
+      data.browser_fallback ? (data.execution_mode === 'BROWSER_PRESET_FALLBACK' ? 'Offline preset' : 'FF estimate') : `PySCF ${data.method || hfMethod}`,
+      data.total_energy ? `${Number(data.total_energy).toFixed(5)} Ha` : `${data.mo_table?.length || 0} MOs`,
       Boolean(data.browser_fallback)
     );
   };
@@ -362,8 +363,9 @@ export default function ChemistryLabPage({ session }) {
     const cfg = { ...surfaceConfig, ...override };
     setSurfaceBusy(true);
     const data = await fetchSurfaceCube({
+      atoms: displayAtoms,
       atoms_xyz: atomsPayloadXyz(),
-      preset: presetKeyForApi(mol) || 'H2O',
+      preset: presetKeyForApi(mol) || String(mol?.id || 'H2O'),
       basis: basisSet.toLowerCase(),
       charge: netCharge,
       spin: Math.max(0, spinMultiplicity - 1),
@@ -373,7 +375,7 @@ export default function ChemistryLabPage({ session }) {
       resolution: cfg.resolution,
     });
     setCubeMeta(data);
-    if (data.cube_text && !data.browser_fallback) {
+    if (data.cube_text) {
       setCubeParsed(parseGaussianCube(data.cube_text));
       setDisplay((d) => ({ ...d, surfaces: true }));
       setLayerState((ls) => ({ ...ls, surface: { ...ls.surface, visible: true } }));
@@ -383,8 +385,8 @@ export default function ChemistryLabPage({ session }) {
     setSurfaceBusy(false);
     pushHistory(
       `Surface (${cfg.surfaceType.toUpperCase()})`,
-      data.browser_fallback ? 'Offline mode' : 'PySCF cubegen',
-      data.browser_fallback ? 'Requires backend' : `${data.grid_shape?.join('x')} · ${data.mo_label || cfg.surfaceType}`,
+      data.browser_fallback ? 'Promol. preview' : 'PySCF cubegen',
+      data.grid_shape?.length ? `${data.grid_shape.join('x')} · ${data.mo_label || cfg.surfaceType}` : 'Unavailable',
       Boolean(data.browser_fallback)
     );
   };
@@ -394,8 +396,9 @@ export default function ChemistryLabPage({ session }) {
     setFreqBusy(true);
     setOutputTab('ir');
     const data = await fetchFrequencies({
+      atoms: displayAtoms,
       atoms_xyz: atomsPayloadXyz(),
-      preset: presetKeyForApi(mol) || 'H2O',
+      preset: presetKeyForApi(mol) || String(mol?.id || 'H2O'),
       basis: basisSet.toLowerCase(),
       charge: netCharge,
       spin: Math.max(0, spinMultiplicity - 1),
@@ -407,8 +410,8 @@ export default function ChemistryLabPage({ session }) {
     setFreqBusy(false);
     pushHistory(
       'IR Frequencies',
-      data.browser_fallback ? 'Offline mode' : 'PySCF Hessian',
-      data.modes?.length ? `${data.modes.length} modes` : 'Unavailable',
+      data.browser_fallback ? 'FF Hessian (offline)' : 'PySCF Hessian',
+      data.modes?.length ? `${data.modes.length} modes` : 'Cap >12 atoms',
       Boolean(data.browser_fallback)
     );
   };
@@ -417,8 +420,9 @@ export default function ChemistryLabPage({ session }) {
     setRelaxBusy(true);
     setOutputTab('opt');
     const data = await fetchRelaxGeometry({
+      atoms: displayAtoms,
       atoms_xyz: atomsPayloadXyz(),
-      preset: presetKeyForApi(mol) || 'H2O',
+      preset: presetKeyForApi(mol) || String(mol?.id || 'H2O'),
       basis: basisSet.toLowerCase(),
       charge: netCharge,
       spin: Math.max(0, spinMultiplicity - 1),
@@ -429,8 +433,8 @@ export default function ChemistryLabPage({ session }) {
     setRelaxBusy(false);
     pushHistory(
       'Geometry Opt',
-      data.browser_fallback ? 'Offline mode' : 'PySCF BFGS',
-      data.steps?.length ? `${data.num_steps} steps` : 'Unavailable',
+      data.browser_fallback ? 'FF relax (offline)' : 'PySCF BFGS',
+      data.steps?.length ? `${data.num_steps} steps · ${data.delta_energy_kcal ?? 0} kcal` : 'Unavailable',
       Boolean(data.browser_fallback)
     );
   };
@@ -1187,7 +1191,11 @@ export default function ChemistryLabPage({ session }) {
                 <div style={{ display: 'flex', flexDirection: 'column', background: '#ffffff', flex: 1, minHeight: 0 }}>
                   <div className="chem-ide-section" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', background: '#f8fafc' }}>
                     <span className={`chem-ide-pill ${orbitalsData ? (orbitalsData.browser_fallback ? 'fallback' : 'live') : 'info'}`}>
-                      {orbitalsData ? (orbitalsData.browser_fallback ? 'Offline preset' : `${orbitalsData.method} · ${orbitalsData.mo_table.length} MOs`) : 'Not run'}
+                      {orbitalsData
+                        ? orbitalsData.browser_fallback
+                          ? (orbitalsData.execution_mode === 'BROWSER_PRESET_FALLBACK' ? 'Offline preset' : 'FF estimate')
+                          : `${orbitalsData.method} · ${orbitalsData.mo_table.length} MOs`
+                        : 'Not run'}
                     </span>
                     <button type="button" className="chem-ide-btn xs primary" disabled={orbitalsBusy} onClick={() => handleRunOrbitals()}>
                       {orbitalsBusy ? 'Running…' : 'Calculate'}
@@ -1273,8 +1281,8 @@ export default function ChemistryLabPage({ session }) {
                     <div className="chem-ide-section-hd"><span>Energy Components</span></div>
                     <table className="chem-ide-table">
                       <tbody>
-                        <tr><td style={{ color: '#475569' }}>Electronic</td><td style={{ textAlign: 'right' }}>{backendSimMeta ? `${backendSimMeta.electronic_energy.toFixed(6)} Ha` : orbitalsData ? `${orbitalsData.electronic_energy.toFixed(6)} Ha` : '—'}</td></tr>
-                        <tr><td style={{ color: '#475569' }}>Nuclear repulsion</td><td style={{ textAlign: 'right' }}>{backendSimMeta ? `${backendSimMeta.nuclear_repulsion_energy.toFixed(6)} Ha` : orbitalsData ? `${orbitalsData.nuclear_repulsion_energy.toFixed(6)} Ha` : '—'}</td></tr>
+                        <tr><td style={{ color: '#475569' }}>Electronic</td><td style={{ textAlign: 'right' }}>{backendSimMeta ? `${backendSimMeta.electronic_energy.toFixed(6)} Ha` : (orbitalsData && orbitalsData.electronic_energy !== 0) ? `${orbitalsData.electronic_energy.toFixed(6)} Ha` : '—'}</td></tr>
+                        <tr><td style={{ color: '#475569' }}>Nuclear repulsion</td><td style={{ textAlign: 'right' }}>{backendSimMeta ? `${backendSimMeta.nuclear_repulsion_energy.toFixed(6)} Ha` : (orbitalsData && orbitalsData.nuclear_repulsion_energy !== 0) ? `${orbitalsData.nuclear_repulsion_energy.toFixed(6)} Ha` : '—'}</td></tr>
                         <tr><td style={{ color: '#475569' }}>Frozen core</td><td style={{ textAlign: 'right' }}>{backendSimMeta ? `${backendSimMeta.frozen_core_energy.toFixed(6)} Ha` : '0.000000 Ha'}</td></tr>
                         <tr><td style={{ color: '#047857', fontWeight: 700 }}>Total</td><td style={{ textAlign: 'right', color: '#047857', fontWeight: 700 }}>{displayEnergy(activeGroundEnergy)}</td></tr>
                         <tr><td style={{ color: '#475569' }}>HOMO–LUMO gap</td><td style={{ textAlign: 'right' }}>{activeGapEv !== undefined ? `${Number(activeGapEv).toFixed(3)} eV` : '—'}</td></tr>

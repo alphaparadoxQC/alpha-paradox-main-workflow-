@@ -248,7 +248,7 @@ export default function SurfaceDialogModal({
             className="chem-ide-mono"
           >
             {cubeMeta.browser_fallback
-              ? cubeMeta.note
+              ? `${cubeMeta.grid_shape?.join('×')} preview · range [${cubeMeta.min_val?.toFixed(3)}, ${cubeMeta.max_val?.toFixed(3)}] — ${cubeMeta.note}`
               : `${cubeMeta.grid_shape?.join('×')} grid · ${cubeMeta.mo_label || cubeMeta.surface_type.toUpperCase()} · range [${cubeMeta.min_val?.toFixed(3)}, ${cubeMeta.max_val?.toFixed(3)}] · ${cubeMeta.runtime_ms} ms`}
           </div>
         )}

@@ -1917,7 +1917,7 @@ export const BENCHMARK_MOLECULES = {
     smiles: '[Fe]1[S][Fe][S]1',
     category: 'Bioinorganic (Nitrogen Fixation Catalytic Cluster)',
     molWeight: 175.82,
-    electronCount: 66,
+    electronCount: 84,
     eqBondLength: 2.25,
     activeSpace: 'CAS(6,6) - Strongly Correlated 3d-3p Cluster',
     activeElectrons: 6,

@@ -13,6 +13,8 @@ import {
 } from '../../../quantum-engine/labs/chem-bio-surfaces-engine.js';
 
 async function postSurfaceApi(path, body, timeoutMs = 45000) {
+  const httpBody = { ...body };
+  delete httpBody.atoms;
   const urls = buildApiUrls(path);
   let lastError = null;
   for (const url of urls) {
@@ -23,7 +25,7 @@ async function postSurfaceApi(path, body, timeoutMs = 45000) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: controller ? controller.signal : undefined,
-        body: JSON.stringify(body),
+        body: JSON.stringify(httpBody),
       });
       if (timer) clearTimeout(timer);
       const ct = (resp.headers.get('content-type') || '').toLowerCase();
@@ -70,7 +72,7 @@ export async function fetchSurfaceCube(payload) {
 
 export async function fetchFrequencies(payload) {
   try {
-    return await postSurfaceApi('/api/chem-bio/frequencies', payload, 60000);
+    return await postSurfaceApi('/api/chem-bio/frequencies', payload, 75000);
   } catch (err) {
     return {
       ...runFrequenciesFallback(payload),
@@ -81,7 +83,7 @@ export async function fetchFrequencies(payload) {
 
 export async function fetchRelaxGeometry(payload) {
   try {
-    return await postSurfaceApi('/api/chem-bio/relax-geometry', payload, 60000);
+    return await postSurfaceApi('/api/chem-bio/relax-geometry', payload, 75000);
   } catch (err) {
     return {
       ...runRelaxGeometryFallback(payload),

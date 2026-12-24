@@ -660,12 +660,16 @@ def compute_frequencies(
         # Compute dipole-derivative IR intensity proxy for real positive modes
         ir_int = 0.0
         if not is_imag and abs(freq_cm1) > 10.0:
-            try:
-                ir_int = _dipole_derivative_ir_intensity(
-                    atoms, basis_norm, eff_charge, eff_spin, method_used, disp_vecs.reshape(-1)
-                )
-            except Exception:
+            if mol.nelectron > 44:
+                # Avoid 2*(3N) extra SCF passes on heavy metal clusters to stay responsive
                 ir_int = 1.0
+            else:
+                try:
+                    ir_int = _dipole_derivative_ir_intensity(
+                        atoms, basis_norm, eff_charge, eff_spin, method_used, disp_vecs.reshape(-1)
+                    )
+                except Exception:
+                    ir_int = 1.0
 
         modes.append({
             "mode": k + 1,
@@ -679,10 +683,10 @@ def compute_frequencies(
             ],
         })
 
-    # Pre-broadened Lorentzian IR spectrum (400 .. 5200 cm^-1 so unscaled STO-3G O-H stretches are included)
+    # Pre-broadened Lorentzian IR spectrum (150 .. 5200 cm^-1 covers Fe-S clusters through O-H stretches)
     fwhm = max(5.0, float(peak_width))
     gamma = fwhm / 2.0
-    wn_grid = np.linspace(400.0, 5200.0, 385)
+    wn_grid = np.linspace(150.0, 5200.0, 405)
     spec = np.zeros_like(wn_grid)
     for m in modes:
         if m["is_imaginary"] or m["scaled_freq_cm1"] <= 0.0:

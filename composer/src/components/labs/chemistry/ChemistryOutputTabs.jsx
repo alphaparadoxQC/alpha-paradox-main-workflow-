@@ -277,27 +277,49 @@ export default function ChemistryOutputTabs({
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               <span style={{ fontSize: '11px', color: '#475569' }}>
                 {relaxResult
-                  ? relaxResult.browser_fallback
-                    ? 'Offline mode'
-                    : `${relaxResult.optimizer_used} · ${relaxResult.num_steps} steps · ΔE = ${relaxResult.delta_energy_kcal ?? 0} kcal/mol`
-                  : 'Analytical-gradient geometry optimization via PySCF (up to 12 atoms).'}
+                  ? `${relaxResult.optimizer_used} · ${relaxResult.num_steps} steps · ΔE = ${relaxResult.delta_energy_kcal ?? 0} kcal/mol`
+                  : 'Analytical-gradient geometry optimization (PySCF BFGS when live, classical force-field fallback offline).'}
               </span>
-              <button type="button" className="chem-ide-btn primary xs" disabled={relaxBusy} onClick={onRunRelax}>
-                {relaxBusy ? 'Optimizing…' : 'Optimize Geometry'}
-              </button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                {relaxResult && (
+                  <span className={`chem-ide-pill ${relaxResult.browser_fallback ? 'fallback' : 'live'}`}>
+                    {relaxResult.browser_fallback ? 'Force-Field (Offline)' : 'PySCF · BFGS'}
+                  </span>
+                )}
+                <button type="button" className="chem-ide-btn primary xs" disabled={relaxBusy} onClick={onRunRelax}>
+                  {relaxBusy ? 'Optimizing…' : 'Optimize Geometry'}
+                </button>
+              </div>
             </div>
 
-            {relaxResult?.browser_fallback ? (
-              <div style={{ padding: '10px', borderRadius: '4px', background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: '11px' }}>
+            {relaxResult?.browser_fallback && (
+              <div
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '4px',
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  color: '#92400e',
+                  fontSize: '10.5px',
+                  lineHeight: 1.4,
+                }}
+              >
                 {relaxResult.note}
+                {relaxResult.error_message && (
+                  <span style={{ display: 'block', marginTop: '2px', color: '#b45309', opacity: 0.9 }} className="chem-ide-mono">
+                    Backend status: {relaxResult.error_message}
+                  </span>
+                )}
               </div>
-            ) : relaxResult?.steps?.length ? (
+            )}
+
+            {relaxResult?.steps?.length ? (
               <div style={{ maxHeight: '160px', overflowY: 'auto', border: '1px solid var(--ide-border)', borderRadius: '4px' }}>
                 <table className="chem-ide-table">
                   <thead>
                     <tr>
                       <th>Step</th>
-                      <th>Energy (Ha)</th>
+                      <th>{relaxResult.browser_fallback ? 'Strain Energy (Ha)' : 'Energy (Ha)'}</th>
                       <th>ΔE (kcal/mol)</th>
                       <th>Gradient norm (Ha/Bohr)</th>
                     </tr>
@@ -318,7 +340,7 @@ export default function ChemistryOutputTabs({
               </div>
             ) : (
               <div style={{ padding: '20px', textAlign: 'center', color: '#64748b', fontSize: '11.5px', background: '#f8fafc', border: '1px dashed var(--ide-border)', borderRadius: '4px' }}>
-                No optimization trajectory yet. Click <strong>Optimize Geometry</strong> to run PySCF BFGS minimization.
+                No optimization trajectory yet. Click <strong>Optimize Geometry</strong> to run relaxation.
               </div>
             )}
           </div>
@@ -380,7 +402,12 @@ export default function ChemistryOutputTabs({
                   <input type="number" step="0.2" min="0.2" max="3.0" className="chem-ide-input chem-ide-mono" style={{ width: '50px' }} value={freqParams.amplitude} onChange={(e) => onFreqParamsChange({ ...freqParams, amplitude: parseFloat(e.target.value) || 1.0 })} />
                 </label>
               </div>
-              <div style={{ display: 'flex', gap: '4px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+                {freqResult && (
+                  <span className={`chem-ide-pill ${freqResult.browser_fallback ? 'fallback' : 'live'}`}>
+                    {freqResult.browser_fallback ? 'FF Hessian (Offline)' : 'PySCF · Hessian'}
+                  </span>
+                )}
                 <button type="button" className={`chem-ide-btn xs ${isVibPlaying ? 'active' : ''}`} disabled={!freqResult?.modes?.length} onClick={onToggleVibPlay}>
                   {isVibPlaying ? 'Pause' : 'Animate'}
                 </button>
@@ -390,11 +417,28 @@ export default function ChemistryOutputTabs({
               </div>
             </div>
 
-            {freqResult?.browser_fallback ? (
-              <div style={{ padding: '10px', borderRadius: '4px', background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', fontSize: '11px' }}>
+            {freqResult?.browser_fallback && (
+              <div
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '4px',
+                  background: '#fffbeb',
+                  border: '1px solid #fde68a',
+                  color: '#92400e',
+                  fontSize: '10.5px',
+                  lineHeight: 1.4,
+                }}
+              >
                 {freqResult.note}
+                {freqResult.error_message && (
+                  <span style={{ display: 'block', marginTop: '2px', color: '#b45309', opacity: 0.9 }} className="chem-ide-mono">
+                    Backend status: {freqResult.error_message}
+                  </span>
+                )}
               </div>
-            ) : freqResult?.modes?.length ? (
+            )}
+
+            {freqResult?.modes?.length ? (
               <div style={{ display: 'grid', gridTemplateColumns: 'minmax(220px, 0.9fr) minmax(260px, 1.1fr)', gap: '10px' }}>
                 <div style={{ maxHeight: '150px', overflowY: 'auto', border: '1px solid var(--ide-border)', borderRadius: '4px' }}>
                   <table className="chem-ide-table">
@@ -421,7 +465,7 @@ export default function ChemistryOutputTabs({
 
                 <div style={{ background: '#ffffff', border: '1px solid var(--ide-border)', borderRadius: '4px', padding: '6px 8px' }}>
                   <div style={{ fontSize: '10px', color: '#475569', marginBottom: '2px', fontWeight: 500 }}>
-                    Harmonic IR Spectrum (Lorentzian broadened)
+                    {freqResult.browser_fallback ? 'Force-Field IR Spectrum (Lorentzian broadened)' : 'Harmonic IR Spectrum (Lorentzian broadened)'}
                   </div>
                   <svg viewBox="0 0 420 120" style={{ width: '100%', height: '114px', display: 'block' }}>
                     <line x1="30" y1="14" x2="408" y2="14" stroke="#94a3b8" strokeWidth="1" />
@@ -437,9 +481,9 @@ export default function ChemistryOutputTabs({
                       const d = wn.map((w, i) => `${i === 0 ? 'M' : 'L'} ${gx(w).toFixed(1)} ${gy(iv[i] || 0).toFixed(1)}`).join(' ');
                       return (
                         <>
-                          <path d={d} fill="none" stroke="#1d4ed8" strokeWidth="1.8" />
-                          {[1000, 2000, 3000, 4000, 5000].filter((t) => t >= minW && t <= maxW).map((t) => (
-                            <text key={t} x={gx(t)} y="113" fill="#64748b" fontSize="8.5" fontFamily="JetBrains Mono, monospace" textAnchor="middle">{t}</text>
+                          <path d={d} fill="none" stroke={freqResult.browser_fallback ? '#b45309' : '#1d4ed8'} strokeWidth="1.8" />
+                          {[250, 500, 1000, 1500, 2000, 3000, 4000, 5000].filter((t) => t >= minW && t <= maxW).map((t) => (
+                            <text key={t} x={gx(t)} y="113" fill="#64748b" fontSize="8" fontFamily="JetBrains Mono, monospace" textAnchor="middle">{t}</text>
                           ))}
                           <text x="12" y="56" fill="#64748b" fontSize="8" textAnchor="middle" transform="rotate(-90 12 56)">T</text>
                         </>
@@ -450,7 +494,7 @@ export default function ChemistryOutputTabs({
               </div>
             ) : (
               <div style={{ padding: '20px', textAlign: 'center', color: '#64748b', fontSize: '11.5px', background: '#f8fafc', border: '1px dashed var(--ide-border)', borderRadius: '4px' }}>
-                Click <strong>Calculate IR</strong> to run harmonic Hessian vibrational analysis (up to 8 atoms).
+                Click <strong>Calculate IR</strong> to run harmonic vibrational analysis (up to 8 atoms on PySCF, up to 12 atoms offline).
               </div>
             )}
           </div>
