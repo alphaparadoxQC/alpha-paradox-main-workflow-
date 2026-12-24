@@ -264,3 +264,23 @@ export function runCompareUpload({ file, targetColumn, nQubits = 4, featureMap =
     runCompareUploadInBrowser({ file, targetColumn, nQubits, featureMap, vqcEpochs, seed })
   );
 }
+
+export function runSyllabusShor(payload) {
+  return postJson('/api/qml/syllabus/shor', payload);
+}
+
+export function runSyllabusQft(payload) {
+  return postJson('/api/qml/syllabus/qft', payload);
+}
+
+export function runSyllabusPerceptron(payload) {
+  return postJson('/api/qml/syllabus/perceptron', payload);
+}
+
+export function runSyllabusHealthcareQcnn(payload) {
+  return postJson('/api/qml/syllabus/healthcare-qcnn', payload);
+}
+
+export function runSyllabusQiskitIntro(payload) {
+  return postJson('/api/qml/syllabus/qiskit-intro', payload);
+}

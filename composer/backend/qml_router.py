@@ -17,6 +17,13 @@ from pydantic import BaseModel, Field
 from qml import get_qml_capabilities
 from qml.baselines import make_classification_dataset, run_classical_baselines
 from qml.compare import compare_all_models, compare_uploaded_csv, inspect_csv_bytes
+from qml.syllabus_labs import (
+    run_healthcare_qcnn_lab,
+    run_qft_lab,
+    run_qiskit_intro_lab,
+    run_quantum_perceptron_lab,
+    run_shor_lab,
+)
 from qml.gradients import (
     compare_gradients,
     run_qng_vs_gd,
@@ -601,6 +608,107 @@ async def qml_compare_upload(
     except Exception as exc:
         logger.exception("Compare upload failed")
         raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+class ShorRequest(BaseModel):
+    N: int = Field(default=15, ge=6, le=77)
+    a: int = Field(default=7, ge=2, le=76)
+    counting_qubits: int = Field(default=6, ge=4, le=8)
+
+
+class QftRequest(BaseModel):
+    n_qubits: int = Field(default=3, ge=2, le=5)
+    input_state: str = Field(default="basis_1")
+    basis_index: int = Field(default=1, ge=0, le=31)
+    include_inverse: bool = True
+
+
+class PerceptronRequest(BaseModel):
+    task: str = Field(default="xor")
+    epochs: int = Field(default=40, ge=10, le=100)
+    lr: float = Field(default=0.2, gt=0.0, le=2.0)
+    seed: int = 42
+
+
+class HealthcareQcnnRequest(BaseModel):
+    n_samples: int = Field(default=160, ge=60, le=569)
+    epochs: int = Field(default=25, ge=8, le=50)
+    lr: float = Field(default=0.12, gt=0.0, le=1.0)
+    seed: int = 42
+
+
+class QiskitIntroRequest(BaseModel):
+    preset: str = Field(default="bell_phi_plus")
+
+
+@router.post("/syllabus/shor")
+async def qml_syllabus_shor(req: ShorRequest):
+    try:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, lambda: run_shor_lab(N=req.N, a=req.a, counting_qubits=req.counting_qubits))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except Exception as exc:
+        logger.exception("Shor lab failed")
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
+
+
+@router.post("/syllabus/qft")
+async def qml_syllabus_qft(req: QftRequest):
+    try:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            None,
+            lambda: run_qft_lab(
+                n_qubits=req.n_qubits,
+                input_state=req.input_state,
+                basis_index=req.basis_index,
+                include_inverse=req.include_inverse,
+            ),
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/syllabus/perceptron")
+async def qml_syllabus_perceptron(req: PerceptronRequest):
+    try:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            None,
+            lambda: run_quantum_perceptron_lab(task=req.task, epochs=req.epochs, lr=req.lr, seed=req.seed),
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/syllabus/healthcare-qcnn")
+async def qml_syllabus_healthcare_qcnn(req: HealthcareQcnnRequest):
+    try:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(
+            None,
+            lambda: run_healthcare_qcnn_lab(n_samples=req.n_samples, epochs=req.epochs, lr=req.lr, seed=req.seed),
+        )
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/syllabus/qiskit-intro")
+async def qml_syllabus_qiskit_intro(req: QiskitIntroRequest):
+    try:
+        loop = asyncio.get_running_loop()
+        return await loop.run_in_executor(None, lambda: run_qiskit_intro_lab(preset=req.preset))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @router.post("/quanvolution/train")

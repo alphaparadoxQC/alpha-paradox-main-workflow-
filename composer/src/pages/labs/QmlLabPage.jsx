@@ -75,6 +75,7 @@ import LowDepthFrqiWorkbench from '../../components/labs/qml/LowDepthFrqiWorkben
 import AdversarialQmlWorkbench from '../../components/labs/qml/AdversarialQmlWorkbench';
 import EnsembleMultiQpuWorkbench from '../../components/labs/qml/EnsembleMultiQpuWorkbench';
 import HonestCompareWorkbench from '../../components/labs/qml/HonestCompareWorkbench';
+import SyllabusQmlLabsWorkbench from '../../components/labs/qml/SyllabusQmlLabsWorkbench';
 import TfqSuiteWorkbench from '../../components/labs/qml/TfqSuiteWorkbench';
 import QiskitMlWorkbench from '../../components/labs/qml/QiskitMlWorkbench';
 import TcQmlWorkbench from '../../components/labs/qml/TcQmlWorkbench';
@@ -1179,6 +1180,9 @@ function QmlLabPageInner({ session }) {
           <button type="button" className={`qml-ide-btn xs ${activeTab === 'honest_compare' ? 'active' : ''}`} onClick={() => setActiveTab('honest_compare')}>
             Honest Compare (CSV)
           </button>
+          <button type="button" className={`qml-ide-btn xs ${activeTab === 'syllabus_5' ? 'active' : ''}`} onClick={() => setActiveTab('syllabus_5')}>
+            Syllabus Labs (5)
+          </button>
         </div>
       )}
 
@@ -1868,6 +1872,8 @@ function QmlLabPageInner({ session }) {
           )}
 
           {activeTab === 'honest_compare' && <HonestCompareWorkbench />}
+
+          {activeTab === 'syllabus_5' && <SyllabusQmlLabsWorkbench />}
 
           {activeTab === 'frqi' && <LowDepthFrqiWorkbench />}
 
