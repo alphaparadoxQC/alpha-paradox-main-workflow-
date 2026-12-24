@@ -102,6 +102,9 @@ export default function TfqSuiteWorkbench() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <div style={{ fontSize: '0.72rem', color: '#92400e', background: '#fffbeb', border: '1px solid #fcd34d', borderRadius: '6px', padding: '6px 10px' }}>
+        <strong>Note:</strong> This suite is a <strong>TFQ-style re-implementation in NumPy</strong> (it does not import TensorFlow or Cirq).
+      </div>
       <CustomArtifactEvalStrip tier="btech" topic="vision" label="Evaluate Uploaded Vision/Tabular Data via FastAPI" />
       <div className="lab-card" style={{ padding: '12px 16px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: '10px' }}>

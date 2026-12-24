@@ -40,6 +40,7 @@ ROUTERS = [
     ("qml_datasets", "router"),
     ("photonic_qonn", "router"),
     ("qiskit_ml_router", "router"),
+    ("qiskit_ml_router", "alias_router"),
     ("tfq_mnist_router", "router"),
     ("tfq_quantum_data_router", "router"),
     ("tfq_gradients_router", "router"),
@@ -57,6 +58,10 @@ ROUTERS = [
     ("btech_router", "router"),
     ("mtech_router", "router"),
     ("phd_router", "router"),  # Requires PyTorch (optional)
+    ("dvae_grbm_router", "router"),  # Optional PhD studio
+    ("tc_qml_router", "router"),  # Requires PyTorch (optional)
+    ("chem_bio_router", "router"),
+    ("terminal_router", "router"),
 ]
 
 loaded = []

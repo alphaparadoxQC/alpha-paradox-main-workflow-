@@ -33,13 +33,14 @@ const MTECH_TRACKS = [
 function runBrowserMtechFallback(target) {
   if (target === 'linalg') {
     const out = solveHhlLinearSystem({ matrixSize: 4, conditionScale: 1.5, clockQubits: 5, preset: 'laplacian' });
+    const fidPct = Number(out.stateFidelityPercent ?? 0);
     return {
       backend: 'browser_hhl_qpe_fallback',
-      matrix_dim: out.N || 4,
-      condition_number: out.kappa,
-      fidelity_vs_numpy: (out.stateFidelity || 94.0) / 100,
-      relative_error: Number((1 - (out.stateFidelity || 94) / 100).toFixed(4)),
-      eigenvalues: out.eigenvalues || [0.5, 1.1, 1.8, 2.5],
+      matrix_dim: out.matrixSize ?? 4,
+      condition_number: out.conditionNumber,
+      fidelity_vs_numpy: fidPct / 100,
+      relative_error: Number((1 - fidPct / 100).toFixed(4)),
+      eigenvalues: out.eigenvalues || [],
       solution_comparison: (out.xHhlUnit || [0.5, 0.4, -0.5, 0.5]).map((q, i) => ({
         index: i,
         exact: Number((out.xClassicalUnit?.[i] ?? q).toFixed(5)),

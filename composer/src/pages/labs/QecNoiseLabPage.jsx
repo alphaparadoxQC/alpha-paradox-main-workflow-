@@ -122,8 +122,8 @@ export default function QecNoiseLabPage({ session }) {
   const [newGateInput, setNewGateInput] = useState('');
 
   const stimModel = useMemo(() =>
-    generateStimDetectorErrorModel(stimDistance, stimRounds, stimP),
-    [stimDistance, stimRounds, stimP]
+    generateStimDetectorErrorModel(stimDistance, stimP, stimRounds),
+    [stimDistance, stimP, stimRounds]
   );
 
   const crumbleTableau = useMemo(() =>

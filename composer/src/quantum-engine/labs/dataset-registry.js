@@ -344,14 +344,22 @@ export async function runBackendQiskitMl(subRoute, payload) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
+      const ct = (resp.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('text/html')) {
+        lastErr = new Error('Backend not connected — start the Python backend on port 8000.');
+        continue;
+      }
       if (resp.ok) return await resp.json();
       const errJson = await resp.json().catch(() => ({}));
       lastErr = new Error(errJson.detail || `HTTP ${resp.status}`);
     } catch (e) {
-      lastErr = e;
+      const msg = String(e?.message || '');
+      lastErr = msg.includes('Unexpected token') || msg.includes('Failed to fetch')
+        ? new Error('Backend not connected — start the Python backend on port 8000.')
+        : e;
     }
   }
-  throw lastErr || new Error(`Python Qiskit ML endpoint /${subRoute} unavailable.`);
+  throw lastErr || new Error('Backend not connected — start the Python backend on port 8000.');
 }
 
 export async function runBackendTfqMnist(payload) {

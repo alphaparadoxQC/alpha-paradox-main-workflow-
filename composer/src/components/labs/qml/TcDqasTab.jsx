@@ -81,6 +81,9 @@ export default function TcDqasTab() {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      <div style={{ fontSize: '0.7rem', color: '#64748b' }}>
+        Engine: <strong>{isFallback ? 'Browser fallback (JS)' : 'PyTorch backend (TensorCircuit-style)'}</strong>
+      </div>
       <div className="lab-card" style={{ padding: '10px 14px', display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
         <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
           <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>

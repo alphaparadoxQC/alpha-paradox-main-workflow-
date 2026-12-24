@@ -274,8 +274,9 @@ def run_dqas_lab(
             psi = _dqas_apply_op(psi, pool[oi], u_params[li], n)
         fid = _dqas_fidelity(psi, target)
         loss = 1.0 - fid
-        loss.backward()
-        opt_ft.step()
+        if loss.requires_grad:
+            loss.backward()
+            opt_ft.step()
         finetune_curve.append({
             "epoch": ep + 1,
             "infidelity": round(float(loss.item()), 6),
@@ -312,8 +313,9 @@ def run_dqas_lab(
             for li, oi in enumerate(seq):
                 psi = _dqas_apply_op(psi, pool[oi], rp[li], n)
             loss = 1.0 - _dqas_fidelity(psi, target)
-            loss.backward()
-            ropt.step()
+            if loss.requires_grad:
+                loss.backward()
+                ropt.step()
         with torch.no_grad():
             psi = _init_zero(n)
             for li, oi in enumerate(seq):
