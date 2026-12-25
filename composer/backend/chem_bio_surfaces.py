@@ -273,16 +273,34 @@ def _bond_angle_deg(a: Dict[str, Any], vertex: Dict[str, Any], b: Dict[str, Any]
     return math.degrees(math.acos(cos_theta))
 
 
+def _shortest_bond_distances(adj: Dict[int, set], start: int, max_depth: int = 3) -> Dict[int, int]:
+    """BFS shortest path lengths (in number of covalent bonds) up to max_depth."""
+    dists = {start: 0}
+    frontier = [start]
+    depth = 0
+    while frontier and depth < max_depth:
+        depth += 1
+        next_frontier = []
+        for u in frontier:
+            for v in adj[u]:
+                if v not in dists:
+                    dists[v] = depth
+                    next_frontier.append(v)
+        frontier = next_frontier
+    return dists
+
+
 def _detect_close_contacts(atoms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Detect strict D–H···A hydrogen bonds and label heavy-atom contacts separately.
+    """Detect strict D–H···A hydrogen bonds and non-covalent heavy-atom contacts.
+
+    Excludes any atom pair separated by 3 covalent bonds or fewer (1–2 bonded,
+    1–3 geminal/angle, and 1–4 ring/torsion pairs such as para C–C across benzene).
 
     Hydrogen bond criteria (all required):
       - Donor D and Acceptor A are both electronegative (N, O, F).
       - H is covalently bonded to D.
-      - d(H···A) <= 2.5 Å (or d(D···A) <= 3.2 Å with d(H···A) <= 3.2 Å) and d(H···A) >= 1.1 Å.
-      - Angle ∠D–H···A >= 120°.
-    Any heavy-atom non-covalent proximity without explicit D–H···A geometry is labeled
-    explicitly as 'short_contact' ('Short Contact'), never 'H-bond'.
+      - Graph separation between H and A > 3 bonds (and D and A > 3 bonds).
+      - 1.1 Å <= d(H···A) <= 2.5 Å and angle ∠D–H···A >= 120°.
     """
     n = len(atoms)
     bonds = set()
@@ -297,17 +315,18 @@ def _detect_close_contacts(atoms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             if d <= 1.32 * (ri + rj):
                 bonds.add((i, j))
 
-    # Build neighbor map to ignore 1-3 geminal pairs on the same heavy atom
+    # Build neighbor map and exclude all pairs with graph distance <= 3 (1-2, 1-3, 1-4)
     adj = {i: set() for i in range(n)}
     for i, j in bonds:
         adj[i].add(j)
         adj[j].add(i)
+    within_3 = [_shortest_bond_distances(adj, i, max_depth=3) for i in range(n)]
 
     en_set = {"N", "O", "F"}
     contacts: List[Dict[str, Any]] = []
     hbond_pairs = set()
 
-    # 1. Strict explicit D–H···A hydrogen bond detection
+    # 1. Strict explicit D–H···A hydrogen bond detection (H...A <= 2.5 Å, ∠D-H...A >= 120°)
     for h_idx in range(n):
         if atoms[h_idx]["element"].upper() != "H":
             continue
@@ -316,12 +335,11 @@ def _detect_close_contacts(atoms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             continue
         for d_idx in donors:
             for a_idx in range(n):
-                if a_idx == d_idx or a_idx == h_idx or a_idx in adj[h_idx]:
+                if a_idx == d_idx or a_idx == h_idx:
+                    continue
+                if a_idx in within_3[h_idx] or a_idx in within_3[d_idx]:
                     continue
                 if atoms[a_idx]["element"].upper() not in en_set:
-                    continue
-                # Skip 1-3 geminal acceptor on same donor (e.g. O=C-O-H check only non-geminal; allow intramolecular >= 1-4)
-                if a_idx in adj[d_idx]:
                     continue
                 d_ha = math.dist(
                     (atoms[h_idx]["x"], atoms[h_idx]["y"], atoms[h_idx]["z"]),
@@ -331,7 +349,7 @@ def _detect_close_contacts(atoms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     (atoms[d_idx]["x"], atoms[d_idx]["y"], atoms[d_idx]["z"]),
                     (atoms[a_idx]["x"], atoms[a_idx]["y"], atoms[a_idx]["z"]),
                 )
-                if d_ha < 1.1 or not (d_ha <= 2.5 or (d_da <= 3.2 and d_ha <= 3.2)):
+                if d_ha < 1.1 or d_ha > 2.5:
                     continue
                 angle_deg = _bond_angle_deg(atoms[d_idx], atoms[h_idx], atoms[a_idx])
                 if angle_deg < 120.0:
@@ -354,7 +372,7 @@ def _detect_close_contacts(atoms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
                     "label": "H-bond",
                 })
 
-    # 2. Heavy-atom non-covalent short contacts (NEVER labeled as H-bonds)
+    # 2. Heavy-atom non-covalent short contacts (separated by > 3 bonds; NEVER labeled as H-bonds)
     for i in range(n):
         ei = atoms[i]["element"].upper()
         if ei == "H":
@@ -363,7 +381,7 @@ def _detect_close_contacts(atoms: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
             ej = atoms[j]["element"].upper()
             if ej == "H":
                 continue
-            if (i, j) in bonds or (adj[i] & adj[j]):
+            if j in within_3[i]:
                 continue
             d = math.dist(
                 (atoms[i]["x"], atoms[i]["y"], atoms[i]["z"]),
@@ -397,6 +415,11 @@ def compute_orbitals(
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     atoms, eff_charge, eff_spin, label = _parse_atoms_input(atoms_xyz, preset, charge, spin)
+    if len(atoms) > 36:
+        raise ValueError(
+            f"Interactive PySCF orbital calculation is capped at 36 atoms (got {len(atoms)}). "
+            "Use a smaller molecule or active-site fragment."
+        )
     basis_norm = _normalize_basis(basis)
     mol = _build_mol(atoms, basis_norm, eff_charge, eff_spin)
     mf, method_used = _run_scf(mol, method=method)
@@ -561,6 +584,11 @@ def compute_surface_cube(
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     atoms, eff_charge, eff_spin, label = _parse_atoms_input(atoms_xyz, preset, charge, spin)
+    if len(atoms) > 36:
+        raise ValueError(
+            f"Interactive PySCF surface cube generation is capped at 36 atoms (got {len(atoms)}). "
+            "Use a smaller molecule or active-site fragment."
+        )
     basis_norm = _normalize_basis(basis)
     stype = (surface_type or "mo").strip().lower()
     if stype not in ("mo", "density", "spin_density", "esp"):
@@ -819,31 +847,53 @@ def compute_relax_geometry(
         )
 
     basis_norm = _normalize_basis(basis)
-    steps_limit = max(2, min(40, int(max_steps)))
+    n_atoms = len(atoms)
+    # Scale step cap & wall-clock budget for interactive responsiveness on laptops
+    # (13-24 atom molecules take ~10-15s per analytical nuclear gradient in PySCF).
+    eff_max_steps = min(max(2, int(max_steps)), 3 if n_atoms > 12 else 40)
+    time_budget_s = 22.0 if n_atoms > 12 else 25.0
     elements = [a["element"] for a in atoms]
     x0_ang = np.array([[a["x"], a["y"], a["z"]] for a in atoms], dtype=float).reshape(-1)
     method_req = "UHF" if eff_spin > 0 else "RHF"
 
     steps: List[Dict[str, Any]] = []
     optimizer_used = "scipy_bfgs_pyscf_grad"
+    budget_hit = False
+    last_dm: Dict[str, Any] = {"dm": None}
+
+    class _TimeBudgetExceeded(Exception):
+        pass
 
     def _eval_en_grad(x_bohr: np.ndarray) -> Tuple[float, np.ndarray]:
-        coords_ang = (x_bohr.reshape(len(atoms), 3)) * BOHR_TO_ANG
+        if steps and (time.perf_counter() - t0) > time_budget_s:
+            raise _TimeBudgetExceeded()
+        coords_ang = (x_bohr.reshape(n_atoms, 3)) * BOHR_TO_ANG
         cur_atoms = [
             {"element": elements[i], "x": float(coords_ang[i, 0]), "y": float(coords_ang[i, 1]), "z": float(coords_ang[i, 2])}
-            for i in range(len(atoms))
+            for i in range(n_atoms)
         ]
         m = _build_mol(cur_atoms, basis_norm, eff_charge, eff_spin)
-        mf, _ = _run_scf(m, method=method_req, conv_tol=1e-8, max_cycle=60)
+        mf = scf.UHF(m) if method_req == "UHF" else scf.RHF(m)
+        mf.conv_tol = 1e-7 if n_atoms > 12 else 1e-8
+        mf.max_cycle = 50
+        mf.verbose = 0
+        if last_dm["dm"] is not None:
+            try:
+                mf.kernel(dm0=last_dm["dm"])
+            except Exception:
+                mf.kernel()
+        else:
+            mf.kernel()
+        last_dm["dm"] = mf.make_rdm1()
         e = float(mf.e_tot)
         g_bohr = np.asarray(mf.nuc_grad_method().kernel(), dtype=float).reshape(-1)
         return e, g_bohr
 
     def _record(x_bohr: np.ndarray, e: float, g_bohr: np.ndarray) -> None:
-        coords_ang = (x_bohr.reshape(len(atoms), 3)) * BOHR_TO_ANG
+        coords_ang = (x_bohr.reshape(n_atoms, 3)) * BOHR_TO_ANG
         cur_atoms = [
             {"element": elements[i], "x": round(float(coords_ang[i, 0]), 6), "y": round(float(coords_ang[i, 1]), 6), "z": round(float(coords_ang[i, 2]), 6)}
-            for i in range(len(atoms))
+            for i in range(n_atoms)
         ]
         steps.append({
             "step": len(steps),
@@ -853,44 +903,51 @@ def compute_relax_geometry(
             "atoms_xyz": _format_xyz_text(cur_atoms, f"step {len(steps)} E={e:.8f} Ha"),
         })
 
-    # Prefer geomeTRIC if installed; fall back seamlessly to SciPy BFGS on analytical gradients
+    # Prefer geomeTRIC ONLY if actually installed (avoids wasted initial SCF pass)
     used_geometric = False
+    has_geometric = False
     try:
         from pyscf.geomopt import geometric_solver
-        mol0 = _build_mol(atoms, basis_norm, eff_charge, eff_spin)
-        mf0 = scf.UHF(mol0) if eff_spin > 0 else scf.RHF(mol0)
-        mf0.conv_tol = 1e-8
-        mf0.verbose = 0
-        mf0.kernel()
-
-        def _cb(envs: Dict[str, Any]) -> None:
-            if len(steps) > steps_limit:
-                return
-            m = envs.get("mol")
-            if m is None:
-                return
-            coords_ang = m.atom_coords(unit="Angstrom")
-            e_val = float(envs.get("energy", 0.0))
-            g_arr = np.asarray(envs.get("gradients", np.zeros_like(coords_ang)), dtype=float)
-            cur_atoms = [
-                {"element": elements[i], "x": round(float(coords_ang[i, 0]), 6), "y": round(float(coords_ang[i, 1]), 6), "z": round(float(coords_ang[i, 2]), 6)}
-                for i in range(len(atoms))
-            ]
-            steps.append({
-                "step": len(steps),
-                "energy_ha": round(e_val, 8),
-                "grad_norm": round(float(np.linalg.norm(g_arr)), 6),
-                "atoms": cur_atoms,
-                "atoms_xyz": _format_xyz_text(cur_atoms, f"step {len(steps)} E={e_val:.8f} Ha"),
-            })
-
-        mol_opt = geometric_solver.optimize(mf0, maxsteps=steps_limit, callback=_cb, verbose=0)
-        used_geometric = len(steps) > 0
-        if used_geometric:
-            optimizer_used = "geometric_pyscf_grad"
-            converged = True
+        has_geometric = True
     except Exception:
-        used_geometric = False
+        has_geometric = False
+
+    if has_geometric:
+        try:
+            mol0 = _build_mol(atoms, basis_norm, eff_charge, eff_spin)
+            mf0 = scf.UHF(mol0) if eff_spin > 0 else scf.RHF(mol0)
+            mf0.conv_tol = 1e-8
+            mf0.verbose = 0
+            mf0.kernel()
+
+            def _cb(envs: Dict[str, Any]) -> None:
+                if len(steps) > eff_max_steps:
+                    return
+                m = envs.get("mol")
+                if m is None:
+                    return
+                coords_ang = m.atom_coords(unit="Angstrom")
+                e_val = float(envs.get("energy", 0.0))
+                g_arr = np.asarray(envs.get("gradients", np.zeros_like(coords_ang)), dtype=float)
+                cur_atoms = [
+                    {"element": elements[i], "x": round(float(coords_ang[i, 0]), 6), "y": round(float(coords_ang[i, 1]), 6), "z": round(float(coords_ang[i, 2]), 6)}
+                    for i in range(n_atoms)
+                ]
+                steps.append({
+                    "step": len(steps),
+                    "energy_ha": round(e_val, 8),
+                    "grad_norm": round(float(np.linalg.norm(g_arr)), 6),
+                    "atoms": cur_atoms,
+                    "atoms_xyz": _format_xyz_text(cur_atoms, f"step {len(steps)} E={e_val:.8f} Ha"),
+                })
+
+            geometric_solver.optimize(mf0, maxsteps=eff_max_steps, callback=_cb, verbose=0)
+            used_geometric = len(steps) > 0
+            if used_geometric:
+                optimizer_used = "geometric_pyscf_grad"
+                converged = True
+        except Exception:
+            used_geometric = False
 
     if not used_geometric:
         steps.clear()
@@ -907,23 +964,44 @@ def compute_relax_geometry(
             return e, g
 
         def _scipy_cb(_xk: np.ndarray) -> None:
-            if "x" in last_cache and len(steps) < steps_limit + 1:
+            if "x" in last_cache and len(steps) < eff_max_steps + 1:
                 _record(last_cache["x"], last_cache["e"], last_cache["g"])
 
-        res = minimize(
-            _fun,
-            x0_bohr,
-            method="BFGS",
-            jac=True,
-            callback=_scipy_cb,
-            options={"maxiter": steps_limit, "gtol": 5e-4},
+        try:
+            res = minimize(
+                _fun,
+                x0_bohr,
+                method="BFGS",
+                jac=True,
+                callback=_scipy_cb,
+                options={"maxiter": eff_max_steps, "gtol": 5e-4},
+            )
+            converged = bool(res.success)
+            if not steps:
+                e_f, g_f = _eval_en_grad(res.x)
+                _record(res.x, e_f, g_f)
+            elif steps[-1]["grad_norm"] != round(float(np.linalg.norm(res.jac)), 6):
+                _record(res.x, float(res.fun), np.asarray(res.jac, dtype=float))
+        except _TimeBudgetExceeded:
+            budget_hit = True
+            converged = False
+            if "x" in last_cache and (
+                not steps or steps[-1]["energy_ha"] != round(last_cache["e"], 8)
+            ):
+                _record(last_cache["x"], last_cache["e"], last_cache["g"])
+
+    note = None
+    if budget_hit:
+        note = (
+            f"Stopped early after {len(steps)} real PySCF {method_req} gradient steps "
+            f"(interactive {int(time_budget_s)}s time budget for {n_atoms}-atom molecule). "
+            "Returned best ab initio geometry reached."
         )
-        converged = bool(res.success)
-        if not steps:
-            e_f, g_f = _eval_en_grad(res.x)
-            _record(res.x, e_f, g_f)
-        elif steps[-1]["grad_norm"] != round(float(np.linalg.norm(res.jac)), 6):
-            _record(res.x, float(res.fun), np.asarray(res.jac, dtype=float))
+    elif n_atoms > 12 and not converged:
+        note = (
+            f"Interactive cap: ran {eff_max_steps} real PySCF {method_req} analytical-gradient "
+            f"steps for {n_atoms}-atom molecule ({basis_norm}). Not fully converged yet."
+        )
 
     init_e = steps[0]["energy_ha"]
     final_e = steps[-1]["energy_ha"]
@@ -942,5 +1020,6 @@ def compute_relax_geometry(
         "delta_energy_kcal": round((final_e - init_e) * HARTREE_TO_KCAL, 4),
         "final_atoms_xyz": steps[-1]["atoms_xyz"],
         "steps": steps,
+        "note": note,
         "runtime_ms": round((time.perf_counter() - t0) * 1000.0, 2),
     }

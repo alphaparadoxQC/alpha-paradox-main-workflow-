@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import MetricKpiCard from '../common/MetricKpiCard';
 import {
   runNmrJCouplingInBrowser,
@@ -66,10 +66,22 @@ function SvgSeriesPlot({ series, title, xLabel, yLabel, height = 175 }) {
           const yv = minY + t * spanY;
           const py = my(yv);
           return (
-            <g key={t}>
+            <g key={`y-${t}`}>
               <line x1={pad.l} y1={py} x2={w - pad.r} y2={py} stroke="rgba(148,163,184,0.14)" />
               <text x={pad.l - 5} y={py + 3} fill="#94a3b8" fontSize="8" fontFamily="monospace" textAnchor="end">
                 {Math.abs(yv) >= 100 ? yv.toFixed(0) : yv.toFixed(2)}
+              </text>
+            </g>
+          );
+        })}
+        {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+          const xv = minX + t * spanX;
+          const px = mx(xv);
+          return (
+            <g key={`x-${t}`}>
+              <line x1={px} y1={h - pad.b} x2={px} y2={h - pad.b + 4} stroke="#94a3b8" strokeWidth="1" />
+              <text x={px} y={h - pad.b + 12} fill="#94a3b8" fontSize="7.5" fontFamily="monospace" textAnchor="middle">
+                {Math.abs(spanX) >= 20 ? xv.toFixed(0) : xv.toFixed(2)}
               </text>
             </g>
           );
@@ -79,7 +91,7 @@ function SvgSeriesPlot({ series, title, xLabel, yLabel, height = 175 }) {
           const d = s.points.map((p, i) => `${i === 0 ? 'M' : 'L'} ${mx(p.x).toFixed(1)} ${my(p.y).toFixed(1)}`).join(' ');
           return <path key={s.label} d={d} fill="none" stroke={s.color} strokeWidth={s.dashed ? '1.6' : '2'} strokeDasharray={s.dashed ? '5 3' : undefined} />;
         })}
-        <text x={w / 2} y={h - 7} fill="#94a3b8" fontSize="8.5" textAnchor="middle">{xLabel}</text>
+        <text x={w / 2} y={h - 4} fill="#94a3b8" fontSize="8.5" textAnchor="middle">{xLabel}</text>
         <text x={12} y={h / 2} fill="#94a3b8" fontSize="8.5" textAnchor="middle" transform={`rotate(-90 12 ${h / 2})`}>{yLabel}</text>
       </svg>
     </div>
@@ -107,6 +119,7 @@ export default function TrackAChemistryTab() {
   const [nmrRes, setNmrRes] = useState(() =>
     runNmrJCouplingInBrowser({ preset: 'AB', delta_nu_scale: 1.0, j_scale: 1.0, linewidth_hz: 1.2 })
   );
+  const nmrReqRef = useRef(0);
 
   const runBarrier = async () => {
     setRxnBusy(true);
@@ -117,14 +130,32 @@ export default function TrackAChemistryTab() {
     }
   };
 
-  const runNmr = async () => {
+  const executeNmr = useCallback(async (opts) => {
+    const id = ++nmrReqRef.current;
     setNmrBusy(true);
     try {
-      setNmrRes(await runNmrJCouplingLab({ preset: nmrPreset, delta_nu_scale: dnuScale, j_scale: jScale, linewidth_hz: linewidth }));
+      const data = await runNmrJCouplingLab({
+        preset: opts.preset,
+        delta_nu_scale: opts.dnuScale,
+        j_scale: opts.jScale,
+        linewidth_hz: opts.linewidth,
+      });
+      if (id === nmrReqRef.current && data) setNmrRes(data);
     } finally {
-      setNmrBusy(false);
+      if (id === nmrReqRef.current) setNmrBusy(false);
     }
-  };
+  }, []);
+
+  const runNmr = () => executeNmr({ preset: nmrPreset, dnuScale, jScale, linewidth });
+
+  // Recompute immediately when the user switches spin system (AB -> ABX, etc.) or tweaks NMR sliders
+  useEffect(() => {
+    if (sub !== 'nmr') return undefined;
+    const t = setTimeout(() => {
+      executeNmr({ preset: nmrPreset, dnuScale, jScale, linewidth });
+    }, 100);
+    return () => clearTimeout(t);
+  }, [sub, nmrPreset, dnuScale, jScale, linewidth, executeNmr]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
@@ -141,8 +172,8 @@ export default function TrackAChemistryTab() {
         <>
           <div className="lab-card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
             <div style={{ display: 'flex', gap: '12px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
-                Catalyst Barrier Reduction: <strong>{catalystPct}%</strong>
+              <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }} title="Scales Eₐ × (1 − f); illustrative visualization, not a simulated transition state">
+                Illustrative Catalyst Barrier Shift: <strong>{catalystPct}%</strong>
                 <input type="range" min={0} max={70} value={catalystPct} onChange={(e) => setCatalystPct(Number(e.target.value))} style={{ marginLeft: '8px', verticalAlign: 'middle' }} />
               </label>
               <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
@@ -162,9 +193,9 @@ export default function TrackAChemistryTab() {
 
           <div className="lab-kpi-grid">
             <MetricKpiCard label="Uncatalyzed E_a (STO-3G)" value={`${rxnRes.uncatalyzed_barrier_kcal} kcal/mol`} subtext="H + H₂ → H₂ + H collinear UHF" highlight="amber" />
-            <MetricKpiCard label="Catalyzed E_a" value={`${rxnRes.catalyzed_barrier_kcal} kcal/mol`} subtext={`−${rxnRes.catalyst_reduction_pct}% barrier shift`} highlight="emerald" />
-            <MetricKpiCard label="H₂ Harmonic Freq (STO-3G)" value={`${rxnRes.h2_vibrational?.harmonic_freq_cm1} cm⁻¹`} subtext={`ZPE ${rxnRes.h2_vibrational?.zero_point_energy_kcal_mol} kcal/mol`} highlight="cyan" />
-            <MetricKpiCard label="H₂ 1st Gap (Parity 2Q)" value={`${rxnRes.h2_excitation_gap?.ev} eV`} subtext={`${rxnRes.h2_excitation_gap?.wavelength_nm} nm`} highlight="cyan" />
+            <MetricKpiCard label="Shifted E_a (Illustrative)" value={`${rxnRes.catalyzed_barrier_kcal} kcal/mol`} subtext={`Eₐ × (1 − ${rxnRes.catalyst_reduction_pct}%) · not a TS calc`} highlight="emerald" />
+            <MetricKpiCard label="H₂ Harmonic Freq (STO-3G)" value={`${rxnRes.h2_vibrational?.harmonic_freq_cm1} cm⁻¹`} subtext={`FCI PES fit (~0.756 Å); HF opt 0.712 Å = 5485 cm⁻¹ (exp. 4401)`} highlight="cyan" />
+            <MetricKpiCard label="H₂ 1st Excitation (STO-3G)" value={`${rxnRes.h2_excitation_gap?.ev} eV`} subtext={`Minimal basis (~11 eV exp.) · ${rxnRes.h2_excitation_gap?.wavelength_nm} nm`} highlight="cyan" />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1rem' }}>
@@ -178,12 +209,12 @@ export default function TrackAChemistryTab() {
               ]}
             />
             <SvgSeriesPlot
-              title="Eyring TST Rate Constant vs. Temperature"
+              title="Simplified Eyring TST (ΔG‡ ≈ Eₐ; entropy & tunnelling neglected)"
               xLabel="Temperature (K)"
-              yLabel="log₁₀ k(T)"
+              yLabel="log₁₀ k (s⁻¹, unimolecular TST approx.)"
               series={[
                 { label: 'Eyring (Uncat)', color: '#f59e0b', dashed: true, points: rxnRes.kinetics_curve.map((p) => ({ x: p.temp_k, y: p.log10_k_eyring_uncat })) },
-                { label: 'Eyring (Catalyzed)', color: '#10b981', points: rxnRes.kinetics_curve.map((p) => ({ x: p.temp_k, y: p.log10_k_eyring_cat })) }
+                { label: 'Eyring (Illustrative shift)', color: '#10b981', points: rxnRes.kinetics_curve.map((p) => ({ x: p.temp_k, y: p.log10_k_eyring_cat })) }
               ]}
             />
           </div>
@@ -201,30 +232,40 @@ export default function TrackAChemistryTab() {
 
           <div className="lab-card" style={{ padding: '12px 14px', overflowX: 'auto' }}>
             <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#f4f4f5', marginBottom: '8px' }}>
-              Verified Active-Space &amp; Qubit Mapper Table (qiskit_nature 0.8.0 + PySCF STO-3G)
+              Active-Space Benchmark (CAS vs Full FCI · qiskit_nature 0.8.0 + PySCF STO-3G)
             </div>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.7rem' }}>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.68rem' }}>
               <thead>
                 <tr style={{ color: '#94a3b8', borderBottom: '1px solid var(--lab-border)', textAlign: 'left' }}>
-                  <th style={{ padding: '4px 8px' }}>Molecule</th>
-                  <th style={{ padding: '4px 8px' }}>Space</th>
-                  <th style={{ padding: '4px 8px' }}>HF (Ha)</th>
-                  <th style={{ padding: '4px 8px' }}>Exact/AS (Ha)</th>
-                  <th style={{ padding: '4px 8px' }}>Full FCI (Ha)</th>
-                  <th style={{ padding: '4px 8px' }}>JW Q / Terms</th>
-                  <th style={{ padding: '4px 8px' }}>Parity-2Q / Terms</th>
+                  <th style={{ padding: '4px 6px' }}>Molecule</th>
+                  <th style={{ padding: '4px 6px' }}>Space</th>
+                  <th style={{ padding: '4px 6px' }}>HF (Ha)</th>
+                  <th style={{ padding: '4px 6px' }}>E_AS (Ha)</th>
+                  <th style={{ padding: '4px 6px' }}>Full FCI (Ha)</th>
+                  <th style={{ padding: '4px 6px' }}>% Corr. Rec.</th>
+                  <th style={{ padding: '4px 6px' }}>Err vs FCI (mHa / kcal)</th>
+                  <th style={{ padding: '4px 6px' }}>JW Q / Terms</th>
+                  <th style={{ padding: '4px 6px' }}>Parity-2Q / Terms</th>
                 </tr>
               </thead>
               <tbody>
                 {rxnRes.mapper_table.map((row) => (
                   <tr key={row.molecule} style={{ borderBottom: '1px solid rgba(148,163,184,0.1)', fontFamily: 'monospace' }}>
-                    <td style={{ padding: '4px 8px', color: '#38bdf8', fontWeight: 600 }}>{row.molecule}</td>
-                    <td style={{ padding: '4px 8px' }}>{row.active_space}</td>
-                    <td style={{ padding: '4px 8px' }}>{Number(row.hf_hartree).toFixed(6)}</td>
-                    <td style={{ padding: '4px 8px', color: '#34d399' }}>{Number(row.exact_hartree).toFixed(6)}</td>
-                    <td style={{ padding: '4px 8px' }}>{row.full_fci_hartree !== null ? Number(row.full_fci_hartree).toFixed(6) : '—'}</td>
-                    <td style={{ padding: '4px 8px' }}>{row.jw_qubits}Q / {row.jw_terms}</td>
-                    <td style={{ padding: '4px 8px', color: '#fbbf24' }}>{row.parity2q_qubits}Q / {row.parity2q_terms}</td>
+                    <td style={{ padding: '4px 6px', color: '#38bdf8', fontWeight: 600 }}>{row.molecule}</td>
+                    <td style={{ padding: '4px 6px' }}>{row.active_space}</td>
+                    <td style={{ padding: '4px 6px' }}>{Number(row.hf_hartree).toFixed(6)}</td>
+                    <td style={{ padding: '4px 6px', color: '#34d399' }}>{Number(row.exact_hartree).toFixed(6)}</td>
+                    <td style={{ padding: '4px 6px' }}>{row.full_fci_hartree !== null ? Number(row.full_fci_hartree).toFixed(6) : '—'}</td>
+                    <td style={{ padding: '4px 6px', color: row.corr_recovered_pct === 100 ? '#34d399' : '#fbbf24' }}>
+                      {row.corr_recovered_pct !== null && row.corr_recovered_pct !== undefined ? `${Number(row.corr_recovered_pct).toFixed(1)}%` : '—'}
+                    </td>
+                    <td style={{ padding: '4px 6px', color: row.err_vs_full_fci_mha === 0 ? '#34d399' : '#f59e0b' }}>
+                      {row.err_vs_full_fci_mha !== null && row.err_vs_full_fci_mha !== undefined
+                        ? `${Number(row.err_vs_full_fci_mha).toFixed(2)} mHa / ${Number(row.err_vs_full_fci_kcal).toFixed(2)} kcal`
+                        : '—'}
+                    </td>
+                    <td style={{ padding: '4px 6px' }}>{row.jw_qubits}Q / {row.jw_terms}</td>
+                    <td style={{ padding: '4px 6px', color: '#fbbf24' }}>{row.parity2q_qubits}Q / {row.parity2q_terms}</td>
                   </tr>
                 ))}
               </tbody>
@@ -237,7 +278,13 @@ export default function TrackAChemistryTab() {
               <div style={{ marginTop: '3px', fontFamily: 'monospace' }}>{rxnRes.formulas.join('  |  ')}</div>
             </div>
             <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-              <button className="lab-toggle-btn" onClick={() => triggerDownload('h2_vqe_parity2q.qasm', rxnRes.qasm_export)}>⬇ OpenQASM</button>
+              <button
+                className="lab-toggle-btn"
+                title="Purely classical Eyring/UHF calculation above — exported OpenQASM is a pedagogical circuit template"
+                onClick={() => triggerDownload('h2_vqe_parity2q.qasm', rxnRes.qasm_export)}
+              >
+                ⬇ QPE/VQE Template (QASM)
+              </button>
               <button
                 className="lab-toggle-btn"
                 onClick={() => {
@@ -287,9 +334,9 @@ export default function TrackAChemistryTab() {
           </div>
 
           <div className="lab-kpi-grid">
-            <MetricKpiCard label="Spins / Qubits" value={`${nmrRes.n_spins} Spins`} subtext={`dim = 2^${nmrRes.n_spins} = ${1 << nmrRes.n_spins}`} highlight="cyan" />
+            <MetricKpiCard label="Spins / Matrix Dim" value={`${nmrRes.n_spins} Spins`} subtext={`dim = 2^${nmrRes.n_spins} = ${nmrRes.dim ?? (1 << nmrRes.n_spins)}`} highlight="cyan" />
             <MetricKpiCard label="Max |J / Δν|" value={nmrRes.max_j_over_delta_nu} subtext={nmrRes.regime} highlight={nmrRes.max_j_over_delta_nu > 0.25 ? 'amber' : 'emerald'} />
-            <MetricKpiCard label="Quantum vs. 1st-Order MAE" value={nmrRes.quantum_vs_classical_mae} subtext="Normalized Lorentzian diff" highlight="cyan" />
+            <MetricKpiCard label="Exact vs. 1st-Order MAE" value={nmrRes.quantum_vs_classical_mae} subtext={`FWHM ${nmrRes.fwhm_hz ?? linewidth} Hz (γ = HWHM ${nmrRes.hwhm_gamma_hz ?? (linewidth / 2).toFixed(2)} Hz)`} highlight="cyan" />
             <MetricKpiCard label="Observed Transitions" value={`${nmrRes.quantum_sticks?.length || 0}`} subtext={`Runtime ${nmrRes.runtime_ms} ms`} highlight="emerald" />
           </div>
 
@@ -297,19 +344,49 @@ export default function TrackAChemistryTab() {
             title={`1D NMR Spectrum — ${nmrRes.preset_label}`}
             xLabel="Frequency Offset (Hz)"
             yLabel="Normalized Intensity"
-            height={210}
+            height={215}
             series={[
-              { label: 'Quantum Exact ED (Roofed)', color: '#38bdf8', points: nmrRes.spectrum.map((p) => ({ x: p.freq_hz, y: p.quantum })) },
+              { label: 'Exact (full diagonalization)', color: '#38bdf8', points: nmrRes.spectrum.map((p) => ({ x: p.freq_hz, y: p.quantum })) },
               { label: '1st-Order Classical Baseline', color: '#f59e0b', dashed: true, points: nmrRes.spectrum.map((p) => ({ x: p.freq_hz, y: p.classical })) }
             ]}
           />
+
+          <div className="lab-card" style={{ padding: '10px 14px', overflowX: 'auto' }}>
+            <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#0f172a', marginBottom: '6px' }}>
+              NMR Line Table — {nmrRes.preset} ({nmrRes.n_spins} spins · {nmrRes.dim ?? (1 << nmrRes.n_spins)}×{nmrRes.dim ?? (1 << nmrRes.n_spins)} Hamiltonian · {nmrRes.quantum_sticks?.length || 0} transitions)
+            </div>
+            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.67rem', fontFamily: 'monospace' }}>
+              <thead>
+                <tr style={{ color: '#475569', borderBottom: '1px solid var(--lab-border)', textAlign: 'left' }}>
+                  <th style={{ padding: '3px 8px' }}>#</th>
+                  <th style={{ padding: '3px 8px' }}>Frequency (Hz)</th>
+                  <th style={{ padding: '3px 8px' }}>Exact Intensity</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(nmrRes.quantum_sticks || []).slice(0, 16).map((s, idx) => (
+                  <tr key={idx} style={{ borderBottom: '1px solid rgba(148,163,184,0.12)' }}>
+                    <td style={{ padding: '3px 8px', color: '#64748b' }}>{idx + 1}</td>
+                    <td style={{ padding: '3px 8px', color: '#0369a1' }}>{Number(s.freq_hz).toFixed(2)} Hz</td>
+                    <td style={{ padding: '3px 8px', color: '#047857' }}>{Number(s.intensity).toFixed(4)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
 
           <div className="lab-card" style={{ padding: '10px 14px', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
             <div style={{ fontSize: '0.64rem', color: 'var(--lab-text-secondary)', fontFamily: 'monospace' }}>
               {nmrRes.formulas.join('  |  ')}
             </div>
             <div style={{ display: 'flex', gap: '6px' }}>
-              <button className="lab-toggle-btn" onClick={() => triggerDownload(`nmr_${nmrRes.preset}_trotter.qasm`, nmrRes.qasm_export)}>⬇ OpenQASM</button>
+              <button
+                className="lab-toggle-btn"
+                title="Spectrum above uses classical exact diagonalization — exported OpenQASM is a pedagogical Trotter template"
+                onClick={() => triggerDownload(`nmr_${nmrRes.preset}_trotter.qasm`, nmrRes.qasm_export)}
+              >
+                ⬇ Trotter Template (QASM)
+              </button>
               <button
                 className="lab-toggle-btn"
                 onClick={() => {

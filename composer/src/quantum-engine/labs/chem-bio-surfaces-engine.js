@@ -341,35 +341,55 @@ function countSto3gBasisFunctions(atoms) {
   return total;
 }
 
+function shortestBondDistances(adj, start, maxDepth = 3) {
+  const dists = new Map([[start, 0]]);
+  let frontier = [start];
+  let depth = 0;
+  while (frontier.length > 0 && depth < maxDepth) {
+    depth++;
+    const next = [];
+    for (const u of frontier) {
+      for (const v of adj[u]) {
+        if (!dists.has(v)) {
+          dists.set(v, depth);
+          next.push(v);
+        }
+      }
+    }
+    frontier = next;
+  }
+  return dists;
+}
+
 function detectCloseContacts(atoms, bonds) {
   const n = atoms.length;
-  const bonded = new Set();
   const adj = Array.from({ length: n }, () => new Set());
   for (const b of bonds) {
     const u = Array.isArray(b) ? b[0] : b.i;
     const v = Array.isArray(b) ? b[1] : b.j;
-    bonded.add(`${u}-${v}`);
-    bonded.add(`${v}-${u}`);
     adj[u].add(v);
     adj[v].add(u);
   }
+  // Exclude all pairs separated by <= 3 covalent bonds (1-2, 1-3, 1-4 ring/torsion)
+  const within3 = Array.from({ length: n }, (_, i) => shortestBondDistances(adj, i, 3));
   const enSet = new Set(['N', 'O', 'F']);
   const contacts = [];
   const hbondPairs = new Set();
 
-  // 1. Strict explicit D-H...A hydrogen bond detection (N/O/F donor & acceptor, D-H bonded, angle >= 120°)
+  // 1. Strict explicit D-H...A hydrogen bond detection (graph dist > 3, H...A <= 2.5 Å, ∠D-H...A >= 120°)
   for (let hIdx = 0; hIdx < n; hIdx++) {
     if (String(atoms[hIdx].element).toUpperCase() !== 'H') continue;
     for (const dIdx of adj[hIdx]) {
       const ed = String(atoms[dIdx].element).toUpperCase();
       if (!enSet.has(ed)) continue;
       for (let aIdx = 0; aIdx < n; aIdx++) {
-        if (aIdx === dIdx || aIdx === hIdx || adj[hIdx].has(aIdx) || adj[dIdx].has(aIdx)) continue;
+        if (aIdx === dIdx || aIdx === hIdx) continue;
+        if (within3[hIdx].has(aIdx) || within3[dIdx].has(aIdx)) continue;
         const ea = String(atoms[aIdx].element).toUpperCase();
         if (!enSet.has(ea)) continue;
         const dHA = Math.hypot(atoms[aIdx].x - atoms[hIdx].x, atoms[aIdx].y - atoms[hIdx].y, atoms[aIdx].z - atoms[hIdx].z);
         const dDA = Math.hypot(atoms[aIdx].x - atoms[dIdx].x, atoms[aIdx].y - atoms[dIdx].y, atoms[aIdx].z - atoms[dIdx].z);
-        if (dHA < 1.1 || !(dHA <= 2.5 || (dDA <= 3.2 && dHA <= 3.2))) continue;
+        if (dHA < 1.1 || dHA > 2.5) continue;
         const angle = bondAngleDeg(atoms[dIdx], atoms[hIdx], atoms[aIdx]);
         if (angle < 120) continue;
         const key = `${Math.min(hIdx, aIdx)}-${Math.max(hIdx, aIdx)}`;
@@ -392,17 +412,12 @@ function detectCloseContacts(atoms, bonds) {
     }
   }
 
-  // 2. Heavy-atom non-covalent short contacts (NEVER labeled as H-bonds)
+  // 2. Heavy-atom non-covalent short contacts (> 3 bonds apart; NEVER labeled as H-bonds)
   for (let i = 0; i < n; i++) {
     if (String(atoms[i].element).toUpperCase() === 'H') continue;
     for (let j = i + 1; j < n; j++) {
       if (String(atoms[j].element).toUpperCase() === 'H') continue;
-      if (bonded.has(`${i}-${j}`)) continue;
-      let geminal = false;
-      for (const nb of adj[i]) {
-        if (adj[j].has(nb)) { geminal = true; break; }
-      }
-      if (geminal) continue;
+      if (within3[i].has(j)) continue;
       const d = Math.hypot(atoms[j].x - atoms[i].x, atoms[j].y - atoms[i].y, atoms[j].z - atoms[i].z);
       if (d <= 2.8) {
         contacts.push({

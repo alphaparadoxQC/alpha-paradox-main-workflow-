@@ -14,7 +14,7 @@ import numpy as np
 from pyscf import gto, scf
 from qiskit.primitives import StatevectorEstimator
 from qiskit_algorithms import NumPyMinimumEigensolver, VQE
-from qiskit_algorithms.optimizers import COBYLA, SLSQP
+from qiskit_algorithms.optimizers import COBYLA, SLSQP, SPSA
 from qiskit_nature.second_q.algorithms import GroundStateEigensolver
 from qiskit_nature.second_q.circuit.library import HartreeFock, UCCSD
 from qiskit_nature.second_q.drivers import PySCFDriver
@@ -34,9 +34,9 @@ def _build_mapper(mapper_name: str, num_particles: tuple, qubit_tapering: bool =
     if "bravyi" in name or name == "bk":
         return BravyiKitaevMapper(), "Bravyi-Kitaev"
     if "jordan" in name or name == "jw":
-        return JordanWignerMapper(), "Jordan-Wigner"
+        return JordanWignerMapper(), "Jordan–Wigner"
     if qubit_tapering:
-        return ParityMapper(num_particles=num_particles), "Parity (2Q-Reduced)"
+        return ParityMapper(num_particles=num_particles), "Parity + Z2 reduction"
     return ParityMapper(), "Parity"
 
 
@@ -69,6 +69,11 @@ def run_qiskit_chemistry_simulate(
 ) -> Dict[str, Any]:
     if not atoms:
         raise ValueError("Atom coordinates list cannot be empty.")
+    if len(atoms) > 36:
+        raise ValueError(
+            f"Interactive PySCF + Qiskit Nature SCF/VQE is capped at 36 atoms (got {len(atoms)}). "
+            "Load a smaller molecule or active-site fragment, or use Track B.3 Docking for large ligands."
+        )
 
     cx = sum(float(a.get("x", 0.0)) for a in atoms) / len(atoms)
     cy = sum(float(a.get("y", 0.0)) for a in atoms) / len(atoms)
@@ -224,11 +229,48 @@ def run_qiskit_chemistry_simulate(
     vqe_elec = exact_elec
     vqe_total = exact_total
     solver_mode = "QISKIT_NATURE_VQE_STATEVECTOR"
+    opt_name = (optimizer_name or "SLSQP").upper()
+    optimizer_used = "SPSA" if "SPSA" in opt_name else ("COBYLA" if "COBYLA" in opt_name else "SLSQP")
+    ansatz_name = "UCCSD"
+    parameter_count = 0
+    circuit_depth = 0
+    gate_count_1q = 0
+    gate_count_2q = 0
+    gate_count_total = 0
+
+    def _measure_circuit_specs(circ) -> None:
+        nonlocal parameter_count, circuit_depth, gate_count_1q, gate_count_2q, gate_count_total
+        try:
+            parameter_count = int(getattr(circ, "num_parameters", 0))
+            decomp = circ.decompose()
+            # Decompose once more if composite PauliEvolution gates remain
+            for _ in range(2):
+                if any(instr.operation.name in ("PauliEvolution", "UCCSD", "HartreeFock", "EvolvedOperatorAnsatz") for instr in decomp.data):
+                    decomp = decomp.decompose()
+                else:
+                    break
+            circuit_depth = int(decomp.depth() or 0)
+            g1 = 0
+            g2 = 0
+            for instr in decomp.data:
+                if instr.operation.name in ("barrier", "measure"):
+                    continue
+                n_q = len(instr.qubits)
+                if n_q >= 2:
+                    g2 += 1
+                elif n_q == 1:
+                    g1 += 1
+            gate_count_1q = g1
+            gate_count_2q = g2
+            gate_count_total = g1 + g2
+        except Exception:
+            pass
 
     if num_qubits <= 6:
         try:
             init_state = HartreeFock(prob.num_spatial_orbitals, prob.num_particles, mapper)
             ansatz = UCCSD(prob.num_spatial_orbitals, prob.num_particles, mapper, initial_state=init_state)
+            _measure_circuit_specs(ansatz)
 
             def callback(eval_count, _params, mean, _meta):
                 e_el = float(np.real(mean))
@@ -241,8 +283,12 @@ def run_qiskit_chemistry_simulate(
                     "withinChemicalAccuracy": abs(e_tot - exact_total) * 1000.0 <= 1.6,
                 })
 
-            opt_name = (optimizer_name or "SLSQP").upper()
-            optimizer = COBYLA(maxiter=int(max_iter)) if "COBYLA" in opt_name else SLSQP(maxiter=int(max_iter))
+            if optimizer_used == "SPSA":
+                optimizer = SPSA(maxiter=max(10, int(max_iter)))
+            elif optimizer_used == "COBYLA":
+                optimizer = COBYLA(maxiter=int(max_iter))
+            else:
+                optimizer = SLSQP(maxiter=int(max_iter))
             vqe = VQE(StatevectorEstimator(), ansatz, optimizer, callback=callback)
             vqe.initial_point = [0.0] * ansatz.num_parameters
             gse_vqe = GroundStateEigensolver(mapper, vqe)
@@ -268,13 +314,31 @@ def run_qiskit_chemistry_simulate(
             "withinChemicalAccuracy": True,
         }]
 
+    active_space_error_mha = round(abs(vqe_total - exact_total) * 1000.0, 4)
+    small_active_space_note = (
+        "Small educational active space (exact classical diagonalization is instant on a laptop)."
+        if num_qubits <= 4
+        else None
+    )
+
     e_dft = round(exact_total + 0.34 * max(0.0, e_hf - exact_total), 6)
     return {
         "converged": True,
         "solver_mode": solver_mode,
+        "provenance": "QUANTUM_SIMULATED" if solver_mode == "QISKIT_NATURE_VQE_STATEVECTOR" else "CLASSICAL",
+        "simulation_mode": "Noiseless statevector" if solver_mode == "QISKIT_NATURE_VQE_STATEVECTOR" else "Exact classical matrix diagonalization",
         "basis": basis_clean,
         "mapper": mapper_label,
         "num_qubits": num_qubits,
+        "ansatz_name": ansatz_name if solver_mode == "QISKIT_NATURE_VQE_STATEVECTOR" else "Exact ED",
+        "optimizer_used": optimizer_used,
+        "parameter_count": parameter_count,
+        "circuit_depth": circuit_depth,
+        "gate_count_1q": gate_count_1q,
+        "gate_count_2q": gate_count_2q,
+        "gate_count_total": gate_count_total,
+        "active_space_error_mha": active_space_error_mha,
+        "small_active_space_note": small_active_space_note,
         "total_electrons": total_electrons,
         "total_spatial_orbitals": total_spatial_orbitals,
         "active_electrons": act_e,

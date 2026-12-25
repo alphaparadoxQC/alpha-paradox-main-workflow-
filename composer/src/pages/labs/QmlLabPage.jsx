@@ -1671,14 +1671,21 @@ function QmlLabPageInner({ session }) {
                         )}
                       </div>
                     ) : (
-                      <table className="qml-ide-table">
-                        <thead><tr><th>Model</th><th>Acc</th><th>F1</th><th>Time</th></tr></thead>
-                        <tbody>
-                          <tr><td style={{ color: '#2563eb', fontWeight: 600 }}>Quantum ({modelFamily.toUpperCase()})</td><td>{currentTestAcc}%</td><td>{evalMetrics?.f1Score != null ? `${evalMetrics.f1Score}%` : '—'}</td><td>{vqcRuntimeMs ?? '—'}ms</td></tr>
-                          <tr><td>SVM (RBF)</td><td>{classicalResults?.rbf?.accuracy || '88.0'}%</td><td>{classicalResults?.rbf?.f1 || '87.5'}%</td><td>{classicalResults?.rbf?.runtime || '2.4ms'}</td></tr>
-                          <tr><td>Linear / MLP</td><td>{classicalResults?.linear?.accuracy || '76.0'}%</td><td>{classicalResults?.linear?.f1 || '74.2'}%</td><td>{classicalResults?.linear?.runtime || '1.1ms'}</td></tr>
-                        </tbody>
-                      </table>
+                      <div>
+                        <table className="qml-ide-table">
+                          <thead><tr><th>Model</th><th>Acc</th><th>F1</th><th>Time</th></tr></thead>
+                          <tbody>
+                            <tr><td style={{ color: '#2563eb', fontWeight: 600 }}>Quantum ({modelFamily.toUpperCase()})</td><td>{currentTestAcc}%</td><td>{evalMetrics?.f1Score != null ? `${evalMetrics.f1Score}%` : '—'}</td><td>{vqcRuntimeMs ?? '—'}ms</td></tr>
+                            <tr><td>SVM (RBF) <span style={{ fontSize: '9px', color: '#64748b' }}>· Classical</span></td><td>{classicalResults?.rbf?.accuracy || '88.0'}%</td><td>{classicalResults?.rbf?.f1 || '87.5'}%</td><td>{classicalResults?.rbf?.runtime || '2.4ms'}</td></tr>
+                            <tr><td>Linear / MLP <span style={{ fontSize: '9px', color: '#64748b' }}>· Classical</span></td><td>{classicalResults?.linear?.accuracy || '76.0'}%</td><td>{classicalResults?.linear?.f1 || '74.2'}%</td><td>{classicalResults?.linear?.runtime || '1.1ms'}</td></tr>
+                          </tbody>
+                        </table>
+                        {Number(currentTestAcc) >= 99.9 && Number(classicalResults?.rbf?.accuracy ?? 0) >= 99.9 && (
+                          <div style={{ marginTop: '6px', padding: '4px 8px', borderRadius: '4px', background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: '10px', color: '#334155' }}>
+                            Parity on toy dataset — no quantum advantage expected.
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1745,7 +1752,7 @@ function QmlLabPageInner({ session }) {
 
             {inspectorTab === 'metrics' && (
               <div style={{ background: '#ffffff', flex: 1 }}>
-                <div className="qml-ide-section" style={{ background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div className="qml-ide-section" style={{ background: '#f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                   <span className={`qml-ide-pill ${backendLive ? 'live' : 'fallback'}`}>
                     {modelFamily.toUpperCase()} · {isTraining ? 'Running' : 'Ready'}
                   </span>
@@ -1753,6 +1760,12 @@ function QmlLabPageInner({ session }) {
                     {isTraining ? '…' : 'Run'}
                   </button>
                 </div>
+
+                {Number(evalMetrics?.accuracy ?? currentTestAcc) >= 99.9 && Number(classicalResults?.rbf?.accuracy ?? 0) >= 99.9 && (
+                  <div style={{ margin: '6px 8px 0', padding: '5px 8px', borderRadius: '4px', background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: '10px', color: '#334155' }}>
+                    Parity on toy dataset — no quantum advantage expected.
+                  </div>
+                )}
 
                 <table className="qml-ide-table">
                   <thead><tr><th>Metric</th><th>Value</th><th>Bar</th></tr></thead>

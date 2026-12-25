@@ -72,12 +72,13 @@ class QsarScreenRequest(BaseModel):
     seed: int = Field(default=42)
     zz_reps: int = Field(default=2, ge=1, le=3)
     c_reg: float = Field(default=1.5, gt=0.05, le=20.0)
+    decision_threshold: float = Field(default=0.0, ge=-2.0, le=2.0)
 
 
 class AdmetAnomalyRequest(BaseModel):
     custom_smiles_text: Optional[str] = Field(default=None)
     seed: int = Field(default=42)
-    threshold_pct: float = Field(default=55.0, ge=10.0, le=95.0)
+    threshold_pct: float = Field(default=85.0, ge=10.0, le=95.0)
 
 
 class QmmmDockingRequest(BaseModel):
@@ -278,6 +279,7 @@ async def post_qsar_screen(req: QsarScreenRequest):
             seed=req.seed,
             zz_reps=req.zz_reps,
             c_reg=req.c_reg,
+            decision_threshold=req.decision_threshold,
         )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

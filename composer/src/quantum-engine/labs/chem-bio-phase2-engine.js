@@ -195,38 +195,186 @@ const DEFAULT_LIGS = [
   { name: 'Methane_Decoy', atoms: [{ element: 'C', x: 0, y: 0, z: 0 }, { element: 'H', x: 0.63, y: 0.63, z: 0.63 }, { element: 'H', x: -0.63, y: -0.63, z: 0.63 }, { element: 'H', x: -0.63, y: 0.63, z: -0.63 }, { element: 'H', x: 0.63, y: -0.63, z: -0.63 }] }
 ];
 
-function parseAtomsJS(filename, text) {
-  const ext = (filename || '').toLowerCase().split('.').pop();
+const SOLVENT_RESNAMES = new Set(['HOH', 'WAT', 'TIP', 'DOD', 'SO4', 'PO4', 'CL', 'NA', 'MG', 'K', 'ZN', 'CA', 'MN', 'FE']);
+
+const DOCKING_ORIENTATIONS = [
+  [0, 0, 0],
+  [0, 0, 0.5 * Math.PI],
+  [0, 0, Math.PI],
+  [0, 0, 1.5 * Math.PI],
+  [0.5 * Math.PI, 0, 0],
+  [-0.5 * Math.PI, 0, 0],
+  [0, 0.5 * Math.PI, 0],
+  [0, -0.5 * Math.PI, 0],
+  [0.5 * Math.PI, 0, 0.5 * Math.PI],
+  [0.5 * Math.PI, 0, Math.PI],
+  [0, 0.5 * Math.PI, 0.5 * Math.PI],
+  [Math.PI, 0, 0.25 * Math.PI],
+];
+
+function rotate3d(atoms, rx, ry, rz) {
+  const cx = Math.cos(rx), sx = Math.sin(rx);
+  const cy = Math.cos(ry), sy = Math.sin(ry);
+  const cz = Math.cos(rz), sz = Math.sin(rz);
+  return atoms.map((a) => {
+    let x = a.x, y = a.y, z = a.z;
+    [y, z] = [y * cx - z * sx, y * sx + z * cx];
+    [x, z] = [x * cy + z * sy, -x * sy + z * cy];
+    [x, y] = [x * cz - y * sz, x * sz + y * cz];
+    return { ...a, x, y, z };
+  });
+}
+
+function parseSingleMolBlockJS(block, fallbackName = 'ligand') {
+  const lines = String(block || '').split(/\r?\n/);
+  if (!lines.length) return { name: fallbackName, atoms: [] };
+  const title = (lines[0] || '').trim();
+  const cleanTitle = title && !/^[+-]?\d+\.?\d*/.test(title)
+    ? title.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 40)
+    : '';
+  const name = cleanTitle || fallbackName;
   const atoms = [];
-  const lines = String(text || '').split(/\r?\n/);
-  if (ext === 'pdb') {
+
+  if (lines.some((ln) => ln.includes('M  V30 BEGIN ATOM'))) {
+    let inAtoms = false;
     for (const ln of lines) {
-      if (ln.startsWith('ATOM  ') || ln.startsWith('HETATM')) {
-        const x = Number(ln.slice(30, 38).trim());
-        const y = Number(ln.slice(38, 46).trim());
-        const z = Number(ln.slice(46, 54).trim());
-        const el = (ln.slice(76, 78).trim() || ln.slice(12, 16).trim()[0] || 'C').toUpperCase();
-        if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) atoms.push({ element: el, x, y, z });
+      if (ln.includes('M  V30 BEGIN ATOM')) { inAtoms = true; continue; }
+      if (ln.includes('M  V30 END ATOM')) { inAtoms = false; continue; }
+      if (inAtoms && ln.startsWith('M  V30 ')) {
+        const p = ln.slice(7).trim().split(/\s+/);
+        if (p.length >= 5) {
+          const sym = p[1].replace(/[^A-Za-z]/g, '').toUpperCase() || 'C';
+          const x = Number(p[2]), y = Number(p[3]), z = Number(p[4]);
+          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) atoms.push({ element: sym, x, y, z });
+        }
       }
     }
-  } else if (ext === 'mol' || ext === 'sdf') {
-    if (lines.length >= 5) {
-      const nA = parseInt(lines[3].slice(0, 3).trim(), 10) || 0;
-      for (const ln of lines.slice(4, 4 + nA)) {
-        const p = ln.trim().split(/\s+/);
-        if (p.length >= 4) atoms.push({ element: p[3].toUpperCase(), x: Number(p[0]), y: Number(p[1]), z: Number(p[2]) });
-      }
+    return { name, atoms };
+  }
+
+  let countsIdx = -1;
+  for (let i = 0; i < Math.min(8, lines.length); i++) {
+    if (lines[i].toUpperCase().includes('V2000') || (i >= 2 && /^\s*\d+\s+\d+/.test(lines[i]))) {
+      countsIdx = i;
+      break;
     }
-  } else {
-    const start = lines[0] && /^\d+$/.test(lines[0].trim()) ? 2 : 0;
-    for (const ln of lines.slice(start)) {
+  }
+  if (countsIdx === -1 && lines.length >= 5) countsIdx = 3;
+  if (countsIdx >= 0 && countsIdx < lines.length) {
+    const counts = lines[countsIdx];
+    let nA = parseInt(counts.slice(0, 3).trim(), 10);
+    if (!Number.isFinite(nA)) {
+      const cp = counts.trim().split(/\s+/);
+      nA = parseInt(cp[0], 10) || 0;
+    }
+    for (const ln of lines.slice(countsIdx + 1, countsIdx + 1 + nA)) {
+      if (ln.length >= 33) {
+        const x = Number(ln.slice(0, 10).trim());
+        const y = Number(ln.slice(10, 20).trim());
+        const z = Number(ln.slice(20, 30).trim());
+        const el = (ln.slice(30, 34).replace(/[^A-Za-z]/g, '') || 'C').toUpperCase();
+        if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+          atoms.push({ element: el, x, y, z });
+          continue;
+        }
+      }
       const p = ln.trim().split(/\s+/);
-      if (p.length >= 4 && Number.isFinite(Number(p[1]))) {
-        atoms.push({ element: p[0].toUpperCase(), x: Number(p[1]), y: Number(p[2]), z: Number(p[3]) });
+      if (p.length >= 4 && Number.isFinite(Number(p[0]))) {
+        const el = (p[3].replace(/[^A-Za-z]/g, '') || 'C').toUpperCase();
+        atoms.push({ element: el, x: Number(p[0]), y: Number(p[1]), z: Number(p[2]) });
       }
     }
   }
+  return { name, atoms };
+}
+
+function parsePdbAtomsJS(text) {
+  const atoms = [];
+  for (const ln of String(text || '').split(/\r?\n/)) {
+    const rec = ln.slice(0, 6).trim().toUpperCase();
+    if ((rec !== 'ATOM' && rec !== 'HETATM') || ln.length < 54) continue;
+    const altloc = (ln[16] || '').trim();
+    if (altloc && altloc !== 'A' && altloc !== '1') continue;
+    const x = Number(ln.slice(30, 38).trim());
+    const y = Number(ln.slice(38, 46).trim());
+    const z = Number(ln.slice(46, 54).trim());
+    if (!Number.isFinite(x) || !Number.isFinite(y) || !Number.isFinite(z)) continue;
+    let el = (ln.slice(76, 78).trim() || '').toUpperCase();
+    if (!el) {
+      el = ln.slice(12, 16).replace(/[^A-Za-z]/g, '').slice(0, 2).toUpperCase();
+      if (el.length === 2 && !EL_PARAMS[el]) el = el[0];
+    }
+    const resname = (ln.slice(17, 20).trim() || 'RES').toUpperCase();
+    const resseq = ln.slice(22, 26).trim();
+    atoms.push({ element: el || 'C', x, y, z, res: `${resname}${resseq}`, resname, record_type: rec });
+  }
   return atoms;
+}
+
+function parseXyzAtomsJS(text) {
+  const lines = String(text || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (!lines.length) return [];
+  const start = /^\d+$/.test(lines[0]) ? Math.min(2, lines.length) : 0;
+  const atoms = [];
+  for (const ln of lines.slice(start)) {
+    const p = ln.split(/[\s,;]+/).filter(Boolean);
+    if (p.length < 4) continue;
+    const sym = p[0].replace(/[^A-Za-z]/g, '').toUpperCase();
+    const x = Number(p[1]), y = Number(p[2]), z = Number(p[3]);
+    if (sym && sym.length <= 2 && Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+      atoms.push({ element: sym, x, y, z });
+    }
+  }
+  return atoms;
+}
+
+function parseLigandRecordsJS(filename, text) {
+  const lower = String(filename || '').toLowerCase();
+  const stem = String(filename || 'ligand').replace(/\.[^.]+$/, '').replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '') || 'ligand';
+  if (lower.endsWith('.mol') || lower.endsWith('.sdf')) {
+    const chunks = String(text || '')
+      .split(/^\$\$\$\$\s*$/m)
+      .filter((c) => c.trim())
+      .map((c) => c.replace(/^\r?\n/, ''));
+    return chunks.slice(0, 6).map((c, idx) => parseSingleMolBlockJS(c, chunks.length === 1 ? stem : `${stem}_${idx + 1}`)).filter((r) => r.atoms.length > 0);
+  }
+  if (lower.endsWith('.pdb')) {
+    const atoms = parsePdbAtomsJS(text);
+    return atoms.length ? [{ name: stem, atoms }] : [];
+  }
+  if (lower.endsWith('.txt') || !lower.includes('.')) {
+    if (/^(ATOM  |HETATM)/m.test(text)) {
+      const atoms = parsePdbAtomsJS(text);
+      return atoms.length ? [{ name: stem, atoms }] : [];
+    }
+    if (/V2000|V3000|M {2}END/i.test(text)) {
+      const rec = parseSingleMolBlockJS(text, stem);
+      return rec.atoms.length ? [rec] : [];
+    }
+  }
+  const atoms = parseXyzAtomsJS(text);
+  return atoms.length ? [{ name: stem, atoms }] : [];
+}
+
+function extractBindingPocketJS(rawAtoms, maxAtoms = 36) {
+  const het = rawAtoms.filter((a) => a.record_type === 'HETATM' && !SOLVENT_RESNAMES.has((a.resname || '').toUpperCase()));
+  const prot = rawAtoms.filter((a) => a.record_type !== 'HETATM');
+  if (het.length && prot.length) {
+    const cx = het.reduce((s, a) => s + a.x, 0) / het.length;
+    const cy = het.reduce((s, a) => s + a.y, 0) / het.length;
+    const cz = het.reduce((s, a) => s + a.z, 0) / het.length;
+    const scored = [...prot].sort((a, b) => ((a.x - cx) ** 2 + (a.y - cy) ** 2 + (a.z - cz) ** 2) - ((b.x - cx) ** 2 + (b.y - cy) ** 2 + (b.z - cz) ** 2));
+    const shell = scored.filter((a) => Math.hypot(a.x - cx, a.y - cy, a.z - cz) <= 7.5);
+    const chosen = shell.length >= 6 ? shell.slice(0, maxAtoms) : scored.slice(0, maxAtoms);
+    return { atoms: chosen, label: `Uploaded PDB Pocket (around ${het[0].resname || 'LIG'}, ${chosen.length} atoms)` };
+  }
+  const pool = prot.length ? prot : rawAtoms;
+  if (pool.length <= maxAtoms) return { atoms: pool, label: `Uploaded PDB Pocket (${pool.length} atoms)` };
+  const cx = pool.reduce((s, a) => s + a.x, 0) / pool.length;
+  const cy = pool.reduce((s, a) => s + a.y, 0) / pool.length;
+  const cz = pool.reduce((s, a) => s + a.z, 0) / pool.length;
+  const chosen = [...pool].sort((a, b) => ((a.x - cx) ** 2 + (a.y - cy) ** 2 + (a.z - cz) ** 2) - ((b.x - cx) ** 2 + (b.y - cy) ** 2 + (b.z - cz) ** 2)).slice(0, maxAtoms);
+  return { atoms: chosen, label: `Uploaded PDB Cavity (${chosen.length}/${pool.length} atoms)` };
 }
 
 export function runQmmmDockingInBrowser({
@@ -242,12 +390,17 @@ export function runQmmmDockingInBrowser({
   let pocketAtoms = POCKETS[key].atoms;
   let pocketLabel = POCKETS[key].label;
   let usedCustomPdb = false;
+  const parseWarnings = [];
+
   if (custom_pdb_text && custom_pdb_text.trim()) {
-    const parsed = parseAtomsJS('pocket.pdb', custom_pdb_text);
-    if (parsed.length >= 3) {
-      pocketAtoms = parsed.slice(0, 36);
-      pocketLabel = 'Uploaded PDB Pocket';
+    const parsed = parsePdbAtomsJS(custom_pdb_text);
+    if (parsed.length >= 1) {
+      const extracted = extractBindingPocketJS(parsed, 36);
+      pocketAtoms = extracted.atoms;
+      pocketLabel = extracted.label;
       usedCustomPdb = true;
+    } else {
+      parseWarnings.push('Uploaded PDB contained 0 ATOM/HETATM coordinate records — using preset pocket.');
     }
   }
   const pc = [0, 1, 2].map((k) => pocketAtoms.reduce((a, at) => a + [at.x, at.y, at.z][k], 0) / pocketAtoms.length);
@@ -255,17 +408,26 @@ export function runQmmmDockingInBrowser({
 
   let ligands = DEFAULT_LIGS.slice();
   let usedCustomLig = false;
+  const uploadedLigandNames = [];
   if (custom_ligand_text && custom_ligand_text.trim()) {
-    const parsed = parseAtomsJS(custom_ligand_filename, custom_ligand_text);
-    if (parsed.length >= 1) {
-      const lc = [0, 1, 2].map((k) => parsed.reduce((a, at) => a + [at.x, at.y, at.z][k], 0) / parsed.length);
-      ligands = [{ name: 'Uploaded_Ligand', atoms: parsed.slice(0, 18).map((a) => ({ ...a, x: a.x - lc[0], y: a.y - lc[1], z: a.z - lc[2] })) }, ...ligands];
+    const recs = parseLigandRecordsJS(custom_ligand_filename, custom_ligand_text);
+    if (recs.length >= 1) {
+      const added = recs.map((r) => ({ name: r.name, atoms: r.atoms.slice(0, 28), is_uploaded: true }));
+      const addedNames = new Set(added.map((l) => l.name));
+      ligands = [...added, ...ligands.filter((l) => !addedNames.has(l.name))];
+      uploadedLigandNames.push(...added.map((l) => l.name));
       usedCustomLig = true;
+    } else {
+      parseWarnings.push(`Uploaded ligand '${custom_ligand_filename}' yielded 0 valid atomic coordinates — check format (.xyz/.mol/.sdf).`);
     }
   }
 
+  const pRadius = pocketCentered.length
+    ? Math.max(...pocketCentered.map((a) => Math.hypot(a.x, a.y, a.z)))
+    : 4.0;
+  const step = Math.max(0.7, Math.min(1.4, pRadius * 0.22));
   const offsets = [];
-  for (const dx of [-0.9, 0, 0.9]) for (const dy of [-0.9, 0, 0.9]) for (const dz of [-0.6, 0.6]) offsets.push([dx, dy, dz]);
+  for (const dx of [-step, 0, step]) for (const dy of [-step, 0, step]) for (const dz of [-0.65 * step, 0, 0.65 * step]) offsets.push([dx, dy, dz]);
   const kCoul = 332.0637 / Math.max(1, dielectric);
 
   const ranked = ligands.map((lig) => {
@@ -274,17 +436,32 @@ export function runQmmmDockingInBrowser({
     let best = null;
     let bestOff = [0, 0, 0];
     let bestAtoms = centeredLig;
-    for (const ang of [0, 0.5 * Math.PI, Math.PI, 1.5 * Math.PI]) {
-      const ca = Math.cos(ang), sa = Math.sin(ang);
-      const rotLig = centeredLig.map((a) => ({ ...a, x: a.x * ca - a.y * sa, y: a.x * sa + a.y * ca }));
+    for (const [rx, ry, rz] of DOCKING_ORIENTATIONS) {
+      const rotLig = rotate3d(centeredLig, rx, ry, rz);
       for (const [dx, dy, dz] of offsets) {
         let eLj = 0, eEl = 0, minD = 999, hb = 0;
+        const hbPairs = [];
         const cent = [0, 1, 2].map((k) => rotLig.reduce((a, at) => a + [at.x + dx, at.y + dy, at.z + dz][k], 0) / rotLig.length);
         let ex = 0, ey = 0, ez = 0;
         const pRawQ = pocketCentered.map((a) => (EL_PARAMS[a.element] || EL_PARAMS.C)[2]);
         const pMeanQ = pRawQ.reduce((a, b) => a + b, 0) / Math.max(1, pRawQ.length);
         const lRawQ = rotLig.map((a) => (EL_PARAMS[a.element] || EL_PARAMS.C)[2]);
         const lMeanQ = lRawQ.reduce((a, b) => a + b, 0) / Math.max(1, lRawQ.length);
+        const polarSet = new Set(['N', 'O', 'F']);
+        const getPolarH = (list) => {
+          const s = new Set();
+          for (let hi = 0; hi < list.length; hi++) {
+            if (list[hi].element !== 'H') continue;
+            for (let di = 0; di < list.length; di++) {
+              if (di === hi || !polarSet.has(list[di].element)) continue;
+              const d = Math.hypot(list[hi].x - list[di].x, list[hi].y - list[di].y, list[hi].z - list[di].z);
+              if (d <= 1.25) { s.add(hi); break; }
+            }
+          }
+          return s;
+        };
+        const pocketPolarH = getPolarH(pocketCentered);
+        const ligPolarH = getPolarH(rotLig);
         for (let pi = 0; pi < pocketCentered.length; pi++) {
           const pa = pocketCentered[pi];
           const ep = EL_PARAMS[pa.element] || EL_PARAMS.C;
@@ -299,22 +476,32 @@ export function runQmmmDockingInBrowser({
             const la = rotLig[li];
             const el = EL_PARAMS[la.element] || EL_PARAMS.C;
             const lq = lRawQ[li] - lMeanQ;
-            const rx = la.x + dx - pa.x, ry = la.y + dy - pa.y, rz = la.z + dz - pa.z;
-            const r = Math.sqrt(rx * rx + ry * ry + rz * rz);
+            const lx = la.x + dx, ly = la.y + dy, lz = la.z + dz;
+            const rrx = lx - pa.x, rry = ly - pa.y, rrz = lz - pa.z;
+            const r = Math.sqrt(rrx * rrx + rry * rry + rrz * rrz);
             minD = Math.min(minD, r);
-            const re = Math.max(1.75, r);
+            const re = Math.max(1.65, r);
             const sr = (0.5 * (ep[0] + el[0])) / re;
             const sr6 = sr ** 6;
-            eLj += Math.min(12, 4 * Math.sqrt(ep[1] * el[1]) * (sr6 * sr6 - sr6));
+            eLj += Math.min(18, 4 * Math.sqrt(ep[1] * el[1]) * (sr6 * sr6 - sr6));
             eEl += (kCoul * pq * lq) / re;
-            if (r >= 2.2 && r <= 3.5 && 'ON'.includes(pa.element) && 'ONH'.includes(la.element)) hb++;
+            const isHeavyHb = polarSet.has(pa.element) && polarSet.has(la.element) && r >= 2.1 && r <= 3.5;
+            const isPolarHHb = (pocketPolarH.has(pi) && polarSet.has(la.element) && r >= 1.3 && r <= 2.5)
+              || (ligPolarH.has(li) && polarSet.has(pa.element) && r >= 1.3 && r <= 2.5);
+            if (isHeavyHb || isPolarHHb) {
+              hb++;
+              if (hbPairs.length < 8) {
+                hbPairs.push({ px: Number(pa.x.toFixed(2)), py: Number(pa.y.toFixed(2)), lx: Number(lx.toFixed(2)), ly: Number(ly.toFixed(2)), dist_a: Number(r.toFixed(2)) });
+              }
+            }
           }
         }
         const alpha = centeredLig.reduce((a, at) => a + (EL_PARAMS[at.element] || EL_PARAMS.C)[3], 0);
         const ePol = -0.5 * alpha * (ex * ex + ey * ey + ez * ez) * 332.0637 / (dielectric * dielectric);
-        const mm = eLj + eEl;
+        const eHbond = -0.45 * Math.min(hb, 6);
+        const mm = eLj + eEl + eHbond;
         if (!best || mm < best.mm) {
-          best = { eLj, eEl, mm, ePol, minD, hb };
+          best = { eLj, eEl, eHbond, mm, ePol, minD, hb, hbPairs };
           bestOff = [dx, dy, dz];
           bestAtoms = rotLig;
         }
@@ -323,10 +510,12 @@ export function runQmmmDockingInBrowser({
     const eQm = Number(qm_weight) * best.ePol;
     return {
       name: lig.name,
+      is_uploaded: Boolean(lig.is_uploaded),
       n_atoms: centeredLig.length,
       best_offset: bestOff.map((v) => Number(v.toFixed(2))),
       e_lj_kcal: Number(best.eLj.toFixed(3)),
       e_elec_kcal: Number(best.eEl.toFixed(3)),
+      e_hbond_kcal: Number(best.eHbond.toFixed(3)),
       dg_mm_kcal: Number(best.mm.toFixed(3)),
       e_qm_pol_kcal: Number(eQm.toFixed(3)),
       dg_qmmm_kcal: Number((best.mm + eQm).toFixed(3)),
@@ -334,7 +523,13 @@ export function runQmmmDockingInBrowser({
       pyscf_verified: false,
       min_dist_a: Number(best.minD.toFixed(2)),
       hbonds: best.hb,
-      best_coords: bestAtoms.map((a) => ({ element: a.element, x: Number((a.x + bestOff[0]).toFixed(2)), y: Number((a.y + bestOff[1]).toFixed(2)) }))
+      hbond_pairs: best.hbPairs,
+      best_coords: bestAtoms.map((a) => ({
+        element: a.element,
+        x: Number((a.x + bestOff[0]).toFixed(2)),
+        y: Number((a.y + bestOff[1]).toFixed(2)),
+        z: Number((a.z + bestOff[2]).toFixed(2)),
+      }))
     };
   });
 
@@ -352,8 +547,12 @@ export function runQmmmDockingInBrowser({
     browser_fallback: true,
     pocket_preset: key,
     pocket_label: pocketLabel,
+    n_pocket_atoms: pocketCentered.length,
     used_custom_pdb: usedCustomPdb,
     used_custom_ligand: usedCustomLig,
+    uploaded_ligand_names: uploadedLigandNames,
+    parse_warnings: parseWarnings,
+    poses_per_ligand: DOCKING_ORIENTATIONS.length * offsets.length,
     dielectric,
     qm_weight,
     pocket_coords: pocketCentered.map((a) => ({ element: a.element, x: a.x, y: a.y, res: a.res || 'PKT' })),
@@ -361,10 +560,10 @@ export function runQmmmDockingInBrowser({
     top_ligand: ranked[0]?.name || null,
     qasm_export: 'OPENQASM 2.0;\ninclude "qelib1.inc";\nqreg q[3];\ncreg c[3];\nh q[0]; h q[1]; h q[2];\nrz(0.45) q[0]; rz(0.63) q[1]; rz(0.81) q[2];\ncx q[0], q[1]; cx q[1], q[2];\nmeasure q -> c;',
     formulas: [
-      'E_MM = Σ [4ε((σ/r)¹² - (σ/r)⁶) + 332.06 q_i q_j / (ε_r r)]',
+      'E_MM = Σ [4ε((σ/r)¹² - (σ/r)⁶) + 332.06 q_i q_j / (ε_r r)] + E_Hbond',
       'Offline Proxy: ΔG_QM/MM = E_MM − ½ α_lig |E_pocket|²  (connect FastAPI for PySCF dipole)'
     ],
-    attribution: 'Pure-JS rigid-grid LJ+Coulomb docking + polarizability proxy (Alpha Paradox Track B.3).',
+    attribution: 'Pure-JS 3D rigid-body docking (324 poses/ligand) + polarizability proxy (Alpha Paradox Track B.3).',
     runtime_ms: Number((performance.now() - t0).toFixed(2))
   };
 }

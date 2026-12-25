@@ -159,12 +159,17 @@ export default function SurfaceDialogModal({
 
           <span className="chem-ide-form-label">Resolution</span>
           <select className="chem-ide-select" value={config.resolution} onChange={(e) => set('resolution', e.target.value)}>
-            <option value="low">Low (24x24x24)</option>
-            <option value="medium">Medium (36x36x36)</option>
-            <option value="high">High (48x48x48)</option>
+            <option value="low">Low (24×24×24)</option>
+            <option value="medium">Medium (36×36×36)</option>
+            <option value="high">High (48×48×48)</option>
           </select>
+          <span style={{ gridColumn: '1 / -1', fontSize: '9.5px', color: '#64748b', lineHeight: 1.35, marginTop: '-2px' }}>
+            Low (24³) — fast preview; use 40³+ for smooth lobes on larger molecules.
+          </span>
 
-          <span className="chem-ide-form-label">Isovalue</span>
+          <span className="chem-ide-form-label">
+            {config.surfaceType === 'mo' ? 'Isovalue (ψ)' : config.surfaceType === 'density' || config.surfaceType === 'spin_density' ? 'Isovalue (ψ² / ρ)' : 'Isovalue (ρ)'}
+          </span>
           <input
             type="number"
             step="0.002"

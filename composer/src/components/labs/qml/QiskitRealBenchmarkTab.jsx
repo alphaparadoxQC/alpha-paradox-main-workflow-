@@ -430,7 +430,7 @@ export default function QiskitRealBenchmarkTab() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
         {/* LEFT COLUMN: CLASSICAL BASELINE (SVC) */}
         <div className="lab-card" style={{ borderColor: 'rgba(56, 189, 248, 0.32)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <div className="lab-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="lab-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
             <span className="lab-card-title" style={{ color: '#38bdf8' }}>CLASSICAL BASELINE · {classical.model_label || 'SVC'}</span>
             <span style={{ fontSize: '0.64rem', fontFamily: 'var(--lab-font-mono)', color: '#94a3b8' }}>
               {classical.feature_desc} · {classical.num_support_vectors} SVs
@@ -477,19 +477,25 @@ export default function QiskitRealBenchmarkTab() {
 
         {/* RIGHT COLUMN: QUANTUM VQC MODEL */}
         <div className="lab-card" style={{ borderColor: 'rgba(168, 85, 247, 0.36)', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <div className="lab-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div className="lab-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
             <span className="lab-card-title" style={{ color: '#c084fc' }}>QUANTUM MODEL · {quantum.model_label || 'VQC'}</span>
             <span style={{ fontSize: '0.64rem', fontFamily: 'var(--lab-font-mono)', color: '#94a3b8' }}>
               {quantum.num_qubits} Qubits · {quantum.optimizer}
             </span>
           </div>
 
+          {(quantum.test_metrics?.accuracy ?? 0) >= 99.9 && (classical.test_metrics?.accuracy ?? 0) >= 99.9 && (
+            <div style={{ padding: '5px 9px', borderRadius: '4px', background: '#f1f5f9', border: '1px solid #cbd5e1', fontSize: '0.68rem', color: '#334155' }}>
+              Parity on toy dataset — no quantum advantage expected.
+            </div>
+          )}
+
           <div className="lab-kpi-grid" style={{ gridTemplateColumns: 'repeat(2, minmax(0, 1fr))' }}>
             <MetricKpiCard
               label="Quantum Test Acc"
               value={`${quantum.test_metrics?.accuracy ?? 0}%`}
               subtext={`Train: ${quantum.train_metrics?.accuracy ?? 0}% (${accDelta >= 0 ? '+' : ''}${accDelta}% vs SVC)`}
-              highlight={accDelta >= 0 ? 'emerald' : 'amber'}
+              highlight={accDelta > 0 ? 'emerald' : accDelta === 0 && (quantum.test_metrics?.accuracy ?? 0) >= 99.9 ? 'cyan' : 'amber'}
             />
             <MetricKpiCard
               label="Quantum Training Time"

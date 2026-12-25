@@ -1799,19 +1799,19 @@ export const BENCHMARK_MOLECULES = {
     bindingAffinity_kcal_mol: -8.45,
     bindingKd_nM: 620, // 620 nM binding to COX-1
     atoms: [
-      { element: 'C', x: 0.68, y: -1.89, z: -0.08, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 2.07, y: -1.89, z: -0.06, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 2.77, y: -0.68, z: 0.02, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 2.07, y: 0.53, z: 0.08, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 0.68, y: 0.53, z: 0.05, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: -0.01, y: -0.68, z: -0.03, radius: 10, color: '#94a3b8' },
-      { element: 'O', x: -1.36, y: -0.68, z: -0.14, radius: 9, color: '#f87171' },
-      { element: 'C', x: -2.06, y: 0.34, z: 0.42, radius: 10, color: '#94a3b8' },
-      { element: 'O', x: -1.58, y: 1.38, z: 0.92, radius: 9, color: '#f87171' },
-      { element: 'C', x: -3.52, y: 0.04, z: 0.28, radius: 10, color: '#94a3b8' },
-      { element: 'C', x: 1.38, y: 1.84, z: 0.18, radius: 10, color: '#94a3b8' },
-      { element: 'O', x: 2.02, y: 2.78, z: -0.32, radius: 9, color: '#f87171' },
-      { element: 'O', x: 0.08, y: 1.98, z: -0.34, radius: 9, color: '#f87171' }
+      { element: 'C', x: -0.69, y: -1.20, z: 0.00, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: 0.70, y: -1.20, z: 0.00, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: 1.39, y: 0.00, z: 0.00, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: 0.70, y: 1.20, z: 0.00, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: -0.69, y: 1.20, z: 0.00, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: -1.39, y: 0.00, z: 0.00, radius: 10, color: '#94a3b8' },
+      { element: 'O', x: -2.76, y: 0.00, z: 0.00, radius: 9, color: '#f87171' },
+      { element: 'C', x: -3.40, y: -0.37, z: 1.14, radius: 10, color: '#94a3b8' },
+      { element: 'O', x: -4.61, y: -0.40, z: 1.22, radius: 9, color: '#f87171' },
+      { element: 'C', x: -2.41, y: -0.72, z: 2.22, radius: 10, color: '#94a3b8' },
+      { element: 'C', x: -1.44, y: 2.49, z: 0.00, radius: 10, color: '#94a3b8' },
+      { element: 'O', x: -2.64, y: 2.57, z: -0.21, radius: 9, color: '#f87171' },
+      { element: 'O', x: -0.65, y: 3.56, z: 0.26, radius: 9, color: '#f87171' }
     ],
     bonds: [
       [0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 0],

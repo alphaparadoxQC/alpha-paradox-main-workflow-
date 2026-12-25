@@ -37,15 +37,29 @@ async function postSurfaceApi(path, body, timeoutMs = 45000) {
         return await resp.json();
       }
       const errData = await resp.json().catch(() => ({}));
-      lastError = new Error(errData.detail || `HTTP ${resp.status}`);
-      // Don't retry client validation 400 errors against another URL
-      if (resp.status === 400) break;
+      const err = new Error(errData.detail || `HTTP ${resp.status}`);
+      err.status = resp.status;
+      err.isValidationError = resp.status === 400 || resp.status === 422;
+      lastError = err;
+      // Don't retry client validation 400/422 errors against another URL
+      if (err.isValidationError) break;
     } catch (e) {
       if (timer) clearTimeout(timer);
       lastError = e;
+      // Don't retry a timed-out request against a second URL pointing at the same busy backend
+      if (e?.name === 'AbortError') break;
     }
   }
   throw lastError || new Error(`Endpoint ${path} unreachable`);
+}
+
+function buildFallbackMeta(err) {
+  const isLimit = Boolean(err?.isValidationError);
+  return {
+    error_message: err?.message || 'Backend unreachable',
+    fallback_reason: isLimit ? 'backend_limit' : 'network_offline',
+    http_status: err?.status || null,
+  };
 }
 
 export async function fetchOrbitals(payload) {
@@ -54,7 +68,7 @@ export async function fetchOrbitals(payload) {
   } catch (err) {
     return {
       ...runOrbitalsFallback(payload),
-      error_message: err?.message || 'Backend unreachable',
+      ...buildFallbackMeta(err),
     };
   }
 }
@@ -65,7 +79,7 @@ export async function fetchSurfaceCube(payload) {
   } catch (err) {
     return {
       ...runSurfaceCubeFallback(payload),
-      error_message: err?.message || 'Backend unreachable',
+      ...buildFallbackMeta(err),
     };
   }
 }
@@ -76,18 +90,18 @@ export async function fetchFrequencies(payload) {
   } catch (err) {
     return {
       ...runFrequenciesFallback(payload),
-      error_message: err?.message || 'Backend unreachable',
+      ...buildFallbackMeta(err),
     };
   }
 }
 
 export async function fetchRelaxGeometry(payload) {
   try {
-    return await postSurfaceApi('/api/chem-bio/relax-geometry', payload, 75000);
+    return await postSurfaceApi('/api/chem-bio/relax-geometry', payload, 35000);
   } catch (err) {
     return {
       ...runRelaxGeometryFallback(payload),
-      error_message: err?.message || 'Backend unreachable',
+      ...buildFallbackMeta(err),
     };
   }
 }

@@ -178,6 +178,7 @@ export default function ChemistryLabPage({ session }) {
   const [runHistory, setRunHistory] = useState([]);
   const jobCounterRef = useRef(1);
   const initFetchedRef = useRef(false);
+  const orbReqIdRef = useRef(0);
 
   const [display, setDisplay] = useState({
     style: 'ball_stick',
@@ -334,10 +335,27 @@ export default function ChemistryLabPage({ session }) {
   };
 
   const handleRunOrbitals = async (overrideMol = null) => {
+    const reqId = ++orbReqIdRef.current;
     const targetMol = overrideMol || mol;
+    const targetAtoms = targetMol.atoms || displayAtoms;
+    // Skip doomed PySCF SCF calls for large macromolecules (>36 atoms) and return instant offline estimate
+    if (targetAtoms.length > 36) {
+      setOrbitalsBusy(false);
+      const data = await fetchOrbitals({
+        atoms: targetAtoms,
+        preset: presetKeyForApi(targetMol) || String(targetMol?.id || 'custom'),
+        basis: basisSet.toLowerCase(),
+        charge: netCharge,
+        spin: Math.max(0, spinMultiplicity - 1),
+        method: hfMethod,
+      });
+      if (reqId !== orbReqIdRef.current) return;
+      setOrbitalsData(data);
+      return;
+    }
     setOrbitalsBusy(true);
     const data = await fetchOrbitals({
-      atoms: targetMol.atoms || displayAtoms,
+      atoms: targetAtoms,
       atoms_xyz: atomsPayloadXyz(targetMol),
       preset: presetKeyForApi(targetMol) || String(targetMol?.id || 'H2O'),
       basis: basisSet.toLowerCase(),
@@ -345,6 +363,7 @@ export default function ChemistryLabPage({ session }) {
       spin: Math.max(0, spinMultiplicity - 1),
       method: hfMethod,
     });
+    if (reqId !== orbReqIdRef.current) return;
     setOrbitalsData(data);
     setOrbitalsBusy(false);
     if (typeof data.homo_index === 'number' && data.homo_index >= 0) {
@@ -476,31 +495,45 @@ export default function ChemistryLabPage({ session }) {
       max_iter: maxIter,
     });
 
-    const urls =
-      typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-        ? ['/api/chemistry/simulate', 'http://127.0.0.1:8000/api/chemistry/simulate']
-        : ['/api/chemistry/simulate'];
+    const activeAtomCount = (activeMol.atoms || []).length;
+    if (activeAtomCount > 36) {
+      setBackendSimMeta(null);
+      setBackendSimError(`PySCF SCF/VQE cap is 36 atoms (${activeAtomCount} loaded — using offline estimate).`);
+    } else {
+      const urls =
+        typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
+          ? ['/api/chemistry/simulate', 'http://127.0.0.1:8000/api/chemistry/simulate']
+          : ['/api/chemistry/simulate'];
 
-    for (const url of urls) {
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = controller ? setTimeout(() => controller.abort(), 35000) : null;
-      try {
-        const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller?.signal, body: payload });
-        if (timer) clearTimeout(timer);
-        if (r.ok) {
-          const data = await r.json();
-          if (data?.converged && typeof data.total_energy === 'number') {
-            backendMeta = data;
-            setBackendSimMeta(data);
-            targetFci = data.exact_total_energy ?? data.casci_energy_ha;
+      for (const url of urls) {
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), 35000) : null;
+        try {
+          const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: controller?.signal, body: payload });
+          if (timer) clearTimeout(timer);
+          if (r.ok) {
+            const data = await r.json();
+            if (data?.converged && typeof data.total_energy === 'number') {
+              backendMeta = data;
+              setBackendSimMeta(data);
+              setBackendSimError(null);
+              targetFci = data.exact_total_energy ?? data.casci_energy_ha;
+              break;
+            }
+          } else {
+            const errJson = await r.json().catch(() => null);
+            const msg = errJson?.detail || `HTTP ${r.status}`;
+            setBackendSimError(String(msg).slice(0, 140));
+            if (r.status === 400 || r.status === 422) break;
+          }
+        } catch (err) {
+          if (timer) clearTimeout(timer);
+          if (err?.name === 'AbortError') {
+            setBackendSimError('PySCF simulation timed out (35s) — using offline estimate.');
             break;
           }
-        } else {
-          setBackendSimError((await r.text().catch(() => `HTTP ${r.status}`)).slice(0, 140));
+          setBackendSimError(err?.message || 'Backend unreachable');
         }
-      } catch (err) {
-        if (timer) clearTimeout(timer);
-        setBackendSimError(err?.message || 'Backend unreachable');
       }
     }
 
@@ -572,6 +605,44 @@ export default function ChemistryLabPage({ session }) {
     setFrameIdx(0);
     setIsPlayingFrames(false);
     setIsVibPlaying(false);
+    // Check atom cap before firing auto-orbitals fetch
+    if ((nextMol.atoms || []).length > 36) {
+      const reqId = ++orbReqIdRef.current;
+      setOrbitalsBusy(false);
+      fetchOrbitals({
+        atoms: nextMol.atoms || [],
+        preset: presetKeyForApi(nextMol) || String(nextMol?.id || 'custom'),
+        basis: basisSet.toLowerCase(),
+        charge: netCharge,
+        spin: Math.max(0, spinMultiplicity - 1),
+        method: hfMethod,
+      }).then((data) => {
+        if (reqId === orbReqIdRef.current && data) setOrbitalsData(data);
+      }).catch(() => {});
+      return;
+    }
+    // Immediately fetch real PySCF orbitals for the newly selected molecule
+    const reqId = ++orbReqIdRef.current;
+    setOrbitalsBusy(true);
+    fetchOrbitals({
+      atoms: nextMol.atoms || [],
+      atoms_xyz: atomsPayloadXyz(nextMol),
+      preset: presetKeyForApi(nextMol) || String(nextMol?.id || 'H2O'),
+      basis: basisSet.toLowerCase(),
+      charge: netCharge,
+      spin: Math.max(0, spinMultiplicity - 1),
+      method: hfMethod,
+    }).then((data) => {
+      if (reqId !== orbReqIdRef.current || !data) return;
+      setOrbitalsData(data);
+      setOrbitalsBusy(false);
+      if (typeof data.homo_index === 'number' && data.homo_index >= 0) {
+        setSelectedMoIdx(data.homo_index);
+        setSurfaceConfig((sc) => ({ ...sc, moIndex: data.homo_index }));
+      }
+    }).catch(() => {
+      if (reqId === orbReqIdRef.current) setOrbitalsBusy(false);
+    });
   };
 
   const handleParseSmiles = () => {
@@ -742,12 +813,32 @@ export default function ChemistryLabPage({ session }) {
 
   const exactFciRef = backendSimMeta?.exact_total_energy ?? workflowResult?.energies?.baselines?.exactFci_Ha ?? mol.fciGroundEnergy_Ha ?? 0;
   const activeGroundEnergy = backendSimMeta?.total_energy ?? liveEnergy ?? workflowResult?.energies?.vqeGround_Ha ?? exactFciRef;
+  const activeBasisRaw = String(backendSimMeta?.basis || orbitalsData?.basis || basisSet || 'sto3g').toUpperCase();
+  const displayBasisLabel = activeBasisRaw === 'STO3G' ? 'STO-3G' : activeBasisRaw === '631G' ? '6-31G' : activeBasisRaw;
+  const activeMethodLabel = orbitalsData?.method || 'HF';
+  const activeCasNotation = backendSimMeta?.cas_notation || activeSpaceInfo.casNotation;
+  const activeQubits = backendSimMeta?.num_qubits ?? activeSpaceInfo.activeQubits;
+  const fallbackMapperDisplay = fermionMapper === 'bravyi_kitaev'
+    ? 'Bravyi-Kitaev'
+    : fermionMapper === 'parity'
+      ? (qubitTapering ? 'Parity + Z2 reduction' : 'Parity')
+      : 'Jordan–Wigner';
+  const activeMapperLabel = backendSimMeta?.mapper || fallbackMapperDisplay;
+  const activeHfEnergy = backendSimMeta?.hf_energy_ha ?? orbitalsData?.total_energy ?? null;
+  const deltaECorrMHa = backendSimMeta && typeof activeHfEnergy === 'number'
+    ? (backendSimMeta.total_energy - activeHfEnergy) * 1000
+    : null;
   const activeDipole = orbitalsData?.dipole_debye ?? (
     typeof backendSimMeta?.dipole_debye === 'number'
       ? { x: 0, y: 0, z: backendSimMeta.dipole_debye, total: backendSimMeta.dipole_debye }
       : { x: 0, y: 0, z: Number(mol.dipole_Debye || 0), total: Number(mol.dipole_Debye || 0) }
   );
   const activeGapEv = orbitalsData?.homo_lumo_gap_ev ?? backendSimMeta?.homo_lumo_gap_ev ?? workflowResult?.properties?.homoLumoGap_eV ?? mol.homoLumoGap_eV;
+  const hasLiveGap = Boolean((orbitalsData && !orbitalsData.browser_fallback) || backendSimMeta?.homo_lumo_gap_ev !== undefined);
+  const gapLabel = hasLiveGap ? `${activeMethodLabel}/${displayBasisLabel} orbital gap` : 'Est. gap (offline)';
+  const gapTooltip = hasLiveGap
+    ? 'Koopmans HOMO–LUMO gap; typically larger than the experimental optical gap'
+    : 'Offline preset estimate while live PySCF orbitals are unavailable or loading';
   const isChemAcc = backendSimMeta ? Boolean(backendSimMeta.chemical_accuracy_achieved) : false;
   const isLiveBackend = Boolean(backendSimMeta || (orbitalsData && !orbitalsData.browser_fallback));
   const hasExplicitHydrogens = displayAtoms.some((a) => String(a.element || '').toUpperCase() === 'H');
@@ -757,11 +848,20 @@ export default function ChemistryLabPage({ session }) {
     }
     return cc;
   }).filter(Boolean);
-  const optLimitNote = displayAtoms.length > 24
-    ? `Interactive PySCF optimization limit is 24 atoms (${displayAtoms.length} loaded — will use force-field fallback).`
-    : displayAtoms.length > 8
-      ? `PySCF analytical Hessian IR limit is 8 atoms (${displayAtoms.length} loaded); BFGS optimization supports up to 24 atoms.`
-      : null;
+  const optLimitNote = displayAtoms.length > 36
+    ? `PySCF SCF cap: 36 atoms (offline estimate)`
+    : displayAtoms.length > 24
+      ? `Opt cap: 24 atoms (FF fallback)`
+      : displayAtoms.length > 8
+        ? `IR cap: 8 atoms · BFGS ≤ 24`
+        : null;
+  const optLimitTooltip = displayAtoms.length > 36
+    ? `Full PySCF SCF/VQE/orbitals are capped at 36 atoms (${displayAtoms.length} loaded). Use a smaller fragment or Track B.3 Docking for large ligands.`
+    : displayAtoms.length > 24
+      ? `Interactive PySCF optimization limit is 24 atoms (${displayAtoms.length} loaded — will use force-field fallback).`
+      : displayAtoms.length > 8
+        ? `PySCF analytical Hessian IR limit is 8 atoms (${displayAtoms.length} loaded); BFGS optimization supports up to 24 atoms.`
+        : '';
 
   const activeVibMode = freqResult?.modes?.[selectedModeIdx] || null;
 
@@ -855,36 +955,46 @@ export default function ChemistryLabPage({ session }) {
 
           {/* Calculation Status Strip */}
           <div className="chem-ide-statusbar">
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
-              <span className={`chem-ide-pill ${isLiveBackend ? 'live' : 'fallback'}`}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '6px 10px', flexWrap: 'wrap', minWidth: 0 }}>
+              <span className={`chem-ide-pill ${isLiveBackend ? 'live' : orbitalsBusy ? 'running' : 'fallback'}`}>
                 {backendSimMeta
                   ? 'PySCF · Qiskit Nature'
                   : orbitalsData && !orbitalsData.browser_fallback
                     ? `PySCF · ${orbitalsData.method}`
-                    : 'Offline Estimate'}
+                    : orbitalsBusy
+                      ? 'Computing PySCF…'
+                      : 'Offline Estimate'}
               </span>
-              <span className="chem-ide-mono" style={{ color: '#0f172a' }}>
-                <strong>{mol.formula || mol.name}</strong> · {displayAtoms.length} atoms · {basisSet} · {backendSimMeta?.cas_notation || activeSpaceInfo.casNotation} ({backendSimMeta?.num_qubits ?? activeSpaceInfo.activeQubits} qubits)
+              <span className="chem-ide-mono" style={{ color: '#0f172a', whiteSpace: 'nowrap' }}>
+                <strong>{mol.formula || mol.name}</strong> · {displayAtoms.length} atoms · {displayBasisLabel} · {activeCasNotation} · {activeQubits} qubits ({activeMapperLabel})
               </span>
               {backendSimMeta ? (
                 <span className="chem-ide-mono" style={{ color: '#475569' }}>
-                  E_total = <strong style={{ color: '#047857' }}>{backendSimMeta.total_energy.toFixed(6)} Ha</strong>
+                  E_VQE ({activeCasNotation}) = <strong style={{ color: '#047857' }}>{backendSimMeta.total_energy.toFixed(6)} Ha</strong>
+                  {' · '}Ref FCI = <strong style={{ color: '#0f172a' }}>{backendSimMeta.exact_total_energy.toFixed(6)} Ha</strong>
+                  {deltaECorrMHa !== null && (
+                    <>
+                      {' · '}ΔE_corr = <strong style={{ color: deltaECorrMHa <= 0 ? '#0369a1' : '#b45309' }}>{deltaECorrMHa.toFixed(2)} mHa</strong>
+                    </>
+                  )}
                 </span>
               ) : orbitalsData && !orbitalsData.browser_fallback ? (
-                <span className="chem-ide-mono" style={{ color: '#475569' }}>
+                <span className="chem-ide-mono" style={{ color: '#475569', whiteSpace: 'nowrap' }}>
                   E({orbitalsData.method}) = <strong style={{ color: '#0f172a' }}>{orbitalsData.total_energy.toFixed(6)} Ha</strong>
                 </span>
               ) : backendSimError ? (
-                <span style={{ color: '#b45309' }}>Backend unavailable: {backendSimError}</span>
+                <span style={{ color: '#b45309' }}>{backendSimError}</span>
               ) : isSimulating ? (
                 <span style={{ color: '#1d4ed8' }}>Stage: {simPhase}</span>
               ) : optLimitNote ? (
-                <span style={{ color: '#b45309' }}>{optLimitNote}</span>
+                <span style={{ color: '#b45309', whiteSpace: 'nowrap', fontSize: '10.5px', cursor: 'help' }} title={optLimitTooltip}>{optLimitNote}</span>
               ) : null}
             </div>
-            <div className="chem-ide-mono" style={{ display: 'flex', alignItems: 'center', gap: '14px', color: '#475569' }}>
-              <span>Gap: <strong style={{ color: '#0f172a' }}>{activeGapEv !== undefined ? `${Number(activeGapEv).toFixed(2)} eV` : '—'}</strong></span>
-              <span>Dipole: <strong style={{ color: '#0f172a' }}>{activeDipole?.total !== undefined ? `${Number(activeDipole.total).toFixed(2)} D` : '—'}</strong></span>
+            <div className="chem-ide-mono" style={{ display: 'flex', alignItems: 'center', gap: '12px', color: '#475569', whiteSpace: 'nowrap', flexShrink: 0 }}>
+              <span title={gapTooltip} style={{ cursor: 'help', borderBottom: '1px dotted #94a3b8' }}>
+                {gapLabel}: <strong style={{ color: '#0f172a' }}>{orbitalsBusy && !hasLiveGap ? '…' : activeGapEv !== undefined ? `${Number(activeGapEv).toFixed(2)} eV` : '—'}</strong>
+              </span>
+              <span>Dipole: <strong style={{ color: '#0f172a' }}>{orbitalsBusy && !hasLiveGap ? '…' : activeDipole?.total !== undefined ? `${Number(activeDipole.total).toFixed(2)} D` : '—'}</strong></span>
             </div>
           </div>
 
@@ -1234,7 +1344,14 @@ export default function ChemistryLabPage({ session }) {
                           </tr>
                         </thead>
                         <tbody>
-                          {[...orbitalsData.mo_table].reverse().map((m) => {
+                          {(() => {
+                            const full = orbitalsData.mo_table;
+                            const hIdx = typeof orbitalsData.homo_index === 'number' ? orbitalsData.homo_index : Math.floor(full.length / 2);
+                            const slice = full.length > 40
+                              ? full.filter((m) => m.index >= hIdx - 12 && m.index <= hIdx + 12)
+                              : full;
+                            return [...slice].reverse();
+                          })().map((m) => {
                             const isSel = selectedMoIdx === m.index && (orbitalsData.method !== 'UHF' || m.spin === surfaceConfig.spinChannel);
                             const cls = `clickable ${isSel ? 'selected' : ''} ${m.label === 'HOMO' ? 'homo' : m.label === 'LUMO' ? 'lumo' : ''}`;
                             return (
@@ -1301,11 +1418,12 @@ export default function ChemistryLabPage({ session }) {
                     <div className="chem-ide-section-hd"><span>Energy Components</span></div>
                     <table className="chem-ide-table">
                       <tbody>
-                        <tr><td style={{ color: '#475569' }}>Electronic</td><td style={{ textAlign: 'right' }}>{backendSimMeta ? `${backendSimMeta.electronic_energy.toFixed(6)} Ha` : (orbitalsData && orbitalsData.electronic_energy !== 0) ? `${orbitalsData.electronic_energy.toFixed(6)} Ha` : '—'}</td></tr>
-                        <tr><td style={{ color: '#475569' }}>Nuclear repulsion</td><td style={{ textAlign: 'right' }}>{backendSimMeta ? `${backendSimMeta.nuclear_repulsion_energy.toFixed(6)} Ha` : (orbitalsData && orbitalsData.nuclear_repulsion_energy !== 0) ? `${orbitalsData.nuclear_repulsion_energy.toFixed(6)} Ha` : '—'}</td></tr>
-                        <tr><td style={{ color: '#475569' }}>Frozen core</td><td style={{ textAlign: 'right' }}>{backendSimMeta ? `${backendSimMeta.frozen_core_energy.toFixed(6)} Ha` : '0.000000 Ha'}</td></tr>
-                        <tr><td style={{ color: '#047857', fontWeight: 700 }}>Total</td><td style={{ textAlign: 'right', color: '#047857', fontWeight: 700 }}>{displayEnergy(activeGroundEnergy)}</td></tr>
-                        <tr><td style={{ color: '#475569' }}>HOMO–LUMO gap</td><td style={{ textAlign: 'right' }}>{activeGapEv !== undefined ? `${Number(activeGapEv).toFixed(3)} eV` : '—'}</td></tr>
+                        <tr><td style={{ color: '#475569' }}>Active space</td><td style={{ textAlign: 'right', color: '#0f172a', fontWeight: 600 }}>{activeCasNotation} · {activeQubits} qubits ({activeMapperLabel})</td></tr>
+                        <tr><td style={{ color: '#475569' }}>Electronic (E_el)</td><td style={{ textAlign: 'right' }}>{backendSimMeta ? `${backendSimMeta.electronic_energy.toFixed(6)} Ha` : (orbitalsData && orbitalsData.electronic_energy !== 0) ? `${orbitalsData.electronic_energy.toFixed(6)} Ha` : '—'}</td></tr>
+                        <tr><td style={{ color: '#475569' }}>Nuclear repulsion (E_nuc)</td><td style={{ textAlign: 'right' }}>{backendSimMeta ? `${backendSimMeta.nuclear_repulsion_energy.toFixed(6)} Ha` : (orbitalsData && orbitalsData.nuclear_repulsion_energy !== 0) ? `${orbitalsData.nuclear_repulsion_energy.toFixed(6)} Ha` : '—'}</td></tr>
+                        <tr><td style={{ color: '#475569' }}>Frozen core (E_core)</td><td style={{ textAlign: 'right' }}>{backendSimMeta ? `${backendSimMeta.frozen_core_energy.toFixed(6)} Ha` : '0.000000 Ha'}</td></tr>
+                        <tr><td style={{ color: '#047857', fontWeight: 700 }}>E_total (E_el+E_nuc+E_core)</td><td style={{ textAlign: 'right', color: '#047857', fontWeight: 700 }}>{displayEnergy(activeGroundEnergy)}</td></tr>
+                        <tr><td style={{ color: '#475569', cursor: 'help' }} title={gapTooltip}>{gapLabel}</td><td style={{ textAlign: 'right' }} title={gapTooltip}>{activeGapEv !== undefined ? `${Number(activeGapEv).toFixed(3)} eV` : '—'}</td></tr>
                         <tr><td style={{ color: '#475569' }}>Dipole (x, y, z)</td><td style={{ textAlign: 'right', fontSize: '9.5px' }}>{activeDipole ? `${Number(activeDipole.x).toFixed(2)}, ${Number(activeDipole.y).toFixed(2)}, ${Number(activeDipole.z).toFixed(2)} D` : '—'}</td></tr>
                         <tr><td style={{ color: '#475569' }}>Dipole magnitude</td><td style={{ textAlign: 'right', color: '#1d4ed8', fontWeight: 600 }}>{activeDipole?.total !== undefined ? `${Number(activeDipole.total).toFixed(3)} D` : '—'}</td></tr>
                       </tbody>
@@ -1318,14 +1436,16 @@ export default function ChemistryLabPage({ session }) {
                       const exactVal = backendSimMeta?.exact_total_energy ?? exactFciRef;
                       const hfVal = backendSimMeta?.hf_energy_ha ?? calculateHfEnergy(mol, bondLength, simOptsMemo);
                       const dftVal = backendSimMeta?.dft_energy_ha ?? (exactVal + 0.34 * (hfVal - exactVal));
+                      const corrMHa = (activeGroundEnergy - hfVal) * 1000;
                       return (
                         <table className="chem-ide-table">
-                          <thead><tr><th>Method</th><th>Energy</th><th>Error (mHa)</th></tr></thead>
+                          <thead><tr><th>Method</th><th>Energy</th><th>vs. FCI (mHa)</th></tr></thead>
                           <tbody>
-                            <tr><td style={{ color: '#1d4ed8', fontWeight: 600 }}>VQE</td><td>{displayEnergy(activeGroundEnergy)}</td><td>{(Math.abs(activeGroundEnergy - exactVal) * 1000).toFixed(2)}</td></tr>
-                            <tr><td>Exact FCI</td><td>{displayEnergy(exactVal)}</td><td>0.00</td></tr>
-                            <tr><td style={{ color: '#475569' }}>Hartree–Fock</td><td>{displayEnergy(hfVal)}</td><td style={{ color: '#b45309' }}>{((hfVal - exactVal) * 1000).toFixed(1)}</td></tr>
-                            <tr><td style={{ color: '#475569' }}>DFT</td><td>{displayEnergy(dftVal)}</td><td style={{ color: '#b45309' }}>{((dftVal - exactVal) * 1000).toFixed(1)}</td></tr>
+                            <tr><td style={{ color: '#1d4ed8', fontWeight: 600 }}>E_VQE ({activeCasNotation})</td><td>{displayEnergy(activeGroundEnergy)}</td><td>{(Math.abs(activeGroundEnergy - exactVal) * 1000).toFixed(2)}</td></tr>
+                            <tr><td>Ref FCI ({activeCasNotation})</td><td>{displayEnergy(exactVal)}</td><td>0.00</td></tr>
+                            <tr><td style={{ color: '#475569' }}>Hartree–Fock ({displayBasisLabel})</td><td>{displayEnergy(hfVal)}</td><td style={{ color: '#b45309' }}>{((hfVal - exactVal) * 1000).toFixed(1)}</td></tr>
+                            <tr><td style={{ color: '#0369a1', fontWeight: 600 }}>ΔE_corr (VQE − HF)</td><td colSpan={2} style={{ textAlign: 'right', color: corrMHa <= 0 ? '#0369a1' : '#b45309', fontWeight: 600 }}>{corrMHa.toFixed(2)} mHa {corrMHa < 0 ? 'recovered' : ''}</td></tr>
+                            <tr><td style={{ color: '#475569' }}>DFT (est.)</td><td>{displayEnergy(dftVal)}</td><td style={{ color: '#b45309' }}>{((dftVal - exactVal) * 1000).toFixed(1)}</td></tr>
                           </tbody>
                         </table>
                       );
@@ -1477,10 +1597,14 @@ export default function ChemistryLabPage({ session }) {
                       </select>
                       <span className="chem-ide-form-label">Optimizer</span>
                       <select className="chem-ide-select" value={optimizer} onChange={(e) => setOptimizer(e.target.value)}>
-                        <option value="SLSQP">SLSQP</option>
-                        <option value="COBYLA">COBYLA</option>
+                        <option value="SLSQP">SLSQP (noiseless)</option>
+                        <option value="COBYLA">COBYLA (shot/noise-safe)</option>
+                        <option value="SPSA">SPSA (shot/noise-safe)</option>
                         <option value="Adam">Adam</option>
                       </select>
+                      <span style={{ gridColumn: '1 / -1', fontSize: '9.5px', color: '#64748b', lineHeight: 1.35, marginTop: '-2px' }}>
+                        <em>SLSQP:</em> Best for noiseless statevector simulators; use <strong>COBYLA</strong> or <strong>SPSA</strong> for shot-based/noisy runs.
+                      </span>
                       <span className="chem-ide-form-label">Simulator</span>
                       <select className="chem-ide-select" value={hardwareBackend} onChange={(e) => setHardwareBackend(e.target.value)}>
                         <option value="gpu_mps">Statevector</option>

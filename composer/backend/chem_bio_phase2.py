@@ -17,7 +17,7 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 from scipy.optimize import minimize
 
-from ingest.parsers.chem_bio_parser import parse_chem_bio_bytes, parse_fasta_text
+from ingest.parsers.chem_bio_parser import parse_chem_bio_bytes, parse_fasta_text, parse_sdf_records
 
 # ---------------------------------------------------------------------------
 # Shared Helpers: OpenQASM QAOA Export & Exact QAOA Statevector Engine
@@ -246,17 +246,88 @@ DEFAULT_LIGANDS: List[Dict[str, Any]] = [
 ]
 
 
+_SOLVENT_RESNAMES = {"HOH", "WAT", "TIP", "DOD", "SO4", "PO4", "CL", "NA", "MG", "K", "ZN", "CA", "MN", "FE"}
+
+# 12 diverse 3D rotations (yaw Z + pitch X/Y combinations) for genuine rigid-body docking search
+_DOCKING_ORIENTATIONS: List[Tuple[float, float, float]] = [
+    (0.0, 0.0, 0.0),
+    (0.0, 0.0, 0.5 * math.pi),
+    (0.0, 0.0, math.pi),
+    (0.0, 0.0, 1.5 * math.pi),
+    (0.5 * math.pi, 0.0, 0.0),
+    (-0.5 * math.pi, 0.0, 0.0),
+    (0.0, 0.5 * math.pi, 0.0),
+    (0.0, -0.5 * math.pi, 0.0),
+    (0.5 * math.pi, 0.0, 0.5 * math.pi),
+    (0.5 * math.pi, 0.0, math.pi),
+    (0.0, 0.5 * math.pi, 0.5 * math.pi),
+    (math.pi, 0.0, 0.25 * math.pi),
+]
+
+
+def _rotate_3d(atoms: List[Dict[str, Any]], rx: float, ry: float, rz: float) -> List[Dict[str, Any]]:
+    cx, sx = math.cos(rx), math.sin(rx)
+    cy, sy = math.cos(ry), math.sin(ry)
+    cz, sz = math.cos(rz), math.sin(rz)
+    out = []
+    for a in atoms:
+        x, y, z = float(a["x"]), float(a["y"]), float(a["z"])
+        # Rx
+        y, z = y * cx - z * sx, y * sx + z * cx
+        # Ry
+        x, z = x * cy + z * sy, -x * sy + z * cy
+        # Rz
+        x, y = x * cz - y * sz, x * sz + y * cz
+        out.append({**a, "x": x, "y": y, "z": z})
+    return out
+
+
+def _extract_binding_pocket(raw_atoms: List[Dict[str, Any]], max_atoms: int = 36) -> Tuple[List[Dict[str, Any]], str]:
+    """Extract active-site pocket around co-crystallized HETATM ligand when present."""
+    het_atoms = [
+        a for a in raw_atoms
+        if a.get("record_type") == "HETATM" and a.get("resname", "").upper() not in _SOLVENT_RESNAMES
+    ]
+    prot_atoms = [a for a in raw_atoms if a.get("record_type") != "HETATM"]
+    if het_atoms and prot_atoms:
+        # Center on dominant HETATM ligand cluster centroid
+        cx = sum(a["x"] for a in het_atoms) / len(het_atoms)
+        cy = sum(a["y"] for a in het_atoms) / len(het_atoms)
+        cz = sum(a["z"] for a in het_atoms) / len(het_atoms)
+        scored = sorted(
+            prot_atoms,
+            key=lambda a: (a["x"] - cx) ** 2 + (a["y"] - cy) ** 2 + (a["z"] - cz) ** 2,
+        )
+        # Keep polar/shell residues within 7.5 A (capped at max_atoms)
+        shell = [a for a in scored if math.sqrt((a["x"] - cx) ** 2 + (a["y"] - cy) ** 2 + (a["z"] - cz) ** 2) <= 7.5]
+        chosen = shell[:max_atoms] if len(shell) >= 6 else scored[:max_atoms]
+        lig_res = het_atoms[0].get("resname", "LIG")
+        return chosen, f"Uploaded PDB Pocket (around {lig_res}, {len(chosen)} atoms)"
+
+    pool = prot_atoms if prot_atoms else raw_atoms
+    if len(pool) <= max_atoms:
+        return pool, f"Uploaded PDB Pocket ({len(pool)} atoms)"
+    # Pick atoms closest to geometric centroid so the docking cavity is representative
+    cx = sum(a["x"] for a in pool) / len(pool)
+    cy = sum(a["y"] for a in pool) / len(pool)
+    cz = sum(a["z"] for a in pool) / len(pool)
+    ordered = sorted(pool, key=lambda a: (a["x"] - cx) ** 2 + (a["y"] - cy) ** 2 + (a["z"] - cz) ** 2)
+    chosen = ordered[:max_atoms]
+    return chosen, f"Uploaded PDB Cavity ({len(chosen)}/{len(pool)} atoms)"
+
+
 def _score_pose(
     pocket_atoms: List[Dict[str, Any]],
     lig_atoms: List[Dict[str, Any]],
     offset: Tuple[float, float, float],
     dielectric: float = 4.0,
-) -> Dict[str, float]:
+) -> Dict[str, Any]:
     dx0, dy0, dz0 = offset
     e_lj = 0.0
     e_elec = 0.0
     min_dist = 999.0
     hbonds = 0
+    hbond_pairs: List[Dict[str, Any]] = []
     efield = np.zeros(3, dtype=np.float64)
     k_coul = 332.0637 / max(1.0, dielectric)
 
@@ -267,10 +338,37 @@ def _score_pose(
     l_raw_q = [_ELEMENT_PARAMS.get(a["element"].upper(), _ELEMENT_PARAMS["C"])[2] for a in lig_atoms]
     l_mean_q = sum(l_raw_q) / max(1, len(l_raw_q))
 
+    # Precompute which H atoms on pocket/ligand are actually polar (covalently bonded to N, O, or F)
+    polar_set = {"N", "O", "F"}
+
+    def _polar_h_indices(atom_list: List[Dict[str, Any]], offset_xyz: Tuple[float, float, float] = (0.0, 0.0, 0.0)) -> set:
+        ox, oy, oz = offset_xyz
+        polar_h = set()
+        for hi, ha in enumerate(atom_list):
+            if ha["element"].upper() != "H":
+                continue
+            hx, hy, hz = float(ha["x"]) + ox, float(ha["y"]) + oy, float(ha["z"]) + oz
+            for di, da in enumerate(atom_list):
+                if di == hi or da["element"].upper() not in polar_set:
+                    continue
+                d_hd = math.sqrt(
+                    (hx - (float(da["x"]) + ox)) ** 2
+                    + (hy - (float(da["y"]) + oy)) ** 2
+                    + (hz - (float(da["z"]) + oz)) ** 2
+                )
+                if d_hd <= 1.25:
+                    polar_h.add(hi)
+                    break
+        return polar_h
+
+    pocket_polar_h = _polar_h_indices(pocket_atoms)
+    lig_polar_h = _polar_h_indices(lig_atoms)
+
     for pi, pa in enumerate(pocket_atoms):
         ep = _ELEMENT_PARAMS.get(pa["element"].upper(), _ELEMENT_PARAMS["C"])
         pq = p_raw_q[pi] - p_mean_q
         px, py, pz = float(pa["x"]), float(pa["y"]), float(pa["z"])
+        p_el = pa["element"].upper()
         # Pocket electric field at ligand centroid (e / A^2)
         rv = lig_centroid - np.array([px, py, pz])
         r2_c = max(2.25, float(np.dot(rv, rv)))
@@ -279,32 +377,54 @@ def _score_pose(
         for li, la in enumerate(lig_atoms):
             el = _ELEMENT_PARAMS.get(la["element"].upper(), _ELEMENT_PARAMS["C"])
             lq = l_raw_q[li] - l_mean_q
-            rx = (float(la["x"]) + dx0) - px
-            ry = (float(la["y"]) + dy0) - py
-            rz = (float(la["z"]) + dz0) - pz
+            l_el = la["element"].upper()
+            lx = float(la["x"]) + dx0
+            ly = float(la["y"]) + dy0
+            lz = float(la["z"]) + dz0
+            rx = lx - px
+            ry = ly - py
+            rz = lz - pz
             r = math.sqrt(rx * rx + ry * ry + rz * rz)
             min_dist = min(min_dist, r)
-            r_eff = max(1.75, r)
+            r_eff = max(1.65, r)
             sig = 0.5 * (ep[0] + el[0])
             eps = math.sqrt(ep[1] * el[1])
             sr = sig / r_eff
             sr6 = sr ** 6
-            e_lj += min(12.0, 4.0 * eps * (sr6 * sr6 - sr6))
+            lj_pair = 4.0 * eps * (sr6 * sr6 - sr6)
+            # Cap extreme steric spikes while still penalizing real overlaps strongly
+            e_lj += min(18.0, lj_pair)
             e_elec += k_coul * pq * lq / r_eff
-            if 2.2 <= r <= 3.5 and pa["element"].upper() in ("O", "N") and la["element"].upper() in ("O", "N", "H"):
+            # Strict polar H-bond: N/O/F <-> N/O/F (<= 3.5 A) OR polar-bonded H <-> N/O/F (<= 2.5 A)
+            is_heavy_hb = p_el in polar_set and l_el in polar_set and 2.1 <= r <= 3.5
+            is_polar_h_hb = (
+                (pi in pocket_polar_h and l_el in polar_set and 1.3 <= r <= 2.5)
+                or (li in lig_polar_h and p_el in polar_set and 1.3 <= r <= 2.5)
+            )
+            if is_heavy_hb or is_polar_h_hb:
                 hbonds += 1
+                if len(hbond_pairs) < 8:
+                    hbond_pairs.append({
+                        "px": round(px, 2), "py": round(py, 2),
+                        "lx": round(lx, 2), "ly": round(ly, 2),
+                        "dist_a": round(r, 2),
+                    })
 
     # Electronic polarization stabilization: ΔE_pol = -0.5 * α_lig * |E_pocket|^2 (scaled to kcal/mol)
     alpha_lig = sum(_ELEMENT_PARAMS.get(a["element"].upper(), _ELEMENT_PARAMS["C"])[3] for a in lig_atoms)
     e_field_sq = float(np.dot(efield, efield))
     e_pol = -0.5 * alpha_lig * e_field_sq * 332.0637 / (dielectric * dielectric)
+    # Mild H-bond directional stabilization bonus so polar complementarity ranks realistically
+    e_hbond = -0.45 * min(hbonds, 6)
     return {
         "e_lj": e_lj,
         "e_elec": e_elec,
-        "e_mm": e_lj + e_elec,
+        "e_hbond": e_hbond,
+        "e_mm": e_lj + e_elec + e_hbond,
         "e_pol_base": e_pol,
         "min_dist": min_dist,
         "hbonds": hbonds,
+        "hbond_pairs": hbond_pairs,
         "efield_norm": math.sqrt(e_field_sq),
     }
 
@@ -361,35 +481,60 @@ def run_qmmm_docking_lab(
     pocket_atoms = POCKET_PRESETS[p_key]["atoms"]
     pocket_label = POCKET_PRESETS[p_key]["label"]
     used_custom_pdb = False
+    parse_warnings: List[str] = []
 
     if custom_pdb_text and custom_pdb_text.strip():
         try:
             parsed_p = parse_chem_bio_bytes("pocket.pdb", custom_pdb_text.encode("utf-8"))
             if parsed_p.get("atoms"):
-                pocket_atoms = parsed_p["atoms"][:36]
-                pocket_label = "Uploaded PDB Pocket"
+                pocket_atoms, pocket_label = _extract_binding_pocket(parsed_p["atoms"], max_atoms=36)
                 used_custom_pdb = True
-        except Exception:
+            else:
+                parse_warnings.append("Uploaded PDB contained 0 ATOM/HETATM coordinate records — using preset pocket.")
+        except Exception as exc:
             used_custom_pdb = False
+            parse_warnings.append(f"Failed to parse uploaded PDB ({exc}) — using preset pocket.")
 
-    # Center pocket centroid at origin for deterministic grid search
+    # Center pocket centroid at origin for deterministic 3D grid search
     p_cent = np.mean([[a["x"], a["y"], a["z"]] for a in pocket_atoms], axis=0)
-    pocket_centered = [{**a, "x": round(a["x"] - float(p_cent[0]), 3), "y": round(a["y"] - float(p_cent[1]), 3), "z": round(a["z"] - float(p_cent[2]), 3)} for a in pocket_atoms]
+    pocket_centered = [
+        {**a, "x": round(a["x"] - float(p_cent[0]), 3), "y": round(a["y"] - float(p_cent[1]), 3), "z": round(a["z"] - float(p_cent[2]), 3)}
+        for a in pocket_atoms
+    ]
 
     ligands = list(DEFAULT_LIGANDS)
     used_custom_lig = False
+    uploaded_ligand_names: List[str] = []
     if custom_ligand_text and custom_ligand_text.strip():
+        fname = custom_ligand_filename or "uploaded_ligand.xyz"
+        lower_f = fname.lower()
+        stem_name = "".join(ch if (ch.isalnum() or ch in "._-") else "_" for ch in fname.rsplit(".", 1)[0]).strip("_") or "Uploaded_Ligand"
         try:
-            parsed_l = parse_chem_bio_bytes(custom_ligand_filename or "ligand.xyz", custom_ligand_text.encode("utf-8"))
-            if parsed_l.get("atoms"):
-                lig_c = np.mean([[a["x"], a["y"], a["z"]] for a in parsed_l["atoms"]], axis=0)
-                c_atoms = [{**a, "x": a["x"] - float(lig_c[0]), "y": a["y"] - float(lig_c[1]), "z": a["z"] - float(lig_c[2])} for a in parsed_l["atoms"][:18]]
-                ligands = [{"name": "Uploaded_Ligand", "atoms": c_atoms}] + ligands
+            added_ligs: List[Dict[str, Any]] = []
+            if lower_f.endswith((".sdf", ".mol")):
+                recs = parse_sdf_records(fname, custom_ligand_text, max_records=6)
+                for r in recs:
+                    if r.get("atoms"):
+                        added_ligs.append({"name": r["name"], "atoms": r["atoms"][:28], "is_uploaded": True})
+            else:
+                parsed_l = parse_chem_bio_bytes(fname, custom_ligand_text.encode("utf-8"))
+                if parsed_l.get("atoms"):
+                    added_ligs.append({"name": stem_name, "atoms": parsed_l["atoms"][:28], "is_uploaded": True})
+            if added_ligs:
+                existing_names = {l["name"] for l in added_ligs}
+                ligands = added_ligs + [l for l in ligands if l["name"] not in existing_names]
+                uploaded_ligand_names = [l["name"] for l in added_ligs]
                 used_custom_lig = True
-        except Exception:
+            else:
+                parse_warnings.append(f"Uploaded ligand '{fname}' yielded 0 valid atomic coordinates — check file format (.xyz/.mol/.sdf).")
+        except Exception as exc:
             used_custom_lig = False
+            parse_warnings.append(f"Failed to parse uploaded ligand '{fname}': {exc}")
 
-    grid_offsets = [(dx, dy, dz) for dx in (-0.9, 0.0, 0.9) for dy in (-0.9, 0.0, 0.9) for dz in (-0.6, 0.6)]
+    # Adaptive 3D translational grid (27 points) × 12 3D orientations = 324 poses per ligand
+    p_radius = float(np.max(np.linalg.norm([[a["x"], a["y"], a["z"]] for a in pocket_centered], axis=1))) if pocket_centered else 4.0
+    step = max(0.7, min(1.4, p_radius * 0.22))
+    grid_offsets = [(dx, dy, dz) for dx in (-step, 0.0, step) for dy in (-step, 0.0, step) for dz in (-0.65 * step, 0.0, 0.65 * step)]
     ranked: List[Dict[str, Any]] = []
     pyscf_used_count = 0
 
@@ -399,9 +544,8 @@ def run_qmmm_docking_lab(
         best_pose = None
         best_off = (0.0, 0.0, 0.0)
         best_atoms = centered_lig
-        for ang in (0.0, 0.5 * math.pi, math.pi, 1.5 * math.pi):
-            ca, sa = math.cos(ang), math.sin(ang)
-            rot_lig = [{**a, "x": a["x"] * ca - a["y"] * sa, "y": a["x"] * sa + a["y"] * ca} for a in centered_lig]
+        for rx, ry, rz in _DOCKING_ORIENTATIONS:
+            rot_lig = _rotate_3d(centered_lig, rx, ry, rz)
             for off in grid_offsets:
                 sc = _score_pose(pocket_centered, rot_lig, off, dielectric=dielectric)
                 if best_pose is None or sc["e_mm"] < best_pose["e_mm"]:
@@ -416,10 +560,12 @@ def run_qmmm_docking_lab(
         dg_qmmm = best_pose["e_mm"] + e_qm_pol
         ranked.append({
             "name": lig["name"],
+            "is_uploaded": bool(lig.get("is_uploaded", False)),
             "n_atoms": len(centered_lig),
             "best_offset": [round(v, 2) for v in best_off],
             "e_lj_kcal": round(best_pose["e_lj"], 3),
             "e_elec_kcal": round(best_pose["e_elec"], 3),
+            "e_hbond_kcal": round(best_pose["e_hbond"], 3),
             "dg_mm_kcal": round(best_pose["e_mm"], 3),
             "e_qm_pol_kcal": round(e_qm_pol, 3),
             "dg_qmmm_kcal": round(dg_qmmm, 3),
@@ -427,8 +573,14 @@ def run_qmmm_docking_lab(
             "pyscf_verified": pyscf_ok,
             "min_dist_a": round(best_pose["min_dist"], 2),
             "hbonds": int(best_pose["hbonds"]),
+            "hbond_pairs": best_pose["hbond_pairs"],
             "best_coords": [
-                {"element": a["element"], "x": round(a["x"] + best_off[0], 2), "y": round(a["y"] + best_off[1], 2)}
+                {
+                    "element": a["element"],
+                    "x": round(a["x"] + best_off[0], 2),
+                    "y": round(a["y"] + best_off[1], 2),
+                    "z": round(a["z"] + best_off[2], 2),
+                }
                 for a in best_atoms
             ],
         })
@@ -447,8 +599,12 @@ def run_qmmm_docking_lab(
         "browser_fallback": False,
         "pocket_preset": p_key,
         "pocket_label": pocket_label,
+        "n_pocket_atoms": len(pocket_centered),
         "used_custom_pdb": used_custom_pdb,
         "used_custom_ligand": used_custom_lig,
+        "uploaded_ligand_names": uploaded_ligand_names,
+        "parse_warnings": parse_warnings,
+        "poses_per_ligand": len(_DOCKING_ORIENTATIONS) * len(grid_offsets),
         "dielectric": dielectric,
         "qm_weight": qm_weight,
         "pocket_coords": [{"element": a["element"], "x": a["x"], "y": a["y"], "res": a.get("res", "PKT")} for a in pocket_centered],
@@ -456,10 +612,10 @@ def run_qmmm_docking_lab(
         "top_ligand": ranked[0]["name"] if ranked else None,
         "qasm_export": _export_docking_qasm(len(ranked)),
         "formulas": [
-            "E_MM = Σ [4ε((σ/r)¹² - (σ/r)⁶) + 332.06 q_i q_j / (ε_r r)]",
+            "E_MM = Σ [4ε((σ/r)¹² - (σ/r)⁶) + 332.06 q_i q_j / (ε_r r)] + E_Hbond",
             "ΔG_QM/MM = E_MM − ½ α_lig · f_dipole(PySCF) · |E_pocket|²",
         ],
-        "attribution": "Rigid-grid LJ+Coulomb docking + PySCF STO-3G fragment dipole polarization (Alpha Paradox Track B.3).",
+        "attribution": "3D rigid-body docking (12 Euler orientations × 27-point grid = 324 poses/ligand) + PySCF STO-3G fragment dipole polarization (Alpha Paradox Track B.3).",
         "runtime_ms": round((time.perf_counter() - t0) * 1000.0, 2),
     }
 

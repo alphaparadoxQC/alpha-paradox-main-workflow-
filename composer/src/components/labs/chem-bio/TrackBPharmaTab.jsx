@@ -104,12 +104,15 @@ function RocPlot({ quantumPts, classicalPts }) {
   );
 }
 
-function HistogramPlot({ bins }) {
+function HistogramPlot({ bins, nEval }) {
   const maxVal = Math.max(1, ...(bins || []).map((b) => Math.max(b.safe, b.toxic)));
+  const totalCount = (bins || []).reduce((s, b) => s + (b.safe || 0) + (b.toxic || 0), 0);
   return (
     <div style={{ background: '#070709', border: '1px solid var(--lab-border)', borderRadius: '6px', padding: '10px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-        <span style={{ fontSize: '0.73rem', fontWeight: 600, color: '#38bdf8' }}>Anomaly Score Distribution (Safe vs. Toxic)</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px', flexWrap: 'wrap', gap: '4px' }}>
+        <span style={{ fontSize: '0.73rem', fontWeight: 600, color: '#38bdf8' }}>
+          Held-Out Quantum Anomaly Score Histogram (n = {nEval ?? totalCount})
+        </span>
         <div style={{ fontSize: '0.62rem', display: 'flex', gap: '8px' }}>
           <span style={{ color: '#34d399' }}>■ Safe</span>
           <span style={{ color: '#f43f5e' }}>■ Toxic Alert</span>
@@ -135,12 +138,13 @@ export default function TrackBPharmaTab() {
   const [customSmi, setCustomSmi] = useState('');
   const [seed, setSeed] = useState(42);
   const [zzReps, setZzReps] = useState(2);
+  const [decThresh, setDecThresh] = useState(0.0);
   const [qsarBusy, setQsarBusy] = useState(false);
-  const [qsarRes, setQsarRes] = useState(() => runQsarScreenInBrowser({ seed: 42, zz_reps: 2 }));
+  const [qsarRes, setQsarRes] = useState(() => runQsarScreenInBrowser({ seed: 42, zz_reps: 2, decision_threshold: 0.0 }));
 
-  const [threshPct, setThreshPct] = useState(55);
+  const [threshPct, setThreshPct] = useState(85);
   const [admetBusy, setAdmetBusy] = useState(false);
-  const [admetRes, setAdmetRes] = useState(() => runAdmetAnomalyInBrowser({ seed: 42, threshold_pct: 55 }));
+  const [admetRes, setAdmetRes] = useState(() => runAdmetAnomalyInBrowser({ seed: 42, threshold_pct: 85 }));
 
   const handleFileUpload = async (e) => {
     const file = e.target.files?.[0];
@@ -152,7 +156,7 @@ export default function TrackBPharmaTab() {
   const runQsar = async () => {
     setQsarBusy(true);
     try {
-      setQsarRes(await runQsarScreenLab({ custom_smiles_text: customSmi || null, seed, zz_reps: zzReps }));
+      setQsarRes(await runQsarScreenLab({ custom_smiles_text: customSmi || null, seed, zz_reps: zzReps, decision_threshold: decThresh }));
     } finally {
       setQsarBusy(false);
     }
@@ -218,6 +222,10 @@ export default function TrackBPharmaTab() {
                 Seed:
                 <input type="number" className="lab-select" value={seed} onChange={(e) => setSeed(Number(e.target.value) || 42)} style={{ width: '64px', marginLeft: '6px' }} />
               </label>
+              <label style={{ fontSize: '0.72rem', color: 'var(--lab-text-secondary)' }}>
+                Decision Threshold: <strong>{decThresh.toFixed(2)}</strong>
+                <input type="range" min={-0.6} max={0.6} step={0.05} value={decThresh} onChange={(e) => setDecThresh(Number(e.target.value))} style={{ marginLeft: '6px', verticalAlign: 'middle', width: '78px' }} />
+              </label>
               <button className="lab-btn-primary" onClick={runQsar} disabled={qsarBusy} style={{ padding: '6px 14px', fontSize: '0.74rem' }}>
                 {qsarBusy ? 'Screening…' : 'Run QUBO + QSVM Screen'}
               </button>
@@ -225,11 +233,19 @@ export default function TrackBPharmaTab() {
             <ModePill fallback={qsarRes.browser_fallback} label="FASTAPI QSVM + SKLEARN" />
           </div>
 
+          <div style={{ fontSize: '0.67rem', color: '#475569', background: '#f8fafc', border: '1px solid #d8e0ea', borderRadius: '5px', padding: '6px 10px', lineHeight: 1.4 }}>
+            <strong>Threshold vs. ROC-AUC:</strong> ROC-AUC measures ranking quality across all thresholds, whereas Acc &amp; F1 depend on Decision Threshold = <code>{(qsarRes.decision_threshold ?? decThresh).toFixed(2)}</code>.
+            {qsarRes.misclassified_test?.length
+              ? ` Misclassified test point(s): ${qsarRes.misclassified_test.map((m) => `${m.name} (${m.score})`).join(', ')}. `
+              : ' Zero misclassified test points at this threshold. '}
+            Small educational {qsarRes.n_train} train / {qsarRes.n_test} test benchmark — classical RBF-SVM &amp; LogReg serve as fair baselines (no quantum advantage claimed).
+          </div>
+
           <div className="lab-kpi-grid">
-            <MetricKpiCard label="QSVM (4Q ZZ) ROC-AUC" value={`${(qsarRes.models.qsvm_zz_4q.roc_auc * 100).toFixed(1)}%`} subtext={`F1 ${(qsarRes.models.qsvm_zz_4q.f1 * 100).toFixed(1)}% · Acc ${(qsarRes.models.qsvm_zz_4q.accuracy * 100).toFixed(1)}%`} highlight="cyan" />
-            <MetricKpiCard label="Classical RBF-SVM" value={`${(qsarRes.models.classical_rbf_svm.roc_auc * 100).toFixed(1)}%`} subtext={`F1 ${(qsarRes.models.classical_rbf_svm.f1 * 100).toFixed(1)}% · Acc ${(qsarRes.models.classical_rbf_svm.accuracy * 100).toFixed(1)}%`} highlight="amber" />
-            <MetricKpiCard label="Classical LogReg" value={`${(qsarRes.models.classical_logreg.roc_auc * 100).toFixed(1)}%`} subtext={`F1 ${(qsarRes.models.classical_logreg.f1 * 100).toFixed(1)}% · Acc ${(qsarRes.models.classical_logreg.accuracy * 100).toFixed(1)}%`} highlight="emerald" />
-            <MetricKpiCard label="QUBO Selected (k=4)" value={qsarRes.qubo_selection.qubo_features.join(', ')} subtext={`Energy ${qsarRes.qubo_selection.qubo_best_energy}`} highlight="cyan" />
+            <MetricKpiCard label="QSVM 4Q ZZ (Sim. statevector)" value={`${(qsarRes.models.qsvm_zz_4q.roc_auc * 100).toFixed(1)}%`} subtext={`ROC-AUC · F1 ${(qsarRes.models.qsvm_zz_4q.f1 * 100).toFixed(1)}% · Acc ${(qsarRes.models.qsvm_zz_4q.accuracy * 100).toFixed(1)}%`} highlight="cyan" />
+            <MetricKpiCard label="RBF-SVM (Classical)" value={`${(qsarRes.models.classical_rbf_svm.roc_auc * 100).toFixed(1)}%`} subtext={`ROC-AUC · F1 ${(qsarRes.models.classical_rbf_svm.f1 * 100).toFixed(1)}% · Acc ${(qsarRes.models.classical_rbf_svm.accuracy * 100).toFixed(1)}%`} highlight="amber" />
+            <MetricKpiCard label="LogReg (Classical)" value={`${(qsarRes.models.classical_logreg.roc_auc * 100).toFixed(1)}%`} subtext={`ROC-AUC · F1 ${(qsarRes.models.classical_logreg.f1 * 100).toFixed(1)}% · Acc ${(qsarRes.models.classical_logreg.accuracy * 100).toFixed(1)}%`} highlight="emerald" />
+            <MetricKpiCard label="QUBO Selected (k=4, Sim.)" value={qsarRes.qubo_selection.qubo_features.join(', ')} subtext={`Energy ${qsarRes.qubo_selection.qubo_best_energy}`} highlight="cyan" />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1rem' }}>
@@ -327,20 +343,20 @@ export default function TrackBPharmaTab() {
           </div>
 
           <div className="lab-kpi-grid">
-            <MetricKpiCard label="Quantum 1-Class ROC-AUC" value={`${(admetRes.metrics.quantum_oneclass.roc_auc * 100).toFixed(1)}%`} subtext={`F1 ${(admetRes.metrics.quantum_oneclass.f1_at_thresh * 100).toFixed(1)}% · Recall ${(admetRes.metrics.quantum_oneclass.recall_at_thresh * 100).toFixed(1)}%`} highlight="emerald" />
-            <MetricKpiCard label="Classical PCA-AE Baseline" value={`${(admetRes.metrics.classical_pca_ae.roc_auc * 100).toFixed(1)}%`} subtext={`F1 ${(admetRes.metrics.classical_pca_ae.f1_at_thresh * 100).toFixed(1)}%`} highlight="amber" />
-            <MetricKpiCard label="Isolation Forest AUC" value={admetRes.metrics.classical_iforest.roc_auc !== null ? `${(admetRes.metrics.classical_iforest.roc_auc * 100).toFixed(1)}%` : 'Backend Only'} subtext="scikit-learn baseline" highlight="cyan" />
-            <MetricKpiCard label="Safe Train / Eval Set" value={`${admetRes.n_safe_train} / ${admetRes.n_eval}`} subtext={`${admetRes.n_total} compounds total`} highlight="cyan" />
+            <MetricKpiCard label="Q1-Class (Sim. statevector)" value={`${(admetRes.metrics.quantum_oneclass.roc_auc * 100).toFixed(1)}%`} subtext={`F1 ${(admetRes.metrics.quantum_oneclass.f1_at_thresh * 100).toFixed(1)}% · Recall ${(admetRes.metrics.quantum_oneclass.recall_at_thresh * 100).toFixed(1)}% · FPR ${((admetRes.metrics.quantum_oneclass.fpr_at_thresh ?? 0) * 100).toFixed(1)}% · Spec ${((admetRes.metrics.quantum_oneclass.specificity_at_thresh ?? 0) * 100).toFixed(1)}%`} highlight="emerald" />
+            <MetricKpiCard label="PCA-AE Baseline (Classical)" value={`${(admetRes.metrics.classical_pca_ae.roc_auc * 100).toFixed(1)}%`} subtext={`F1 ${(admetRes.metrics.classical_pca_ae.f1_at_thresh * 100).toFixed(1)}% · FPR ${((admetRes.metrics.classical_pca_ae.fpr_at_thresh ?? 0) * 100).toFixed(1)}%`} highlight="amber" />
+            <MetricKpiCard label="Isolation Forest (Classical)" value={admetRes.metrics.classical_iforest.roc_auc !== null ? `${(admetRes.metrics.classical_iforest.roc_auc * 100).toFixed(1)}%` : 'Backend Only'} subtext="scikit-learn baseline" highlight="cyan" />
+            <MetricKpiCard label="Small Benchmark (Held-Out)" value={`${admetRes.n_safe_train} / ${admetRes.n_eval}`} subtext={`n = ${admetRes.n_eval} held-out · Youden's J ≈ ${admetRes.recommended_threshold ?? 0.85}`} highlight="cyan" />
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '1rem' }}>
-            <HistogramPlot bins={admetRes.histogram} />
+            <HistogramPlot bins={admetRes.histogram} nEval={admetRes.n_eval} />
             <RocPlot quantumPts={admetRes.roc_quantum} classicalPts={admetRes.roc_classical_pca} />
           </div>
 
           <div className="lab-card" style={{ padding: '12px 14px', overflowX: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
-              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#f4f4f5' }}>Top Flagged &amp; Scored Compounds</span>
+              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#f4f4f5' }}>Held-Out Eval Compounds (n = {admetRes.compounds?.length || 0} — matches histogram counts 1:1)</span>
               <div style={{ display: 'flex', gap: '6px' }}>
                 <button className="lab-toggle-btn" onClick={() => triggerDownload('admet_oneclass_qkernel.qasm', admetRes.qasm_export)}>⬇ OpenQASM</button>
                 <button

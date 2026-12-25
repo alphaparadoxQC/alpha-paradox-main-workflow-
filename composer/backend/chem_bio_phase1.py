@@ -226,16 +226,36 @@ def run_reaction_barrier_lab(
             "catalyst_speedup_log10": round(math.log10(max(1e-12, speedup)), 3),
         })
 
-    # Active-space / mapper summary table across all 5 verified qiskit_nature molecules
+    # Active-space / mapper summary table across all 5 qiskit_nature benchmark molecules
     mapper_table = []
     for mk, mv in CHEM_BIO_PRESETS["molecules"].items():
+        e_hf = mv.get("hf_hartree")
+        e_as = mv.get("fci_hartree", mv.get("active_space_exact_hartree"))
+        active_sp = mv.get("active_space", "Full STO-3G")
+        e_full = mv.get("full_fci_hartree")
+        if e_full is None and "full" in str(active_sp).lower():
+            e_full = e_as
+        corr_pct = None
+        err_mha = None
+        err_kcal = None
+        if e_hf is not None and e_as is not None and e_full is not None:
+            denom = float(e_full) - float(e_hf)
+            if abs(denom) > 1e-8:
+                corr_pct = round(((float(e_as) - float(e_hf)) / denom) * 100.0, 2)
+            elif abs(float(e_as) - float(e_full)) < 1e-8:
+                corr_pct = 100.0
+            err_mha = round((float(e_as) - float(e_full)) * 1000.0, 3)
+            err_kcal = round((float(e_as) - float(e_full)) * 627.509474, 3)
         mapper_table.append({
             "molecule": mk,
             "basis": mv.get("basis", "sto-3g"),
             "eq_bond_a": mv.get("equilibrium_bond_angstrom"),
-            "hf_hartree": mv.get("hf_hartree"),
-            "exact_hartree": mv.get("fci_hartree", mv.get("active_space_exact_hartree")),
-            "full_fci_hartree": mv.get("full_fci_hartree"),
+            "hf_hartree": e_hf,
+            "exact_hartree": e_as,
+            "full_fci_hartree": e_full,
+            "corr_recovered_pct": corr_pct,
+            "err_vs_full_fci_mha": err_mha,
+            "err_vs_full_fci_kcal": err_kcal,
             "active_space": mv.get("active_space", "Full STO-3G"),
             "jw_qubits": mv["mappers"]["jordan_wigner"]["qubits"],
             "jw_terms": mv["mappers"]["jordan_wigner"]["pauli_terms"],
@@ -394,12 +414,13 @@ def run_nmr_jcoupling_lab(
             classical_sticks.append({"freq_hz": round(shifts[i] + offset, 4), "intensity": round(weight, 5)})
     classical_sticks.sort(key=lambda s: s["freq_hz"])
 
-    # Lorentzian-broadened spectra
+    # Lorentzian-broadened spectra using HWHM gamma = FWHM / 2 (independent of Δν)
     all_f = [s["freq_hz"] for s in sticks + classical_sticks]
     f_min = min(all_f) - 12.0
     f_max = max(all_f) + 12.0
-    grid = np.linspace(f_min, f_max, 220)
-    gamma = max(0.3, float(linewidth_hz))
+    grid = np.linspace(f_min, f_max, 260)
+    fwhm = max(0.3, float(linewidth_hz))
+    gamma = fwhm / 2.0
 
     def broaden(stk):
         y = np.zeros_like(grid)
@@ -426,10 +447,13 @@ def run_nmr_jcoupling_lab(
         "preset": key,
         "preset_label": spec["label"],
         "n_spins": n,
+        "dim": int(dim),
+        "fwhm_hz": round(fwhm, 3),
+        "hwhm_gamma_hz": round(gamma, 3),
         "shifts_hz": [round(v, 2) for v in shifts],
         "j_pairs": [[a, b, round(j, 2)] for a, b, j in j_pairs],
         "max_j_over_delta_nu": round(max_ratio, 3),
-        "regime": "Strong Coupling (Quantum ED Required)" if max_ratio > 0.25 else "Weak First-Order Coupling",
+        "regime": "Strong Coupling (Exact Full Diag. Required)" if max_ratio > 0.25 else "Weak First-Order Coupling",
         "eigenvalues_hz": [round(float(e), 4) for e in evals],
         "quantum_sticks": sticks,
         "classical_sticks": classical_sticks,
@@ -552,6 +576,7 @@ def run_qsar_screen_lab(
     seed: int = 42,
     zz_reps: int = 2,
     c_reg: float = 1.5,
+    decision_threshold: float = 0.0,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     rows, X_all, y_all, used_custom = _load_ligand_dataset(custom_smiles_text, QSAR_DEFAULT_LIBRARY, "active")
@@ -577,13 +602,19 @@ def run_qsar_screen_lab(
     Xc_te = std.transform(X_sel_te)
 
     # 1. Quantum Kernel SVM (4Q ZZ statevector kernel)
+    dec_thresh = float(decision_threshold)
     K_tr = _compute_zz_kernel_matrix(Xq_tr, Xq_tr, reps=zz_reps)
     K_te = _compute_zz_kernel_matrix(Xq_te, Xq_tr, reps=zz_reps)
-    qsvc = SVC(kernel="precomputed", C=float(c_reg), probability=False)
+    qsvc = SVC(kernel="precomputed", C=float(c_reg))
     qsvc.fit(K_tr, y_all[tr_idx])
-    q_pred = qsvc.predict(K_te)
     q_score = qsvc.decision_function(K_te)
+    q_pred = (q_score >= dec_thresh).astype(int)
     q_metrics = _metrics_dict(y_all[te_idx], q_pred, q_score)
+    misclassified_test = [
+        {"name": rows[te_idx[i]]["name"], "true_active": int(y_all[te_idx[i]]), "score": round(float(q_score[i]), 3)}
+        for i in range(len(te_idx))
+        if int(q_pred[i]) != int(y_all[te_idx[i]])
+    ]
 
     # 2. Classical RBF-SVM baseline (same selected features & split)
     rbf = SVC(kernel="rbf", C=float(c_reg), random_state=seed)
@@ -613,7 +644,7 @@ def run_qsar_screen_lab(
             "split": split_tag[i],
             "true_active": int(y_all[i]),
             "qsvm_score": round(float(full_scores[i]), 4),
-            "qsvm_pred": int(full_scores[i] >= 0.0),
+            "qsvm_pred": int(full_scores[i] >= dec_thresh),
             "mw": r["mw"],
             "clogp": r["clogp"],
             "tpsa": r["tpsa"],
@@ -631,6 +662,8 @@ def run_qsar_screen_lab(
         "n_test": int(len(te_idx)),
         "seed": seed,
         "zz_reps": zz_reps,
+        "decision_threshold": round(dec_thresh, 3),
+        "misclassified_test": misclassified_test,
         "qubo_selection": qubo_info,
         "models": {
             "qsvm_zz_4q": q_metrics,
@@ -657,7 +690,7 @@ def run_qsar_screen_lab(
 def run_admet_anomaly_lab(
     custom_smiles_text: Optional[str] = None,
     seed: int = 42,
-    threshold_pct: float = 75.0,
+    threshold_pct: float = 85.0,
 ) -> Dict[str, Any]:
     t0 = time.perf_counter()
     rows, X_all, y_all, used_custom = _load_ligand_dataset(custom_smiles_text, ADMET_DEFAULT_LIBRARY, "toxic")
@@ -715,30 +748,55 @@ def run_admet_anomaly_lab(
     i_auc, _ = eval_auc(if_norm)
 
     thresh = float(np.clip(threshold_pct, 10.0, 95.0)) / 100.0
-    q_pred_eval = (q_norm[eval_mask] >= thresh).astype(int)
-    p_pred_eval = (pca_norm[eval_mask] >= thresh).astype(int)
+    q_eval_scores = q_norm[eval_mask]
+    p_eval_scores = pca_norm[eval_mask]
+    q_pred_eval = (q_eval_scores >= thresh).astype(int)
+    p_pred_eval = (p_eval_scores >= thresh).astype(int)
+
+    # Optimal Youden's J threshold on held-out eval set
+    best_j = -2.0
+    recommended_thresh = thresh
+    for cand in np.linspace(0.1, 0.95, 86):
+        yc = (q_eval_scores >= cand).astype(int)
+        tpr_c = float(recall_score(y_eval, yc, zero_division=0))
+        tn_c = int(np.sum((yc == 0) & (y_eval == 0)))
+        neg_c = max(1, int(np.sum(y_eval == 0)))
+        spec_c = tn_c / neg_c
+        j_val = tpr_c + spec_c - 1.0
+        if j_val > best_j:
+            best_j = j_val
+            recommended_thresh = float(cand)
+
+    def _spec_and_fpr(y_true_arr, y_pred_arr):
+        neg_tot = max(1, int(np.sum(y_true_arr == 0)))
+        fp_cnt = int(np.sum((y_pred_arr == 1) & (y_true_arr == 0)))
+        fpr_v = fp_cnt / neg_tot
+        return round(fpr_v, 4), round(1.0 - fpr_v, 4)
+
+    q_fpr, q_spec = _spec_and_fpr(y_eval, q_pred_eval)
+    p_fpr, p_spec = _spec_and_fpr(y_eval, p_pred_eval)
 
     # Threshold sensitivity curve
     sens_curve = []
     for th in np.linspace(0.1, 0.9, 9):
-        yp = (q_norm[eval_mask] >= th).astype(int)
+        yp = (q_eval_scores >= th).astype(int)
         sens_curve.append({
             "threshold": round(float(th), 2),
             "tpr": round(float(recall_score(y_eval, yp, zero_division=0)), 3),
             "f1": round(float(f1_score(y_eval, yp, zero_division=0)), 3),
-            "flagged_pct": round(float(np.mean(q_norm >= th)) * 100.0, 1),
+            "flagged_pct": round(float(np.mean(q_eval_scores >= th)) * 100.0, 1),
         })
 
-    # Histogram bins (safe vs toxic)
+    # Histogram bins strictly over held-out eval set so counts match the table 100%
     bins = np.linspace(0.0, 1.0, 6)
     hist = []
     for b in range(5):
         lo, hi = float(bins[b]), float(bins[b + 1])
-        mask_b = (q_norm >= lo) & (q_norm <= hi if b == 4 else q_norm < hi)
+        mask_b = (q_eval_scores >= lo) & (q_eval_scores <= hi if b == 4 else q_eval_scores < hi)
         hist.append({
             "bin": f"{lo:.1f}-{hi:.1f}",
-            "safe": int(np.sum(mask_b & (y_all == 0))),
-            "toxic": int(np.sum(mask_b & (y_all == 1))),
+            "safe": int(np.sum(mask_b & (y_eval == 0))),
+            "toxic": int(np.sum(mask_b & (y_eval == 1))),
         })
 
     compounds = []
@@ -757,6 +815,7 @@ def run_admet_anomaly_lab(
             "tpsa": r["tpsa"],
         })
     compounds.sort(key=lambda c: -c["q_anomaly_score"])
+    eval_compounds = [c for c in compounds if c["split"] == "eval"]
 
     return {
         "lab_id": "chembio.track_b.admet_anomaly",
@@ -767,17 +826,22 @@ def run_admet_anomaly_lab(
         "n_safe_train": int(len(train_safe)),
         "n_eval": int(np.sum(eval_mask)),
         "threshold": round(thresh, 2),
+        "recommended_threshold": round(recommended_thresh, 2),
         "descriptor_names": [DESCRIPTOR_KEYS[i] for i in admet_cols],
         "metrics": {
             "quantum_oneclass": {
                 "roc_auc": q_auc,
                 "f1_at_thresh": round(float(f1_score(y_eval, q_pred_eval, zero_division=0)), 4),
                 "recall_at_thresh": round(float(recall_score(y_eval, q_pred_eval, zero_division=0)), 4),
+                "fpr_at_thresh": q_fpr,
+                "specificity_at_thresh": q_spec,
             },
             "classical_pca_ae": {
                 "roc_auc": p_auc,
                 "f1_at_thresh": round(float(f1_score(y_eval, p_pred_eval, zero_division=0)), 4),
                 "recall_at_thresh": round(float(recall_score(y_eval, p_pred_eval, zero_division=0)), 4),
+                "fpr_at_thresh": p_fpr,
+                "specificity_at_thresh": p_spec,
             },
             "classical_iforest": {
                 "roc_auc": i_auc,
@@ -787,7 +851,8 @@ def run_admet_anomaly_lab(
         "roc_classical_pca": p_roc,
         "histogram": hist,
         "threshold_curve": sens_curve,
-        "compounds": compounds,
+        "compounds": eval_compounds,
+        "all_compounds": compounds,
         "qasm_export": _export_zz_qasm(4, reps=1),
         "formulas": [
             "s_Q(x) = 1 - (1 / |S_safe|) Σ_{s∈S_safe} |⟨φ_ZZ(x)|φ_ZZ(s)⟩|²",

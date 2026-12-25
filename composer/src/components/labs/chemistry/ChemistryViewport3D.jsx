@@ -210,16 +210,21 @@ function SingleCanvasPane({
     const chargeMap = {};
     (mullikenCharges || []).forEach((mc) => { chargeMap[mc.atom_idx] = mc.charge; });
 
+    const sizeBoost = activeAtoms.length <= 4
+      ? 1.32
+      : activeAtoms.length <= 28
+        ? 1.0
+        : Math.max(0.34, Math.sqrt(28 / activeAtoms.length));
+
     const projectedAtoms = centered.map((a) => {
       const p = project(a.x, a.y, a.z);
       const pal = CPK_PALETTE[a.element] || { base: '#2563eb', hi: '#bfdbfe', rim: '#1e3a8a', outline: '#1e3a8a', text: '#ffffff', r: 15 };
-      const sizeBoost = activeAtoms.length <= 4 ? 1.32 : 1.0;
       let r = pal.r * sizeBoost * (viewConfig.atomScale || 1.0) * (0.85 + 0.15 * Math.min(1.4, zoom));
       if (styleMode === 'vdw') r *= 2.1;
       else if (styleMode === 'stick') r *= 0.42;
       else if (styleMode === 'wireframe') r *= 0.24;
       const hidden = !viewConfig.showHydrogens && a.element === 'H';
-      return { ...a, ...p, pal, r: Math.max(3, r * p.persp), hidden, charge: chargeMap[a.idx] };
+      return { ...a, ...p, pal, r: Math.max(2.6, r * p.persp), hidden, charge: chargeMap[a.idx] };
     });
 
     hitRef.current = [...projectedAtoms].filter((a) => !a.hidden).sort((a, b) => a.z - b.z);
@@ -259,6 +264,25 @@ function SingleCanvasPane({
         bondAdj[v].add(u);
       }
     });
+    const isWithinThreeBonds = (start, target) => {
+      if (start === target) return true;
+      const visited = new Set([start]);
+      let frontier = [start];
+      for (let depth = 1; depth <= 3 && frontier.length > 0; depth++) {
+        const next = [];
+        for (const u of frontier) {
+          for (const v of bondAdj[u] || []) {
+            if (v === target) return true;
+            if (!visited.has(v)) {
+              visited.add(v);
+              next.push(v);
+            }
+          }
+        }
+        frontier = next;
+      }
+      return false;
+    };
     const isStrictHBondPair = (idxA, idxB, cc) => {
       if (!viewConfig.showHydrogens || !hasExplicitHydrogens) return false;
       const a = centered[idxA];
@@ -271,6 +295,7 @@ function SingleCanvasPane({
       if (ea === 'H' && enSet.has(eb)) { hIdx = idxA; accIdx = idxB; }
       else if (eb === 'H' && enSet.has(ea)) { hIdx = idxB; accIdx = idxA; }
       else return false;
+      if (isWithinThreeBonds(hIdx, accIdx)) return false;
       const hAtom = centered[hIdx];
       const accAtom = centered[accIdx];
       // Verify donor D in {N, O, F} is covalently bonded to H
@@ -287,12 +312,10 @@ function SingleCanvasPane({
       }
       if (donors.length === 0) return false;
       const dHA = Math.hypot(accAtom.x - hAtom.x, accAtom.y - hAtom.y, accAtom.z - hAtom.z);
-      if (dHA < 1.1) return false;
+      if (dHA < 1.1 || dHA > 2.5) return false;
       return donors.some((dIdx) => {
-        if (dIdx === accIdx || bondAdj[dIdx]?.has(accIdx) || bondAdj[hIdx]?.has(accIdx)) return false;
+        if (isWithinThreeBonds(dIdx, accIdx)) return false;
         const dAtom = centered[dIdx];
-        const dDA = Math.hypot(accAtom.x - dAtom.x, accAtom.y - dAtom.y, accAtom.z - dAtom.z);
-        if (!(dHA <= 2.5 || (dDA <= 3.2 && dHA <= 3.2))) return false;
         const ux = dAtom.x - hAtom.x, uy = dAtom.y - hAtom.y, uz = dAtom.z - hAtom.z;
         const vx = accAtom.x - hAtom.x, vy = accAtom.y - hAtom.y, vz = accAtom.z - hAtom.z;
         const lu = Math.hypot(ux, uy, uz), lv = Math.hypot(vx, vy, vz);
@@ -304,14 +327,22 @@ function SingleCanvasPane({
     };
 
     if (display.closeContacts && Array.isArray(closeContacts)) {
+      let shortCount = 0;
       closeContacts.forEach((cc) => {
         const a1 = projectedAtoms[cc.i];
         const a2 = projectedAtoms[cc.j];
         if (!a1 || !a2 || a1.hidden || a2.hidden) return;
+        // Never draw intra-ring / 1-2, 1-3, 1-4 contacts across aromatic rings or torsions
+        if (isWithinThreeBonds(cc.i, cc.j)) return;
         const isValidHbond = cc.kind === 'H-bond' && isStrictHBondPair(cc.i, cc.j, cc);
         if (cc.kind === 'H-bond' && !isValidHbond) {
           // Hide invalid or hidden-H hydrogen bonds automatically
           return;
+        }
+        // Cap non-bonded short-contact clutter on crowded macromolecules
+        if (!isValidHbond) {
+          if (shortCount >= (activeAtoms.length > 50 ? 4 : 8)) return;
+          shortCount += 1;
         }
         items.push({
           kind: 'contact',
@@ -390,6 +421,7 @@ function SingleCanvasPane({
       if (it.kind === 'contact') {
         const { a1, a2, cc } = it;
         const isHbond = cc.kind === 'H-bond';
+        const showTag = isHbond || activeAtoms.length <= 50;
         const tag = isHbond
           ? `H-bond ${cc.dist_ang.toFixed(2)} Å`
           : `Short Contact ${cc.dist_ang.toFixed(2)} Å`;
@@ -398,15 +430,17 @@ function SingleCanvasPane({
         ctx.lineWidth = 1.5;
         ctx.setLineDash([4, 4]);
         ctx.beginPath(); ctx.moveTo(a1.px, a1.py); ctx.lineTo(a2.px, a2.py); ctx.stroke();
-        const mx = (a1.px + a2.px) / 2, my = (a1.py + a2.py) / 2;
-        ctx.setLineDash([]);
-        ctx.font = '600 8.5px JetBrains Mono, monospace';
-        const tw = ctx.measureText(tag).width + 8;
-        ctx.fillStyle = 'rgba(255,255,255,0.94)';
-        ctx.fillRect(mx - tw / 2, my - 11, tw, 12);
-        ctx.fillStyle = isHbond ? '#0369a1' : '#b45309';
-        ctx.textAlign = 'center';
-        ctx.fillText(tag, mx, my - 2);
+        if (showTag) {
+          const mx = (a1.px + a2.px) / 2, my = (a1.py + a2.py) / 2;
+          ctx.setLineDash([]);
+          ctx.font = '600 8.5px JetBrains Mono, monospace';
+          const tw = ctx.measureText(tag).width + 8;
+          ctx.fillStyle = 'rgba(255,255,255,0.94)';
+          ctx.fillRect(mx - tw / 2, my - 11, tw, 12);
+          ctx.fillStyle = isHbond ? '#0369a1' : '#b45309';
+          ctx.textAlign = 'center';
+          ctx.fillText(tag, mx, my - 2);
+        }
         ctx.restore();
         return;
       }
@@ -417,7 +451,7 @@ function SingleCanvasPane({
         const len = Math.hypot(dx, dy) || 1;
         const ux = dx / len, uy = dy / len;
         const nx = -uy, ny = ux;
-        const w = (styleMode === 'wireframe' ? 2.0 : 5.6) * (viewConfig.bondScale || 1.0) * ((a1.persp + a2.persp) * 0.5);
+        const w = (styleMode === 'wireframe' ? 2.0 : 5.6) * Math.max(0.38, Math.min(1.0, sizeBoost)) * (viewConfig.bondScale || 1.0) * ((a1.persp + a2.persp) * 0.5);
         const effOrder = viewConfig.showMultipleBonds ? order : 1;
         if (effOrder === 2) {
           const off = Math.max(2.6, w * 0.65);

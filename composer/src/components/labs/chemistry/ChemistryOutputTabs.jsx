@@ -86,12 +86,33 @@ export default function ChemistryOutputTabs({
         {/* 1. VQE Convergence (publication-grade SVG line + reference plot) */}
         {activeTab === 'vqe' && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', gap: '8px', flexWrap: 'wrap' }}>
               <span style={{ color: '#475569' }}>
                 {isSimulating
                   ? `Optimizing ${ansatz} with ${optimizer} (evaluation ${currentIter}/${maxIter})`
-                  : `${ansatz} ansatz, ${optimizer} optimizer · Reference FCI: `}
-                {!isSimulating && <strong className="chem-ide-mono" style={{ color: '#0f172a' }}>{displayEnergy(exactFciRef)}</strong>}
+                  : backendSimMeta
+                    ? (
+                      <>
+                        {ansatz} ({optimizer}) · <strong>E_VQE ({backendSimMeta.cas_notation})</strong>:{' '}
+                        <span className="chem-ide-mono" style={{ color: '#047857', fontWeight: 700 }}>{displayEnergy(backendSimMeta.total_energy)}</span>
+                        {' · '}<strong>Ref FCI ({backendSimMeta.cas_notation})</strong>:{' '}
+                        <span className="chem-ide-mono" style={{ color: '#0f172a', fontWeight: 600 }}>{displayEnergy(exactFciRef)}</span>
+                        {typeof backendSimMeta.hf_energy_ha === 'number' && (
+                          <>
+                            {' · '}ΔE_corr ={' '}
+                            <span className="chem-ide-mono" style={{ color: '#0369a1', fontWeight: 600 }}>
+                              {((backendSimMeta.total_energy - backendSimMeta.hf_energy_ha) * 1000).toFixed(2)} mHa
+                            </span>
+                          </>
+                        )}
+                      </>
+                    )
+                    : (
+                      <>
+                        {ansatz} ansatz, {optimizer} optimizer · Ref FCI:{' '}
+                        <strong className="chem-ide-mono" style={{ color: '#0f172a' }}>{displayEnergy(exactFciRef)}</strong>
+                      </>
+                    )}
               </span>
               {backendSimMeta ? (
                 <span className="chem-ide-pill live">{backendSimMeta.solver_mode === 'QISKIT_NATURE_VQE_STATEVECTOR' ? 'Qiskit Nature · VQE' : 'Exact Eigensolver'}</span>
@@ -136,7 +157,7 @@ export default function ChemistryOutputTabs({
                         <line x1={padL} y1={padT + ph} x2={padL + pw} y2={padT + ph} stroke="#94a3b8" strokeWidth="1" />
                         <line x1={padL} y1={fciY} x2={padL + pw} y2={fciY} stroke="#059669" strokeWidth="1.2" strokeDasharray="4 3" />
                         <text x={padL + pw - 2} y={Math.max(padT + 9, fciY - 4)} textAnchor="end" fontSize="9" fill="#047857" fontFamily="JetBrains Mono, monospace">
-                          Exact FCI
+                          {backendSimMeta?.cas_notation ? `Ref FCI (${backendSimMeta.cas_notation})` : 'Ref FCI'}
                         </text>
                         <path d={linePath} fill="none" stroke="#1d4ed8" strokeWidth="2" />
                         {vqePts.map((p, i) => (
@@ -157,28 +178,89 @@ export default function ChemistryOutputTabs({
               )}
             </div>
 
-            {backendSimMeta && (
-              <div
-                style={{
-                  display: 'flex',
-                  flexWrap: 'wrap',
-                  justifyContent: 'space-between',
-                  gap: '8px',
-                  padding: '6px 10px',
-                  borderRadius: '4px',
-                  background: '#ecfdf5',
-                  border: '1px solid #a7f3d0',
-                  fontSize: '10.5px',
-                  color: '#065f46',
-                }}
-                className="chem-ide-mono"
-              >
-                <span>
-                  E_elec {backendSimMeta.electronic_energy.toFixed(6)} + E_nuc {backendSimMeta.nuclear_repulsion_energy.toFixed(6)} + E_core {backendSimMeta.frozen_core_energy.toFixed(6)} = <strong>{backendSimMeta.total_energy.toFixed(6)} Ha</strong>
-                </span>
-                <span>{backendSimMeta.mapper} · {backendSimMeta.num_qubits} qubits · {backendSimMeta.cas_notation}</span>
-              </div>
-            )}
+            {backendSimMeta && (() => {
+              const errMha = typeof backendSimMeta.active_space_error_mha === 'number'
+                ? backendSimMeta.active_space_error_mha
+                : Math.abs(backendSimMeta.total_energy - backendSimMeta.exact_total_energy) * 1000;
+              const passChem = errMha <= 1.6;
+              const isSmallSpace = (backendSimMeta.num_qubits || 0) <= 4;
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      justifyContent: 'space-between',
+                      gap: '8px',
+                      padding: '6px 10px',
+                      borderRadius: '4px',
+                      background: '#ecfdf5',
+                      border: '1px solid #a7f3d0',
+                      fontSize: '10.5px',
+                      color: '#065f46',
+                    }}
+                    className="chem-ide-mono"
+                  >
+                    <span>
+                      E_el {backendSimMeta.electronic_energy.toFixed(6)} + E_nuc {backendSimMeta.nuclear_repulsion_energy.toFixed(6)} + E_core {backendSimMeta.frozen_core_energy.toFixed(6)} = <strong>E_total {backendSimMeta.total_energy.toFixed(6)} Ha</strong>
+                      {typeof backendSimMeta.hf_energy_ha === 'number' && (
+                        <> · ΔE_corr (VQE − HF) = <strong>{((backendSimMeta.total_energy - backendSimMeta.hf_energy_ha) * 1000).toFixed(2)} mHa</strong></>
+                      )}
+                    </span>
+                    <span>{backendSimMeta.cas_notation} · {backendSimMeta.num_qubits} qubits ({backendSimMeta.mapper})</span>
+                  </div>
+
+                  {/* Ansatz, Mapping & Active-Space Chemical Accuracy Disclosure Strip */}
+                  <div
+                    style={{
+                      display: 'flex',
+                      flexWrap: 'wrap',
+                      alignItems: 'center',
+                      gap: '6px 12px',
+                      padding: '6px 10px',
+                      borderRadius: '4px',
+                      background: '#f8fafc',
+                      border: '1px solid var(--ide-border)',
+                      fontSize: '10px',
+                      color: '#334155',
+                    }}
+                    className="chem-ide-mono"
+                  >
+                    <span><strong>Mapper:</strong> {backendSimMeta.mapper} · {backendSimMeta.pauli_count ?? (pauliDecomp?.length || 0)} Pauli terms</span>
+                    <span>
+                      <strong>Ansatz:</strong> {backendSimMeta.ansatz_name || ansatz}
+                      {backendSimMeta.parameter_count ? ` · ${backendSimMeta.parameter_count} params` : ''}
+                      {backendSimMeta.circuit_depth ? ` · depth ${backendSimMeta.circuit_depth}` : ''}
+                      {backendSimMeta.gate_count_total ? ` · ${backendSimMeta.gate_count_1q ?? 0} 1Q / ${backendSimMeta.gate_count_2q ?? 0} 2Q CNOTs` : ''}
+                    </span>
+                    <span><strong>Optimizer:</strong> {backendSimMeta.optimizer_used || optimizer}</span>
+                    <span><strong>Sim Mode:</strong> {backendSimMeta.simulation_mode || 'Noiseless statevector'}</span>
+                    <span title="Measured against exact diagonalization inside the active space — not full-molecule FCI">
+                      <strong>|E_VQE − E_FCI(AS)|:</strong> {errMha.toFixed(3)} mHa{' '}
+                      <span
+                        style={{
+                          padding: '1px 5px',
+                          borderRadius: '999px',
+                          fontWeight: 700,
+                          fontSize: '9px',
+                          background: passChem ? '#dcfce7' : '#fef3c7',
+                          color: passChem ? '#166534' : '#92400e',
+                          border: `1px solid ${passChem ? '#86efac' : '#fcd34d'}`,
+                        }}
+                      >
+                        {passChem ? '≤ 1.6 mHa (AS)' : '> 1.6 mHa (AS)'}
+                      </span>
+                    </span>
+                  </div>
+
+                  {isSmallSpace && (
+                    <div style={{ fontSize: '10px', color: '#64748b', fontStyle: 'italic', paddingLeft: '2px' }}>
+                      {backendSimMeta.small_active_space_note || 'Small educational active space (exact classical diagonalization is instant on a laptop).'}
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
           </div>
         )}
 
@@ -283,7 +365,11 @@ export default function ChemistryOutputTabs({
               <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                 {relaxResult && (
                   <span className={`chem-ide-pill ${relaxResult.browser_fallback ? 'fallback' : 'live'}`}>
-                    {relaxResult.browser_fallback ? 'Force-Field (Offline)' : 'PySCF · BFGS'}
+                    {!relaxResult.browser_fallback
+                      ? 'PySCF · BFGS'
+                      : relaxResult.fallback_reason === 'backend_limit'
+                        ? 'Force-Field (Cap Fallback)'
+                        : 'Force-Field (Offline)'}
                   </span>
                 )}
                 <button type="button" className="chem-ide-btn primary xs" disabled={relaxBusy} onClick={onRunRelax}>
@@ -304,12 +390,30 @@ export default function ChemistryOutputTabs({
                   lineHeight: 1.4,
                 }}
               >
-                {relaxResult.note}
+                {relaxResult.fallback_reason === 'backend_limit'
+                  ? 'Live FastAPI PySCF backend rejected this molecule due to an interactive size or validation limit, so the browser ran a classical bond/angle force-field relaxation instead (energies are relative MM strain, not ab initio RHF/UHF).'
+                  : relaxResult.note}
                 {relaxResult.error_message && (
                   <span style={{ display: 'block', marginTop: '2px', color: '#b45309', opacity: 0.9 }} className="chem-ide-mono">
-                    Backend status: {relaxResult.error_message}
+                    {relaxResult.fallback_reason === 'backend_limit' ? 'Backend limit' : 'Backend status'}: {relaxResult.error_message}
                   </span>
                 )}
+              </div>
+            )}
+
+            {!relaxResult?.browser_fallback && relaxResult?.note && (
+              <div
+                style={{
+                  padding: '6px 10px',
+                  borderRadius: '4px',
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
+                  color: '#1e40af',
+                  fontSize: '10.5px',
+                  lineHeight: 1.4,
+                }}
+              >
+                {relaxResult.note}
               </div>
             )}
 
@@ -337,6 +441,10 @@ export default function ChemistryOutputTabs({
                     ))}
                   </tbody>
                 </table>
+              </div>
+            ) : relaxBusy ? (
+              <div style={{ padding: '20px', textAlign: 'center', color: '#1d4ed8', fontSize: '11.5px', background: '#eff6ff', border: '1px dashed #93c5fd', borderRadius: '4px' }}>
+                Running PySCF analytical-gradient BFGS optimization (up to ~22s interactive budget for larger molecules)…
               </div>
             ) : (
               <div style={{ padding: '20px', textAlign: 'center', color: '#64748b', fontSize: '11.5px', background: '#f8fafc', border: '1px dashed var(--ide-border)', borderRadius: '4px' }}>
@@ -405,7 +513,11 @@ export default function ChemistryOutputTabs({
               <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
                 {freqResult && (
                   <span className={`chem-ide-pill ${freqResult.browser_fallback ? 'fallback' : 'live'}`}>
-                    {freqResult.browser_fallback ? 'FF Hessian (Offline)' : 'PySCF · Hessian'}
+                    {!freqResult.browser_fallback
+                      ? 'PySCF · Hessian'
+                      : freqResult.fallback_reason === 'backend_limit'
+                        ? 'FF Hessian (Cap Fallback)'
+                        : 'FF Hessian (Offline)'}
                   </span>
                 )}
                 <button type="button" className={`chem-ide-btn xs ${isVibPlaying ? 'active' : ''}`} disabled={!freqResult?.modes?.length} onClick={onToggleVibPlay}>
@@ -429,10 +541,12 @@ export default function ChemistryOutputTabs({
                   lineHeight: 1.4,
                 }}
               >
-                {freqResult.note}
+                {freqResult.fallback_reason === 'backend_limit'
+                  ? 'Live FastAPI PySCF backend rejected this molecule due to an interactive Hessian size or validation limit, so the browser used a classical force-field normal-mode approximation instead.'
+                  : freqResult.note}
                 {freqResult.error_message && (
                   <span style={{ display: 'block', marginTop: '2px', color: '#b45309', opacity: 0.9 }} className="chem-ide-mono">
-                    Backend status: {freqResult.error_message}
+                    {freqResult.fallback_reason === 'backend_limit' ? 'Backend limit' : 'Backend status'}: {freqResult.error_message}
                   </span>
                 )}
               </div>

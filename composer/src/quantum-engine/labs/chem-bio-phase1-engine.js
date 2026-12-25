@@ -330,20 +330,43 @@ export function runReactionBarrierInBrowser({
     });
   }
 
-  const mapper_table = Object.entries(CHEM_BIO_PRESETS.molecules).map(([mk, mv]) => ({
-    molecule: mk,
-    basis: mv.basis || 'sto-3g',
-    eq_bond_a: mv.equilibrium_bond_angstrom,
-    hf_hartree: mv.hf_hartree,
-    exact_hartree: mv.fci_hartree ?? mv.active_space_exact_hartree,
-    full_fci_hartree: mv.full_fci_hartree ?? null,
-    active_space: mv.active_space || 'Full STO-3G',
-    jw_qubits: mv.mappers.jordan_wigner.qubits,
-    jw_terms: mv.mappers.jordan_wigner.pauli_terms,
-    parity2q_qubits: mv.mappers.parity_two_qubit_reduced.qubits,
-    parity2q_terms: mv.mappers.parity_two_qubit_reduced.pauli_terms,
-    bk_terms: mv.mappers.bravyi_kitaev.pauli_terms
-  }));
+  const mapper_table = Object.entries(CHEM_BIO_PRESETS.molecules).map(([mk, mv]) => {
+    const eHf = mv.hf_hartree ?? null;
+    const eAs = mv.fci_hartree ?? mv.active_space_exact_hartree ?? null;
+    const activeSp = mv.active_space || 'Full STO-3G';
+    let eFull = mv.full_fci_hartree ?? null;
+    if (eFull === null && String(activeSp).toLowerCase().includes('full')) eFull = eAs;
+    let corr_recovered_pct = null;
+    let err_vs_full_fci_mha = null;
+    let err_vs_full_fci_kcal = null;
+    if (eHf !== null && eAs !== null && eFull !== null) {
+      const denom = Number(eFull) - Number(eHf);
+      if (Math.abs(denom) > 1e-8) {
+        corr_recovered_pct = Number((((Number(eAs) - Number(eHf)) / denom) * 100).toFixed(2));
+      } else if (Math.abs(Number(eAs) - Number(eFull)) < 1e-8) {
+        corr_recovered_pct = 100.0;
+      }
+      err_vs_full_fci_mha = Number(((Number(eAs) - Number(eFull)) * 1000).toFixed(3));
+      err_vs_full_fci_kcal = Number(((Number(eAs) - Number(eFull)) * 627.509474).toFixed(3));
+    }
+    return {
+      molecule: mk,
+      basis: mv.basis || 'sto-3g',
+      eq_bond_a: mv.equilibrium_bond_angstrom,
+      hf_hartree: eHf,
+      exact_hartree: eAs,
+      full_fci_hartree: eFull,
+      corr_recovered_pct,
+      err_vs_full_fci_mha,
+      err_vs_full_fci_kcal,
+      active_space: mv.active_space || 'Full STO-3G',
+      jw_qubits: mv.mappers.jordan_wigner.qubits,
+      jw_terms: mv.mappers.jordan_wigner.pauli_terms,
+      parity2q_qubits: mv.mappers.parity_two_qubit_reduced.qubits,
+      parity2q_terms: mv.mappers.parity_two_qubit_reduced.pauli_terms,
+      bk_terms: mv.mappers.bravyi_kitaev.pauli_terms
+    };
+  });
 
   const h2 = CHEM_BIO_PRESETS.molecules.H2;
   return {
@@ -474,8 +497,10 @@ export function runNmrJCouplingInBrowser({
   const allF = [...sticks, ...classical_sticks].map((s) => s.freq_hz);
   const fMin = Math.min(...allF) - 12;
   const fMax = Math.max(...allF) + 12;
-  const gamma = Math.max(0.3, Number(linewidth_hz) || 1.2);
-  const nPts = 200;
+  const fwhm = Math.max(0.3, Number(linewidth_hz) || 1.2);
+  // Lorentzian HWHM gamma = FWHM / 2 (independent of Δν)
+  const gamma = fwhm / 2;
+  const nPts = 260;
   const yq = new Array(nPts).fill(0);
   const yc = new Array(nPts).fill(0);
   const freqs = [];
@@ -513,10 +538,13 @@ export function runNmrJCouplingInBrowser({
     preset: key,
     preset_label: spec.label,
     n_spins: n,
+    dim,
+    fwhm_hz: Number(fwhm.toFixed(3)),
+    hwhm_gamma_hz: Number(gamma.toFixed(3)),
     shifts_hz: shifts.map((v) => Number(v.toFixed(2))),
     j_pairs: jPairs.map(([a, b, j]) => [a, b, Number(j.toFixed(2))]),
     max_j_over_delta_nu: Number(maxRatio.toFixed(3)),
-    regime: maxRatio > 0.25 ? 'Strong Coupling (Quantum ED Required)' : 'Weak First-Order Coupling',
+    regime: maxRatio > 0.25 ? 'Strong Coupling (Exact Full Diag. Required)' : 'Weak First-Order Coupling',
     eigenvalues_hz: evals.map((e) => Number(e.toFixed(4))),
     quantum_sticks: sticks,
     classical_sticks,
@@ -593,7 +621,8 @@ export function runQsarScreenInBrowser({
   custom_smiles_text = null,
   test_size = 0.30,
   seed = 42,
-  zz_reps = 2
+  zz_reps = 2,
+  decision_threshold = 0.0
 } = {}) {
   const t0 = performance.now();
   const { rows, X, y, usedCustom } = loadLigandsJS(custom_smiles_text, QSAR_DEFAULT_LIBRARY, 'active');
@@ -656,11 +685,12 @@ export function runQsarScreenInBrowser({
   const XcTr = Xtr.map(scaleC);
   const XcTe = Xte.map(scaleC);
 
+  const decThresh = Number(decision_threshold) || 0;
   const Ktr = kernelMat(XqTr, XqTr, zz_reps);
   const Kte = kernelMat(XqTe, XqTr, zz_reps);
   const qModel = fitKernelLogistic(Ktr, trIdx.map((r) => y[r]));
   const qScores = predictKernel(Kte, qModel);
-  const qPred = qScores.map((s) => (s >= 0 ? 1 : 0));
+  const qPred = qScores.map((s) => (s >= decThresh ? 1 : 0));
 
   const rbfMat = (A, B) => A.map((a) => B.map((b) => Math.exp(-0.25 * a.reduce((acc, v, j) => acc + (v - b[j]) ** 2, 0))));
   const Rtr = rbfMat(XcTr, XcTr);
@@ -685,6 +715,10 @@ export function runQsarScreenInBrowser({
   const lPred = lScores.map((s) => (s >= 0 ? 1 : 0));
 
   const yTe = teIdx.map((r) => y[r]);
+  const misclassified_test = teIdx
+    .map((ri, i) => ({ name: rows[ri].name, true_active: yTe[i], score: Number(qScores[i].toFixed(3)), pred: qPred[i] }))
+    .filter((item) => item.pred !== item.true_active)
+    .map(({ name, true_active, score }) => ({ name, true_active, score }));
   const Kfull = kernelMat(X.map((r) => scaleQ(bestCols.map((c) => r[c]))), XqTr, zz_reps);
   const fullScores = predictKernel(Kfull, qModel);
   const ranking = rows.map((r, i) => ({
@@ -694,7 +728,7 @@ export function runQsarScreenInBrowser({
     split: trSet.has(i) ? 'train' : 'test',
     true_active: y[i],
     qsvm_score: Number(fullScores[i].toFixed(4)),
-    qsvm_pred: fullScores[i] >= 0 ? 1 : 0,
+    qsvm_pred: fullScores[i] >= decThresh ? 1 : 0,
     mw: r.mw,
     clogp: r.clogp,
     tpsa: r.tpsa,
@@ -714,6 +748,8 @@ export function runQsarScreenInBrowser({
     n_test: teIdx.length,
     seed,
     zz_reps,
+    decision_threshold: Number(decThresh.toFixed(3)),
+    misclassified_test,
     qubo_selection: {
       qubo_indices: bestCols,
       qubo_features: bestCols.map((i) => DESC_KEYS[i]),
@@ -747,7 +783,7 @@ export function runQsarScreenInBrowser({
 export function runAdmetAnomalyInBrowser({
   custom_smiles_text = null,
   seed = 42,
-  threshold_pct = 55
+  threshold_pct = 85
 } = {}) {
   const t0 = performance.now();
   const { rows, X, y, usedCustom } = loadLigandsJS(custom_smiles_text, ADMET_DEFAULT_LIBRARY, 'toxic');
@@ -787,6 +823,26 @@ export function runAdmetAnomalyInBrowser({
   const qM = metricsFromPred(yEval, qEval.map((v) => (v >= thresh ? 1 : 0)), qEval);
   const pM = metricsFromPred(yEval, pEval.map((v) => (v >= thresh ? 1 : 0)), pEval);
 
+  const calcFprSpec = (yt, yp) => {
+    let neg = 0, fp = 0;
+    yt.forEach((v, i) => { if (v === 0) { neg++; if (yp[i] === 1) fp++; } });
+    const fpr = fp / Math.max(1, neg);
+    return { fpr: Number(fpr.toFixed(4)), spec: Number((1 - fpr).toFixed(4)) };
+  };
+  const qFS = calcFprSpec(yEval, qEval.map((v) => (v >= thresh ? 1 : 0)));
+  const pFS = calcFprSpec(yEval, pEval.map((v) => (v >= thresh ? 1 : 0)));
+
+  let bestJ = -2;
+  let recommended_threshold = thresh;
+  for (let i = 10; i <= 95; i++) {
+    const cand = i / 100;
+    const yp = qEval.map((v) => (v >= cand ? 1 : 0));
+    const mC = metricsFromPred(yEval, yp, qEval);
+    const fsC = calcFprSpec(yEval, yp);
+    const j = mC.recall + fsC.spec - 1;
+    if (j > bestJ) { bestJ = j; recommended_threshold = cand; }
+  }
+
   const threshold_curve = [];
   for (let i = 1; i <= 9; i++) {
     const th = i * 0.1;
@@ -795,23 +851,24 @@ export function runAdmetAnomalyInBrowser({
       threshold: Number(th.toFixed(2)),
       tpr: m.recall,
       f1: m.f1,
-      flagged_pct: Number(((qNorm.filter((v) => v >= th).length / qNorm.length) * 100).toFixed(1))
+      flagged_pct: Number(((qEval.filter((v) => v >= th).length / Math.max(1, qEval.length)) * 100).toFixed(1))
     });
   }
 
+  // Histogram bins strictly over held-out eval set so counts match the table 100%
   const histogram = Array.from({ length: 5 }, (_, b) => {
     const lo = b * 0.2, hi = (b + 1) * 0.2;
     let safe = 0, toxic = 0;
-    qNorm.forEach((v, i) => {
+    qEval.forEach((v, idx) => {
       if (v >= lo && (b === 4 ? v <= hi : v < hi)) {
-        if (y[i] === 0) safe++;
+        if (yEval[idx] === 0) safe++;
         else toxic++;
       }
     });
     return { bin: `${lo.toFixed(1)}-${hi.toFixed(1)}`, safe, toxic };
   });
 
-  const compounds = rows.map((r, i) => ({
+  const allCompounds = rows.map((r, i) => ({
     name: r.name,
     smiles: r.smiles,
     split: trSet.has(i) ? 'train_safe' : 'eval',
@@ -824,6 +881,7 @@ export function runAdmetAnomalyInBrowser({
     clogp: r.clogp,
     tpsa: r.tpsa
   })).sort((a, b) => b.q_anomaly_score - a.q_anomaly_score);
+  const compounds = allCompounds.filter((c) => c.split === 'eval');
 
   return {
     lab_id: 'chembio.track_b.admet_anomaly',
@@ -834,10 +892,11 @@ export function runAdmetAnomalyInBrowser({
     n_safe_train: trSafe.length,
     n_eval: evalIdx.length,
     threshold: Number(thresh.toFixed(2)),
+    recommended_threshold: Number(recommended_threshold.toFixed(2)),
     descriptor_names: cols.map((c) => DESC_KEYS[c]),
     metrics: {
-      quantum_oneclass: { roc_auc: qM.roc_auc, f1_at_thresh: qM.f1, recall_at_thresh: qM.recall },
-      classical_pca_ae: { roc_auc: pM.roc_auc, f1_at_thresh: pM.f1, recall_at_thresh: pM.recall },
+      quantum_oneclass: { roc_auc: qM.roc_auc, f1_at_thresh: qM.f1, recall_at_thresh: qM.recall, fpr_at_thresh: qFS.fpr, specificity_at_thresh: qFS.spec },
+      classical_pca_ae: { roc_auc: pM.roc_auc, f1_at_thresh: pM.f1, recall_at_thresh: pM.recall, fpr_at_thresh: pFS.fpr, specificity_at_thresh: pFS.spec },
       classical_iforest: { roc_auc: null }
     },
     roc_quantum: computeRoc(yEval, qEval),
@@ -845,6 +904,7 @@ export function runAdmetAnomalyInBrowser({
     histogram,
     threshold_curve,
     compounds,
+    all_compounds: allCompounds,
     qasm_export: exportZzQasm(4, 1),
     formulas: [
       's_Q(x) = 1 - (1 / |S_safe|) Σ_{s∈S_safe} |⟨φ_ZZ(x)|φ_ZZ(s)⟩|²',

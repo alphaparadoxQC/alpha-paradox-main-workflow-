@@ -359,6 +359,8 @@ def chemistry_simulate(req: ChemistrySimRequest):
             optimizer_name=req.optimizer,
             max_iter=req.max_iter,
         )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"qiskit_nature/PySCF simulation failed: {e}")
 

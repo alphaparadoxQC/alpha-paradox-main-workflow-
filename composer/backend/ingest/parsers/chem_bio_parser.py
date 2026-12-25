@@ -232,6 +232,184 @@ def parse_smiles_text(filename: str, text: str) -> Dict[str, Any]:
     }
 
 
+def _parse_single_mol_block(block: str, fallback_name: str = "ligand") -> Dict[str, Any]:
+    """Parse a single V2000 or V3000 MOL/SDF block with fixed-width coordinate safety."""
+    lines = block.splitlines()
+    if not lines:
+        return {"name": fallback_name, "atoms": [], "bonds": []}
+    title = (lines[0] or "").strip()
+    name = re.sub(r"[^A-Za-z0-9._-]+", "_", title).strip("_")[:40] if title and not re.match(r"^[+-]?\d+\.?\d*", title) else fallback_name
+    atoms: List[Dict[str, Any]] = []
+    bonds: List[List[int]] = []
+
+    # Check V3000 format
+    if any("M  V30 BEGIN ATOM" in ln for ln in lines):
+        in_atoms = False
+        in_bonds = False
+        for ln in lines:
+            if "M  V30 BEGIN ATOM" in ln:
+                in_atoms = True
+                continue
+            if "M  V30 END ATOM" in ln:
+                in_atoms = False
+                continue
+            if "M  V30 BEGIN BOND" in ln:
+                in_bonds = True
+                continue
+            if "M  V30 END BOND" in ln:
+                in_bonds = False
+                continue
+            if in_atoms and ln.startswith("M  V30 "):
+                parts = ln[7:].split()
+                if len(parts) >= 5:
+                    sym = re.sub(r"[^A-Za-z]", "", parts[1]).capitalize() or "C"
+                    try:
+                        atoms.append({"element": sym, "x": float(parts[2]), "y": float(parts[3]), "z": float(parts[4])})
+                    except ValueError:
+                        pass
+            elif in_bonds and ln.startswith("M  V30 "):
+                parts = ln[7:].split()
+                if len(parts) >= 4:
+                    try:
+                        a1, a2 = int(parts[2]) - 1, int(parts[3]) - 1
+                        if 0 <= a1 < len(atoms) and 0 <= a2 < len(atoms):
+                            bonds.append([a1, a2])
+                    except ValueError:
+                        pass
+        return {"name": name or fallback_name, "atoms": atoms, "bonds": bonds}
+
+    # V2000: locate counts line (usually index 3, tolerate leading blank lines)
+    counts_idx = -1
+    for i in range(min(8, len(lines))):
+        ln = lines[i]
+        if "V2000" in ln.upper() or re.match(r"^\s*\d+\s+\d+", ln):
+            if i >= 2 or "V2000" in ln.upper():
+                counts_idx = i
+                break
+    if counts_idx == -1 and len(lines) >= 5:
+        counts_idx = 3
+
+    if counts_idx >= 0 and counts_idx < len(lines):
+        counts = lines[counts_idx]
+        n_atoms = 0
+        n_bonds = 0
+        try:
+            n_atoms = int(counts[:3].strip())
+            n_bonds = int(counts[3:6].strip())
+        except ValueError:
+            cparts = counts.split()
+            if len(cparts) >= 2 and cparts[0].isdigit() and cparts[1].isdigit():
+                n_atoms, n_bonds = int(cparts[0]), int(cparts[1])
+
+        atom_lines = lines[counts_idx + 1 : counts_idx + 1 + n_atoms]
+        for ln in atom_lines:
+            if len(ln) >= 33:
+                try:
+                    x = float(ln[0:10].strip())
+                    y = float(ln[10:20].strip())
+                    z = float(ln[20:30].strip())
+                    sym = re.sub(r"[^A-Za-z]", "", ln[30:34]).capitalize() or "C"
+                    atoms.append({"element": sym, "x": x, "y": y, "z": z})
+                    continue
+                except ValueError:
+                    pass
+            parts = ln.split()
+            if len(parts) >= 4:
+                try:
+                    sym = re.sub(r"[^A-Za-z]", "", parts[3]).capitalize() or "C"
+                    atoms.append({"element": sym, "x": float(parts[0]), "y": float(parts[1]), "z": float(parts[2])})
+                except ValueError:
+                    continue
+
+        for ln in lines[counts_idx + 1 + n_atoms : counts_idx + 1 + n_atoms + n_bonds]:
+            try:
+                a1 = int(ln[:3].strip()) - 1
+                a2 = int(ln[3:6].strip()) - 1
+                if 0 <= a1 < len(atoms) and 0 <= a2 < len(atoms):
+                    bonds.append([a1, a2])
+            except ValueError:
+                continue
+
+    return {"name": name or fallback_name, "atoms": atoms, "bonds": bonds}
+
+
+def parse_sdf_records(filename: str, text: str, max_records: int = 8) -> List[Dict[str, Any]]:
+    """Parse one or more MOL/SDF molecule records from file content."""
+    stem = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(filename or "ligand").stem).strip("_") or "ligand"
+    chunks = [re.sub(r"^\r?\n", "", c) for c in re.split(r"(?m)^\$\$\$\$\s*$", text) if c.strip()]
+    records: List[Dict[str, Any]] = []
+    for idx, chunk in enumerate(chunks[:max_records]):
+        fb = stem if len(chunks) == 1 else f"{stem}_{idx + 1}"
+        rec = _parse_single_mol_block(chunk, fallback_name=fb)
+        if rec["atoms"]:
+            records.append(rec)
+    return records
+
+
+def _parse_xyz_atoms(text: str) -> List[Dict[str, Any]]:
+    """Parse XYZ coordinate lines robustly (handles comments, commas, atom indices like C1)."""
+    raw_lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    if not raw_lines:
+        return []
+    start_idx = 0
+    if raw_lines[0].isdigit():
+        start_idx = 2 if len(raw_lines) >= 2 else 1
+    atoms: List[Dict[str, Any]] = []
+    for ln in raw_lines[start_idx:]:
+        parts = [p for p in re.split(r"[\s,;]+", ln) if p]
+        if len(parts) < 4:
+            continue
+        sym_raw = re.sub(r"[^A-Za-z]", "", parts[0])
+        if not sym_raw or len(sym_raw) > 2:
+            continue
+        try:
+            x, y, z = float(parts[1]), float(parts[2]), float(parts[3])
+        except ValueError:
+            continue
+        atoms.append({"element": sym_raw.capitalize(), "x": x, "y": y, "z": z})
+    return atoms
+
+
+def _parse_pdb_atoms(text: str) -> List[Dict[str, Any]]:
+    """Parse PDB ATOM/HETATM records safely while preserving residue metadata."""
+    atoms: List[Dict[str, Any]] = []
+    for ln in text.splitlines():
+        rec = ln[:6].strip().upper()
+        if rec not in ("ATOM", "HETATM"):
+            continue
+        if len(ln) < 54:
+            continue
+        try:
+            x = float(ln[30:38].strip())
+            y = float(ln[38:46].strip())
+            z = float(ln[46:54].strip())
+        except ValueError:
+            continue
+        # Skip duplicate alternate conformations other than A / blank
+        altloc = ln[16].strip() if len(ln) > 16 else ""
+        if altloc and altloc not in ("A", "1"):
+            continue
+        raw_elem = ln[76:78].strip() if len(ln) >= 78 else ""
+        if not raw_elem:
+            atom_name = ln[12:16].strip()
+            raw_elem = re.sub(r"[^A-Za-z]", "", atom_name)[:2]
+            if len(raw_elem) == 2 and raw_elem.upper() not in _ATOMIC_NUMBERS:
+                raw_elem = raw_elem[0]
+        elem = raw_elem.capitalize() if raw_elem else "C"
+        resname = (ln[17:20].strip() if len(ln) >= 20 else "").upper() or "RES"
+        resseq = ln[22:26].strip() if len(ln) >= 26 else ""
+        atoms.append({
+            "element": elem,
+            "x": x,
+            "y": y,
+            "z": z,
+            "res": f"{resname}{resseq}",
+            "resname": resname,
+            "record_type": rec,
+        })
+    return atoms
+
+
 def parse_chem_bio_bytes(filename: str, content: bytes) -> Dict[str, Any]:
     """Parse XYZ, PDB, SDF/MOL, FCIDUMP electronic integrals, EDF EEG/ECG, FASTA, or SMILES."""
     ext = Path(filename.lower()).suffix
@@ -308,49 +486,34 @@ def parse_chem_bio_bytes(filename: str, content: bytes) -> Dict[str, Any]:
     atoms: List[Dict[str, Any]] = []
     bonds: List[List[int]] = []
     if ext == ".xyz":
-        lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
-        start_idx = 2 if lines and lines[0].isdigit() else 0
-        for ln in lines[start_idx:]:
-            parts = ln.split()
-            if len(parts) >= 4:
-                sym = parts[0].capitalize()
-                atoms.append({"element": sym, "x": float(parts[1]), "y": float(parts[2]), "z": float(parts[3])})
+        atoms = _parse_xyz_atoms(text)
     elif ext == ".pdb":
-        for ln in text.splitlines():
-            if ln.startswith(("ATOM  ", "HETATM")):
-                x = float(ln[30:38].strip())
-                y = float(ln[38:46].strip())
-                z = float(ln[46:54].strip())
-                elem = (ln[76:78].strip() or ln[12:16].strip()[0]).capitalize()
-                atoms.append({"element": elem, "x": x, "y": y, "z": z})
+        atoms = _parse_pdb_atoms(text)
     elif ext in (".mol", ".sdf"):
-        lines = text.splitlines()
-        if len(lines) >= 5:
-            counts = lines[3]
-            n_atoms = int(counts[:3].strip())
-            n_bonds = int(counts[3:6].strip())
-            for ln in lines[4 : 4 + n_atoms]:
-                parts = ln.split()
-                if len(parts) >= 4:
-                    atoms.append({
-                        "element": parts[3].capitalize(),
-                        "x": float(parts[0]),
-                        "y": float(parts[1]),
-                        "z": float(parts[2]),
-                    })
-            for ln in lines[4 + n_atoms : 4 + n_atoms + n_bonds]:
-                a1 = int(ln[:3].strip()) - 1
-                a2 = int(ln[3:6].strip()) - 1
-                if 0 <= a1 < len(atoms) and 0 <= a2 < len(atoms):
-                    bonds.append([a1, a2])
+        recs = parse_sdf_records(filename, text, max_records=1)
+        if recs:
+            atoms = recs[0]["atoms"]
+            bonds = recs[0]["bonds"]
+    elif ext == ".txt" or not ext:
+        # Auto-detect PDB, MOL/SDF, or XYZ inside generic .txt files
+        if any(ln.startswith(("ATOM  ", "HETATM")) for ln in text.splitlines()):
+            atoms = _parse_pdb_atoms(text)
+        elif "V2000" in text.upper() or "V3000" in text.upper() or "M  END" in text.upper():
+            recs = parse_sdf_records(filename, text, max_records=1)
+            if recs:
+                atoms = recs[0]["atoms"]
+                bonds = recs[0]["bonds"]
+        else:
+            atoms = _parse_xyz_atoms(text)
 
     if not atoms:
         raise ValueError(f"Could not extract atomic coordinates from '{filename}'.")
 
     # Auto-infer bonds by covalent cutoff if none parsed
     if not bonds and len(atoms) > 1:
-        for i in range(len(atoms)):
-            for j in range(i + 1, len(atoms)):
+        limit = min(len(atoms), 120)
+        for i in range(limit):
+            for j in range(i + 1, limit):
                 dx = atoms[i]["x"] - atoms[j]["x"]
                 dy = atoms[i]["y"] - atoms[j]["y"]
                 dz = atoms[i]["z"] - atoms[j]["z"]
@@ -362,7 +525,7 @@ def parse_chem_bio_bytes(filename: str, content: bytes) -> Dict[str, Any]:
         "filename": filename,
         "modality": "chem_bio",
         "submodality": "molecule",
-        "atoms": atoms[:64],
+        "atoms": atoms,
         "bonds": bonds,
         "n_atoms": len(atoms),
         "n_electrons": total_e,
