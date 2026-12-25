@@ -28,3 +28,10 @@ __pycache__/
 *.njsproj
 *.sln
 *.sw?
+
+composer/finance-refs/
+
+composer/datasets/
+composer/qiskit-machine-learning/
+composer/tensorcircuit/
+composer/tutorials/
