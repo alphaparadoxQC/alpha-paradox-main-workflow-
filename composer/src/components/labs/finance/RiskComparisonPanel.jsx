@@ -62,8 +62,8 @@ export default function RiskComparisonPanel({
 
   // SVG plot geometry
   const w = 780;
-  const h = 290;
-  const pad = { l: 64, r: 24, t: 36, b: 48 };
+  const h = 305;
+  const pad = { l: 64, r: 24, t: 62, b: 48 };
   const innerW = w - pad.l - pad.r;
   const innerH = h - pad.t - pad.b;
 
@@ -84,10 +84,10 @@ export default function RiskComparisonPanel({
   ].join(' ');
 
   const markers = [
-    { x: mcVar, label: `MC VaR: ${fmtMoney(mcVar)}`, color: '#38bdf8', dash: '5 3', yOff: 12 },
-    { x: mcCvar, label: `MC CVaR: ${fmtMoney(mcCvar)}`, color: '#0284c7', dash: '2 3', yOff: 26 },
-    { x: qaeVar, label: `QAE VaR: ${fmtMoney(qaeVar)}`, color: '#22d3ee', dash: '5 3', yOff: 40 },
-    { x: qaeCvar, label: `QAE CVaR: ${fmtMoney(qaeCvar)}`, color: '#fbbf24', dash: '2 3', yOff: 54 },
+    { x: mcVar, label: `MC VaR: ${fmtMoney(mcVar)}`, color: '#38bdf8', dash: '5 3', pillX: pad.l + 8, pillY: 14 },
+    { x: mcCvar, label: `MC CVaR: ${fmtMoney(mcCvar)}`, color: '#0284c7', dash: '2 3', pillX: pad.l + 150, pillY: 14 },
+    { x: qaeVar, label: `QAE VaR: ${fmtMoney(qaeVar)}`, color: '#22d3ee', dash: '5 3', pillX: pad.l + 292, pillY: 14 },
+    { x: qaeCvar, label: `QAE CVaR: ${fmtMoney(qaeCvar)}`, color: '#fbbf24', dash: '2 3', pillX: pad.l + 434, pillY: 14 },
   ];
 
   const handleSort = (key) => {
@@ -189,29 +189,31 @@ export default function RiskComparisonPanel({
             <path d={buildPath('classicalProb')} fill="none" stroke="#38bdf8" strokeWidth="2.3" strokeLinejoin="round" />
             <path d={buildPath('quantumProb')} fill="none" stroke="#22d3ee" strokeWidth="2.1" strokeLinejoin="round" strokeDasharray="6 2.5" />
 
-            {/* Vertical dashed VaR & CVaR markers for both methods */}
+            {/* Vertical dashed VaR & CVaR markers with non-overlapping top callout pills */}
             {markers.map((m) => {
               const px = mx(m.x);
-              const flipLeft = px > w - 180;
+              const pillCenterX = m.pillX + 67;
               return (
                 <g key={m.label}>
                   <line x1={px} y1={pad.t} x2={px} y2={pad.t + innerH} stroke={m.color} strokeWidth="1.6" strokeDasharray={m.dash} />
+                  <line x1={pillCenterX} y1={m.pillY + 18} x2={px} y2={pad.t} stroke={m.color} strokeWidth="0.9" strokeDasharray="2 2" opacity="0.65" />
+                  <circle cx={px} cy={pad.t} r="2.6" fill={m.color} />
                   <rect
-                    x={flipLeft ? px - 126 : px + 4}
-                    y={pad.t + m.yOff - 10}
-                    width="122"
-                    height="13"
-                    rx="2"
-                    fill="rgba(5, 7, 11, 0.90)"
+                    x={m.pillX}
+                    y={m.pillY}
+                    width="134"
+                    height="18"
+                    rx="4"
+                    fill="rgba(8, 12, 20, 0.96)"
                     stroke={m.color}
-                    strokeWidth="0.6"
+                    strokeWidth="0.9"
                   />
                   <text
-                    x={flipLeft ? px - 65 : px + 65}
-                    y={pad.t + m.yOff}
+                    x={pillCenterX}
+                    y={m.pillY + 12}
                     textAnchor="middle"
                     fill={m.color}
-                    fontSize="8.5"
+                    fontSize="8.8"
                     fontWeight="700"
                     fontFamily="ui-monospace, Menlo, monospace"
                   >

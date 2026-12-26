@@ -125,6 +125,28 @@ PORTFOLIO_UNIVERSES: dict[str, dict[str, Any]] = {
             [0.58, 0.32, 0.35, 0.48, 0.51, 1.00],
         ],
     },
+    "multi_asset": {
+        "id": "multi_asset",
+        "name": "Multi-Asset Diversified (India + Global)",
+        "provenance_data": "BENCHMARK SYNTHETIC (cross-asset India + Global stylized moments)",
+        "rf": 0.065,
+        "assets": [
+            {"id": "NIFTYBEES", "name": "Indian Large-Cap Equity", "mu": 0.128, "vol": 0.165, "sector": "Equity", "asset_class": "Equity", "esg": 74, "lot": 1},
+            {"id": "GSEC10Y", "name": "India 10Y G-Sec Bond", "mu": 0.071, "vol": 0.068, "sector": "Fixed Income", "asset_class": "Fixed Income", "esg": 82, "lot": 2},
+            {"id": "GOLDBEES", "name": "Gold ETF (Crisis Hedge)", "mu": 0.088, "vol": 0.135, "sector": "Commodity", "asset_class": "Commodity", "esg": 62, "lot": 1},
+            {"id": "USDINR", "name": "USD/INR Currency Exposure", "mu": 0.032, "vol": 0.058, "sector": "FX", "asset_class": "FX", "esg": 70, "lot": 1},
+            {"id": "LIQUIDBEES", "name": "Cash / T-Bill Money Market", "mu": 0.064, "vol": 0.008, "sector": "Cash", "asset_class": "Cash", "esg": 88, "lot": 2},
+            {"id": "SP500ETF", "name": "US / Global Equity ETF", "mu": 0.118, "vol": 0.168, "sector": "Global Equity", "asset_class": "Global Equity", "esg": 72, "lot": 1},
+        ],
+        "corr": [
+            [1.00, -0.18, -0.05, -0.30, 0.00, 0.54],
+            [-0.18, 1.00, 0.16, 0.08, 0.08, -0.14],
+            [-0.05, 0.16, 1.00, 0.32, 0.02, 0.06],
+            [-0.30, 0.08, 0.32, 1.00, 0.04, -0.12],
+            [0.00, 0.08, 0.02, 0.04, 1.00, 0.00],
+            [0.54, -0.14, 0.06, -0.12, 0.00, 1.00],
+        ],
+    },
     "global": {
         "id": "global",
         "name": "Global Multi-Asset (portfolio_optimization_101 style)",
@@ -380,14 +402,21 @@ def _make_return_series(
     return pd.DataFrame(daily_mu + shocks, columns=names)
 
 
-def parse_price_csv(csv_text: str) -> tuple[list[str], np.ndarray, np.ndarray, pd.DataFrame]:
+def parse_price_csv(
+    csv_text: str,
+    missing_strategy: str = "ffill",
+) -> tuple[list[str], np.ndarray, np.ndarray, pd.DataFrame]:
     """Parse date + asset closing-price CSV (11_time_series.ipynb style)."""
     df = pd.read_csv(io.StringIO(csv_text))
-    num_cols = [c for c in df.columns if c.lower() not in {"date", "timestamp", "time", "index"}]
-    price_df = df[num_cols].apply(pd.to_numeric, errors="coerce").dropna(axis=1, how="all").dropna()
-    if price_df.shape[1] < 2 or price_df.shape[0] < 10:
-        raise ValueError("Price CSV requires at least 2 numeric asset columns and 10 rows.")
-    rets = price_df.pct_change().dropna()
+    num_cols = [c for c in df.columns if c.lower() not in {"date", "timestamp", "time", "day", "index"}]
+    price_df = df[num_cols].apply(pd.to_numeric, errors="coerce").dropna(axis=1, how="all")
+    if missing_strategy == "ffill":
+        price_df = price_df.ffill().dropna()
+    else:
+        price_df = price_df.dropna()
+    if price_df.shape[1] < 2 or price_df.shape[0] < 4:
+        raise ValueError("Price CSV requires at least 2 numeric asset columns and 4 valid rows.")
+    rets = price_df.pct_change().replace([np.inf, -np.inf], np.nan).dropna()
     mu_ann = rets.mean().to_numpy(dtype=np.float64) * TRADING_DAYS
     cov_ann = rets.cov().to_numpy(dtype=np.float64) * TRADING_DAYS
     return list(price_df.columns), mu_ann, _as_psd(cov_ann), rets
@@ -765,18 +794,38 @@ def run_portfolio_lab(
     num_clusters: int = 2,
     seed: int = 42,
     custom_csv: Optional[str] = None,
+    missing_strategy: str = "ffill",
+    selected_assets: Optional[list[str]] = None,
 ) -> dict[str, Any]:
     """Run upgraded Portfolio Management & Diversification workbench (Module #6)."""
+    asset_classes: list[str]
+    asset_names: list[str]
     if custom_csv and custom_csv.strip():
-        asset_ids, mu, cov, rets_df = parse_price_csv(custom_csv)
-        asset_ids = asset_ids[:6]
-        mu = mu[: len(asset_ids)]
-        cov = cov[: len(asset_ids), : len(asset_ids)]
-        rets_df = rets_df[asset_ids]
+        all_ids, all_mu, all_cov, all_rets = parse_price_csv(custom_csv, missing_strategy=missing_strategy)
+        if selected_assets:
+            keep = [c for c in selected_assets if c in all_ids][:6]
+            if len(keep) >= 2:
+                idxs = [all_ids.index(c) for c in keep]
+                asset_ids = keep
+                mu = all_mu[idxs]
+                cov = all_cov[np.ix_(idxs, idxs)]
+                rets_df = all_rets[keep]
+            else:
+                asset_ids = all_ids[:6]
+                mu = all_mu[: len(asset_ids)]
+                cov = all_cov[: len(asset_ids), : len(asset_ids)]
+                rets_df = all_rets[asset_ids]
+        else:
+            asset_ids = all_ids[:6]
+            mu = all_mu[: len(asset_ids)]
+            cov = all_cov[: len(asset_ids), : len(asset_ids)]
+            rets_df = all_rets[asset_ids]
         stds = np.sqrt(np.maximum(np.diag(cov), 1e-8))
         corr = np.clip(cov / np.outer(stds, stds), -1.0, 1.0)
         np.fill_diagonal(corr, 1.0)
+        asset_names = list(asset_ids)
         sectors = [f"S{i % 3}" for i in range(len(asset_ids))]
+        asset_classes = ["Custom Data" for _ in asset_ids]
         esgs = np.full(len(asset_ids), 70.0)
         lots = np.ones(len(asset_ids))
         rf = 0.04
@@ -786,11 +835,13 @@ def run_portfolio_lab(
         uni = PORTFOLIO_UNIVERSES.get(dataset_key, PORTFOLIO_UNIVERSES["sp500"])
         assets = uni["assets"]
         asset_ids = [a["id"] for a in assets]
+        asset_names = [a.get("name", a["id"]) for a in assets]
         mu = np.array([a["mu"] for a in assets], dtype=np.float64)
         vols = np.array([a["vol"] for a in assets], dtype=np.float64)
         corr = np.array(uni["corr"], dtype=np.float64)
         cov = np.outer(vols, vols) * corr
         sectors = [a["sector"] for a in assets]
+        asset_classes = [a.get("asset_class", a["sector"]) for a in assets]
         esgs = np.array([a["esg"] for a in assets], dtype=np.float64)
         lots = np.array([a["lot"] for a in assets], dtype=np.float64)
         rf = float(uni["rf"])
@@ -1096,9 +1147,11 @@ def run_portfolio_lab(
         "assets": [
             {
                 "id": asset_ids[i],
+                "name": asset_names[i],
                 "mu": round(float(mu[i]), 4),
                 "vol": round(float(vols[i]), 4),
                 "sector": sectors[i],
+                "asset_class": asset_classes[i],
                 "esg": float(esgs[i]),
                 "lot": float(lots[i]),
             }

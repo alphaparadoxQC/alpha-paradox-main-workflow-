@@ -41,6 +41,8 @@ class PortfolioRequest(BaseModel):
     num_clusters: int = Field(default=2, ge=1, le=5)
     seed: int = Field(default=42)
     custom_csv: Optional[str] = Field(default=None)
+    missing_strategy: str = Field(default="ffill")
+    selected_assets: Optional[list[str]] = Field(default=None)
 
 
 class DerivativesRequest(BaseModel):

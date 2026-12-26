@@ -17,18 +17,22 @@ export default function SolverProvenanceBanner({
   seed = 42,
   solverTypeOverride = null,
   lastRunInfo = null,
+  activeDataset = null,
 }) {
   const isFallback = data?.browser_fallback !== false;
   const execPath = isFallback ? 'BROWSER FALLBACK (OFFLINE)' : 'FASTAPI SCIENTIFIC BACKEND';
   const solverType = solverTypeOverride || inferSolverType(data);
-  const datasetSource = data?.dataset_name || data?.data_source || data?.data_provenance || data?.scoring_data_provenance || 'BENCHMARK SYNTHETIC';
+  const isCustom = activeDataset?.type === 'custom';
+  const datasetSource = isCustom
+    ? `USER FILE: ${activeDataset.fileName || activeDataset.name}`
+    : (data?.dataset_name || data?.data_source || data?.data_provenance || data?.scoring_data_provenance || 'BENCHMARK SYNTHETIC');
   const hashPayload = {
     module: data?.module,
     dataset: datasetSource,
     seed: data?.seed ?? params?.seed ?? seed,
     params,
   };
-  const dataHash = shortHash(hashPayload);
+  const dataHash = isCustom && activeDataset?.hash ? activeDataset.hash : shortHash(hashPayload);
 
   const solverColors = solverType === 'QUANTUM (HARDWARE)'
     ? { bg: 'rgba(2, 132, 199, 0.24)', border: 'rgba(56, 189, 248, 0.6)', color: '#7dd3fc' }

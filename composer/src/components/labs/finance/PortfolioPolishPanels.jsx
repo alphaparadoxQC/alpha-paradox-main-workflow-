@@ -6,6 +6,7 @@ import {
   exportRowsToCsv,
 } from './financeExport';
 import DownloadCsvButton from './DownloadCsvButton';
+import AssetClassBadge, { DiversificationTooltip } from './AssetClassBadge';
 
 const SOLVER_CARDS = [
   {
@@ -190,9 +191,12 @@ export default function PortfolioPolishPanels({
           <span style={{ fontSize: '0.72rem', fontWeight: 700, color: FINANCE_THEME.silver, letterSpacing: '0.02em' }}>
             Choose Portfolio Solver · Plain-English Method Guide
           </span>
-          <span style={{ fontSize: '0.60rem', fontFamily: FINANCE_THEME.fontMono, color: FINANCE_THEME.silverMuted }}>
-            Active view: <strong style={{ color: activeSolverMeta.tagColor }}>{activeSolverMeta.title}</strong>
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+            <DiversificationTooltip />
+            <span style={{ fontSize: '0.60rem', fontFamily: FINANCE_THEME.fontMono, color: FINANCE_THEME.silverMuted }}>
+              Active view: <strong style={{ color: activeSolverMeta.tagColor }}>{activeSolverMeta.title}</strong>
+            </span>
+          </div>
         </div>
 
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px' }}>
@@ -318,9 +322,10 @@ export default function PortfolioPolishPanels({
             <DownloadCsvButton
               onClick={() => exportRowsToCsv(
                 'portfolio_allocation_treemap.csv',
-                ['asset', 'sector', 'active_mode', 'weight_active_pct', 'weight_quantum_pct', 'weight_classical_pct', 'selected_in_qubo'],
+                ['asset', 'asset_class', 'sector', 'active_mode', 'weight_active_pct', 'weight_quantum_pct', 'weight_classical_pct', 'selected_in_qubo'],
                 assetRows.map((r) => [
                   r.id,
+                  r.assetClass || r.sector,
                   r.sector,
                   activeSolverCard,
                   (r.weightActive * 100).toFixed(2),
@@ -430,9 +435,12 @@ export default function PortfolioPolishPanels({
                   onMouseLeave={() => setHoverAsset(null)}
                   style={{ display: 'flex', flexDirection: 'column', gap: '3px', opacity: hoverAsset && !isH ? 0.55 : 1, cursor: 'pointer' }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.62rem', fontFamily: FINANCE_THEME.fontMono }}>
-                    <span style={{ color: isH ? '#ffffff' : FINANCE_THEME.silverMid, fontWeight: 700 }}>{r.id}</span>
-                    <span style={{ color: FINANCE_THEME.silverMuted }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', fontSize: '0.62rem', fontFamily: FINANCE_THEME.fontMono }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: isH ? '#ffffff' : FINANCE_THEME.silverMid, fontWeight: 700, minWidth: 0 }}>
+                      <span>{r.id}</span>
+                      <AssetClassBadge label={r.assetClass || r.sector} />
+                    </span>
+                    <span style={{ color: FINANCE_THEME.silverMuted, whiteSpace: 'nowrap' }}>
                       <strong style={{ color: FINANCE_THEME.cyan }}>Q {r.riskContribQuantumPct.toFixed(1)}%</strong>
                       {' · '}
                       <strong style={{ color: FINANCE_THEME.oceanBright }}>C {r.riskContribClassicalPct.toFixed(1)}%</strong>

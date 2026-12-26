@@ -22,6 +22,12 @@ import {
 } from '../../../quantum-engine/labs/finance-engine';
 import { qasmToCircuit } from '../../../quantum-engine/qasm-parser';
 import { useCircuitStore } from '../../../stores/circuitStore';
+import { parseCustomPortfolioFile } from '../../../quantum-engine/labs/finance-custom-dataset';
+import AssetClassBadge, { DiversificationTooltip } from './AssetClassBadge';
+import ActiveDatasetCard from './ActiveDatasetCard';
+import DownloadCsvButton from './DownloadCsvButton';
+import { exportRowsToCsv, shortHash } from './financeExport';
+import { exportIsingQaoaQasmJS } from '../../../quantum-engine/labs/finance-qaoa-core';
 import '../../../styles/labs.css';
 
 export default function ClassicQiskitFinanceView({ session, embedded = true }) {
@@ -33,9 +39,33 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
   const [activeMode, setActiveMode] = useState('portfolio');
   const [portfolioSubTab, setPortfolioSubTab] = useState('overview'); // 'overview'| 'baselines'| 'ising'| 'sensitivity'| 'blockDecomp'
 
-  // Pillar A Configuration (Portfolio Optimization)
+  // Pillar A Configuration (Portfolio Optimization — strict single-source-of-truth switching)
   const [datasetKey, setDatasetKey] = useState('sp500');
-  const currentDataset = MARKET_DATASETS[datasetKey] || MARKET_DATASETS.sp500;
+  const [lastPresetKey, setLastPresetKey] = useState('sp500');
+  const [rawUploadState, setRawUploadState] = useState(null);
+  const [uploadError, setUploadError] = useState('');
+  const [activeDatasetSource, setActiveDatasetSource] = useState(() => {
+    const ds = MARKET_DATASETS.sp500;
+    return {
+      type: 'preset',
+      id: ds.id,
+      name: ds.name,
+      fileName: null,
+      hash: shortHash(ds),
+      rowCount: null,
+      dateRange: null,
+      assets: ds.assets,
+    };
+  });
+  const currentDataset = (activeDatasetSource.type === 'custom'
+    ? (MARKET_DATASETS[activeDatasetSource.id] || {
+      id: activeDatasetSource.id,
+      name: activeDatasetSource.name,
+      description: `Uploaded custom file: ${activeDatasetSource.fileName}`,
+      assets: activeDatasetSource.assets,
+      correlation: activeDatasetSource.corrMatrix,
+    })
+    : (MARKET_DATASETS[datasetKey] || MARKET_DATASETS.sp500));
   const [selectedAssetIndices, setSelectedAssetIndices] = useState([0, 1, 2, 3, 4]);
   const [riskAversion, setRiskAversion] = useState(0.5);
   const [budgetConstraint, setBudgetConstraint] = useState(3);
@@ -92,22 +122,75 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
     [spotPrice, strikePrice, selectedExotic]
   );
 
-  // Update indices via explicit handler (no cascading effect setState)
+  // Update indices via explicit handler (strict preset vs. custom isolation)
   const applyDatasetChange = (nextKey) => {
-    setDatasetKey(nextKey);
+    if (nextKey === '__custom__') return;
     const ds = MARKET_DATASETS[nextKey] || MARKET_DATASETS.sp500;
-    setSelectedAssetIndices(Array.from({ length: Math.min(5, ds.assets.length) }, (_, i) => i));
-    setBudgetConstraint(3);
+    setDatasetKey(nextKey);
+    setLastPresetKey(nextKey);
+    setRawUploadState(null);
+    setUploadError('');
+    setActiveDatasetSource({
+      type: 'preset',
+      id: ds.id,
+      name: ds.name,
+      fileName: null,
+      hash: shortHash(ds),
+      rowCount: null,
+      dateRange: null,
+      assets: ds.assets,
+    });
+    const nextIdx = Array.from({ length: Math.min(6, ds.assets.length) }, (_, i) => i);
+    setSelectedAssetIndices(nextIdx);
+    setBudgetConstraint(Math.min(3, nextIdx.length));
   };
 
-  // Pillar A Solvers
+  const applyCustomPortfolioUpload = (text, fileName, missingStrategy = 'ffill', keepAssetIds = null) => {
+    const parsed = parseCustomPortfolioFile(text, fileName, { missingStrategy, maxQubits: 8 });
+    MARKET_DATASETS[parsed.id] = {
+      id: parsed.id,
+      name: parsed.fileName,
+      description: `Uploaded dataset (${parsed.rowCount} rows × ${parsed.assets.length} assets, ${parsed.dateRange})`,
+      assets: parsed.assets,
+      correlation: parsed.corrMatrix,
+    };
+    const nextIndices = (Array.isArray(keepAssetIds) && keepAssetIds.length >= 2)
+      ? keepAssetIds.map((id) => parsed.assets.findIndex((a) => a.id === id)).filter((i) => i >= 0).slice(0, 8)
+      : parsed.suggestedIndices;
+    setRawUploadState({ text, fileName });
+    setUploadError('');
+    setActiveDatasetSource(parsed);
+    setDatasetKey(parsed.id);
+    setSelectedAssetIndices(nextIndices);
+    setBudgetConstraint((prev) => Math.max(1, Math.min(prev, nextIndices.length)));
+  };
+
+  const handleCustomFileInput = (file) => {
+    if (!file) return;
+    if (/\.xlsx?$/i.test(file.name)) {
+      setUploadError('Please save Excel (.xlsx/.xls) sheets as CSV/TSV or JSON before uploading in offline browser mode.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        applyCustomPortfolioUpload(String(reader.result || ''), file.name, activeDatasetSource.missingStrategy || 'ffill', null);
+      } catch (err) {
+        setUploadError(String(err?.message || err));
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  // Pillar A Solvers (Single-Source-of-Truth: deterministic seed=42 shared across every tab)
   const portfolioResult = useMemo(() =>
     solvePortfolioQubo(selectedAssetIndices, budgetConstraint, riskAversion, penaltyAlpha, {
       datasetKey,
       depthP,
       optimizer,
       warmStart,
-      noiseMode
+      noiseMode,
+      seed: 42
     }),
     [selectedAssetIndices, budgetConstraint, riskAversion, penaltyAlpha, datasetKey, depthP, optimizer, warmStart, noiseMode]
   );
@@ -118,13 +201,30 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
   );
 
   const classicalBaselines = useMemo(() =>
-    computeClassicalBaselines(datasetKey, selectedAssetIndices, budgetConstraint, riskAversion),
-    [datasetKey, selectedAssetIndices, budgetConstraint, riskAversion]
+    computeClassicalBaselines(datasetKey, selectedAssetIndices, budgetConstraint, riskAversion, {
+      qaoaResult: portfolioResult,
+      penaltyAlpha,
+      depthP,
+      optimizer,
+      warmStart,
+      noiseMode,
+      seed: 42
+    }),
+    [datasetKey, selectedAssetIndices, budgetConstraint, riskAversion, portfolioResult, penaltyAlpha, depthP, optimizer, warmStart, noiseMode]
   );
 
   const sensitivityData = useMemo(() =>
-    analyzePenaltyAlphaSensitivity(datasetKey, selectedAssetIndices, budgetConstraint, riskAversion),
-    [datasetKey, selectedAssetIndices, budgetConstraint, riskAversion]
+    analyzePenaltyAlphaSensitivity(datasetKey, selectedAssetIndices, budgetConstraint, riskAversion, {
+      depthP,
+      optimizer,
+      shots: 1024,
+      warmStart,
+      noiseMode,
+      seed: 42,
+      activeAlpha: penaltyAlpha,
+      activeResult: portfolioResult
+    }),
+    [datasetKey, selectedAssetIndices, budgetConstraint, riskAversion, depthP, optimizer, warmStart, noiseMode, penaltyAlpha, portfolioResult]
   );
 
   const blockDecompResult = useMemo(() =>
@@ -153,20 +253,29 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
     [mlqaeTargetProb, mlqaeShots]
   );
 
-  // Toggle asset in universe
+  // Toggle asset in universe (respects qubit cap for large custom CSVs)
   const handleToggleAsset = (idx) =>{
     if (selectedAssetIndices.includes(idx)) {
-      if (selectedAssetIndices.length >3) {
-        setSelectedAssetIndices(selectedAssetIndices.filter(i =>i !== idx));
+      if (selectedAssetIndices.length > 2) {
+        const next = selectedAssetIndices.filter(i => i !== idx);
+        setSelectedAssetIndices(next);
+        setBudgetConstraint(prev => Math.min(prev, next.length));
       }
-    } else {
+    } else if (selectedAssetIndices.length < 8) {
       setSelectedAssetIndices([...selectedAssetIndices, idx]);
     }
   };
 
-  // Bridge to Composer
+  // Bridge to Composer (uses active custom dataset Ising Hamiltonian directly!)
   const handleOpenInComposer = () =>{
-    const qasm = exportFinanceCircuitToQasm(activeMode, 1024, depthP, warmStart);
+    let qasm;
+    if (activeMode === 'portfolio' && isingData?.numVariables >= 2) {
+      const gammas = Array.from({ length: depthP }, (_, i) => Number((((i + 1) / depthP) * 0.85).toFixed(4)));
+      const betas = Array.from({ length: depthP }, (_, i) => Number(((1 - (i + 1) / (depthP + 1)) * 0.55).toFixed(4)));
+      qasm = exportIsingQaoaQasmJS(isingData.numVariables, isingData.h, isingData.J, gammas, betas);
+    } else {
+      qasm = exportFinanceCircuitToQasm(activeMode, 1024, depthP, warmStart);
+    }
     try {
       const circuitObj = qasmToCircuit(qasm);
       useCircuitStore.getState().loadCircuit(circuitObj);
@@ -174,6 +283,36 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
     } catch {
       navigate('/composer');
     }
+  };
+
+  const handleExportPortfolioJson = () => {
+    const payload = {
+      dataset_source: {
+        type: activeDatasetSource.type,
+        name: currentDataset.name,
+        file_name: activeDatasetSource.fileName,
+        hash: activeDatasetSource.hash,
+        row_count: activeDatasetSource.rowCount,
+        date_range: activeDatasetSource.dateRange,
+      },
+      parameters: { budget: budgetConstraint, risk_aversion: riskAversion, penalty_alpha: penaltyAlpha, depth_p: depthP, optimizer, warm_start: warmStart },
+      selected_assets: portfolioResult.selectedAssets,
+      metrics: {
+        expected_return_pct: portfolioResult.expectedReturn,
+        volatility_pct: portfolioResult.volatility,
+        sharpe_ratio: portfolioResult.sharpeRatio,
+        raw_bitstring: portfolioResult.rawBitstring,
+        repaired_bitstring: portfolioResult.repairedBitstring,
+      },
+      baselines: classicalBaselines,
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `portfolio_${(activeDatasetSource.name || datasetKey).replace(/[^a-zA-Z0-9_-]/g, '_')}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   };
 
   // Presets
@@ -192,6 +331,11 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
       id: 'option-pricing-qae',
       name: 'European Call Option QAE (Mode B)',
       config: { mode: 'options', spot: 100, strike: 105, vol: 0.20, r: 0.04, T: 0.5 }
+    },
+    {
+      id: 'multi-asset-india-global',
+      name: 'Multi-Asset Diversified (India + Global)',
+      config: { mode: 'portfolio', dataset: 'multi_asset', budget: 3, q: 0.8, alpha: 2.5, depth: 2, warm: true }
     },
     {
       id: 'global-tail-risk',
@@ -302,35 +446,84 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
 
           {activeMode === 'portfolio'&& (
  <>
-              {/* Market Dataset Selection */}
+              {/* Market Dataset Selection + Custom Upload */}
  <div>
  <div className="lab-section-title">
  <span>Market Dataset</span>
+ <DiversificationTooltip />
  </div>
- <div className="lab-form-group"style={{ marginBottom: '8px'}}>
+ <div className="lab-form-group" style={{ marginBottom: '8px' }}>
  <select
                     className="lab-select"
-                    value={datasetKey}
+                    value={activeDatasetSource.type === 'custom' ? '__custom__' : datasetKey}
                     onChange={(e) => applyDatasetChange(e.target.value)}
                   >
- <option value="sp500">S&P 500 Tech Giants (US Equities)</option>
+                    {activeDatasetSource.type === 'custom' && (
+                      <option value="__custom__">Custom: {activeDatasetSource.fileName} ({activeDatasetSource.assets.length})</option>
+                    )}
+ <option value="sp500">S&amp;P 500 Tech Giants (US Equities)</option>
  <option value="nifty50">NIFTY 50 Bluechip (Indian Equities)</option>
+ <option value="bse_sensex">BSE SENSEX Heavyweights (India)</option>
+ <option value="multi_asset">Multi-Asset Diversified (India + Global)</option>
  <option value="global">Global Multi-Asset Allocation</option>
  <option value="crypto">Digital Assets / DeFi Universe</option>
  <option value="stoxx50">EURO STOXX 50 Mega-Caps</option>
  </select>
  </div>
+ <div style={{ display: 'flex', gap: '6px', marginBottom: '6px', flexWrap: 'wrap' }}>
+   <label
+     style={{
+       flex: 1,
+       textAlign: 'center',
+       padding: '5px 8px',
+       borderRadius: '4px',
+       fontSize: '0.66rem',
+       fontWeight: 700,
+       fontFamily: 'var(--lab-font-mono)',
+       cursor: 'pointer',
+       color: '#67e8f9',
+       background: 'rgba(12, 74, 110, 0.25)',
+       border: '1px solid rgba(56, 189, 248, 0.42)',
+     }}
+   >
+     Upload CSV / JSON
+     <input type="file" accept=".csv,.tsv,.json,.txt,.xlsx,.xls" hidden onChange={(e) => { handleCustomFileInput(e.target.files?.[0]); e.target.value = ''; }} />
+   </label>
+   {activeDatasetSource.type === 'custom' && (
+     <button
+       type="button"
+       onClick={() => applyDatasetChange(lastPresetKey || 'sp500')}
+       style={{
+         padding: '5px 8px',
+         borderRadius: '4px',
+         fontSize: '0.64rem',
+         fontWeight: 700,
+         fontFamily: 'var(--lab-font-mono)',
+         cursor: 'pointer',
+         color: '#fca5a5',
+         background: 'rgba(239, 68, 68, 0.12)',
+         border: '1px solid rgba(248, 113, 113, 0.42)',
+       }}
+     >
+       Reset
+     </button>
+   )}
+ </div>
+ {uploadError && (
+   <div style={{ fontSize: '0.64rem', color: '#fbbf24', marginBottom: '6px' }}>{uploadError}</div>
+ )}
  <div style={{ fontSize: '0.68rem', color: 'var(--lab-text-muted)'}}>
                   {currentDataset.description}
  </div>
  </div>
 
-              {/* Asset Pool Selection */}
+              {/* Asset Pool Selection (with Asset Class Badges) */}
  <div>
  <div className="lab-section-title">
  <span>Asset Universe Pool</span>
+ <span style={{ fontSize: '0.60rem', color: 'var(--lab-cyan)' }}>{selectedAssetIndices.length}/{currentDataset.assets.length} active</span>
  </div>
- <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '150px', overflowY: 'auto'}}>
+ <div style={{ display: 'flex', flexDirection: 'column', gap: '5px', maxHeight: '210px', overflowY: 'auto'}}>
                   {currentDataset.assets.map((asset, idx) =>{
                     const isSelected = selectedAssetIndices.includes(idx);
                     return (
@@ -341,19 +534,30 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'space-between',
+                          gap: '6px',
                           padding: '5px 8px',
-                          background: isSelected ? 'rgba(255, 255, 255, 0.06)': 'var(--lab-bg-input)',
-                          border: `1px solid ${isSelected ? 'var(--lab-cyan)': 'var(--lab-border)'}`,
+                          background: isSelected ? 'rgba(12, 74, 110, 0.22)': 'var(--lab-bg-input)',
+                          border: `1px solid ${isSelected ? '#22d3ee': 'var(--lab-border)'}`,
                           borderRadius: '4px',
                           cursor: 'pointer',
-                          fontSize: '0.72rem'
+                          fontSize: '0.70rem'
                         }}
                       >
- <span style={{ fontWeight: '600', color: isSelected ? 'var(--lab-cyan)': 'var(--lab-text-primary)'}}>
-                          {asset.id} · {asset.name}
- </span>
- <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-text-secondary)', fontSize: '0.66rem'}}>
-                          +{(asset.expectedReturn * 100).toFixed(0)}% / σ={(asset.volatility * 100).toFixed(0)}%
+ <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+   <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
+     <span style={{ fontWeight: '700', color: isSelected ? '#67e8f9': 'var(--lab-text-primary)', fontFamily: 'var(--lab-font-mono)' }}>
+       {asset.id}
+     </span>
+     <AssetClassBadge asset={asset} />
+   </div>
+   {asset.name && asset.name !== asset.id && (
+     <span style={{ fontSize: '0.60rem', color: 'var(--lab-text-muted)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+       {asset.name}
+     </span>
+   )}
+ </div>
+ <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-text-secondary)', fontSize: '0.62rem', whiteSpace: 'nowrap' }}>
+                          {asset.expectedReturn >= 0 ? '+' : ''}{(asset.expectedReturn * 100).toFixed(2)}% / σ={(asset.volatility * 100).toFixed(2)}%
  </span>
  </div>
                     );
@@ -611,30 +815,60 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  <main className="lab-center-workspace">
           {activeMode === 'portfolio'? (
  <>
+              {/* Active Custom Dataset Card (shown only when a custom file is uploaded) */}
+              {activeDatasetSource.type === 'custom' && (
+                <div style={{ marginBottom: '12px' }}>
+                  <ActiveDatasetCard
+                    source={activeDatasetSource}
+                    maxQubits={8}
+                    selectedAssetIds={selectedAssetIndices.map((i) => currentDataset.assets[i]?.id).filter(Boolean)}
+                    onResetToPreset={() => applyDatasetChange(lastPresetKey || 'sp500')}
+                    onChangeMissingStrategy={(strat) => {
+                      if (rawUploadState) {
+                        try {
+                          applyCustomPortfolioUpload(
+                            rawUploadState.text,
+                            rawUploadState.fileName,
+                            strat,
+                            selectedAssetIndices.map((i) => currentDataset.assets[i]?.id).filter(Boolean),
+                          );
+                        } catch (err) {
+                          setUploadError(String(err?.message || err));
+                        }
+                      }
+                    }}
+                    onToggleQaoaAsset={(id) => {
+                      const idx = currentDataset.assets.findIndex((a) => a.id === id);
+                      if (idx >= 0) handleToggleAsset(idx);
+                    }}
+                  />
+                </div>
+              )}
+
               {/* Top KPI Telemetry Grid */}
  <div className="lab-kpi-grid">
  <MetricKpiCard
                   label="Expected Return"
-                  value={`+${portfolioResult.expectedReturn}%`}
+                  value={`${portfolioResult.expectedReturn >= 0 ? '+' : ''}${portfolioResult.expectedReturn.toFixed(2)}%`}
                   subtext="Annualized E[R]"
                   highlight="emerald"
                 />
  <MetricKpiCard
                   label="Portfolio Volatility"
-                  value={`${portfolioResult.volatility}%`}
+                  value={`${portfolioResult.volatility.toFixed(2)}%`}
                   subtext="Standard Deviation (σ)"
                   highlight="cyan"
                 />
  <MetricKpiCard
                   label="Sharpe Ratio"
-                  value={portfolioResult.sharpeRatio}
+                  value={portfolioResult.sharpeRatio.toFixed(2)}
                   subtext="Rf = 4.0% Benchmark"
                   highlight="emerald"
                 />
  <MetricKpiCard
                   label="Feasibility & Repair"
-                  value={portfolioResult.postRepairFeasibilityRate === 100 ? '100% FEASIBLE': 'INFEASIBLE'}
-                  subtext={`Raw QAOA: ${portfolioResult.rawFeasibilityRate}% → Repaired`}
+                  value={portfolioResult.postRepairFeasibilityRate === 100 ? '100.0% FEASIBLE': 'INFEASIBLE'}
+                  subtext={`Raw QAOA: ${portfolioResult.rawFeasibilityRate.toFixed(1)}% → ${portfolioResult.postRepairFeasibilityRate.toFixed(1)}%`}
                   highlight="emerald"
                 />
  </div>
@@ -1057,7 +1291,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                                     fontWeight="600"
                                     fontFamily="JetBrains Mono, monospace"
                                   >
-                                    QAOA (Sharpe {portfolioResult.sharpeRatio})
+                                    QAOA (Sharpe {portfolioResult.sharpeRatio.toFixed(2)})
                                   </text>
                                 </g>
                               </g>
@@ -1128,13 +1362,49 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
 
                   {/* Selected Asset Allocation & Constraint Repair Card */}
  <div className="lab-card">
- <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '4px 8px' }}>
- <span className="lab-card-title">
+ <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px 8px' }}>
+ <span className="lab-card-title" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
  <span>Optimal Quantum Allocation</span>
+ <DiversificationTooltip />
  </span>
- <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)', whiteSpace: 'nowrap' }}>
-                        Budget B = {budgetConstraint}
- </span>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+   <span style={{ fontSize: '0.66rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)', whiteSpace: 'nowrap' }}>
+     Budget B = {budgetConstraint}
+   </span>
+   <DownloadCsvButton
+     label="CSV"
+     onClick={() => exportRowsToCsv(
+       `allocation_${(activeDatasetSource.name || datasetKey).replace(/[^a-zA-Z0-9_-]/g, '_')}.csv`,
+       ['dataset', 'ticker', 'name', 'asset_class', 'expected_return_pct', 'volatility_pct', 'weight_pct'],
+       portfolioResult.selectedAssets.map((a) => [
+         activeDatasetSource.fileName || currentDataset.name,
+         a.id,
+         a.name || a.id,
+         a.assetClass || a.sector || 'Equity',
+         (a.expectedReturn * 100).toFixed(2),
+         (a.volatility * 100).toFixed(2),
+         (100 / Math.max(1, portfolioResult.selectedAssets.length)).toFixed(2),
+       ]),
+     )}
+   />
+   <button
+     type="button"
+     onClick={handleExportPortfolioJson}
+     style={{
+       padding: '3px 7px',
+       fontSize: '0.59rem',
+       fontWeight: 600,
+       fontFamily: 'var(--lab-font-mono)',
+       color: '#cbd5e1',
+       background: '#05070b',
+       border: '1px solid rgba(148,163,184,0.3)',
+       borderRadius: '4px',
+       cursor: 'pointer',
+     }}
+   >
+     JSON
+   </button>
+ </div>
  </div>
 
  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px'}}>
@@ -1148,23 +1418,27 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                             padding: '6px 10px',
                             display: 'flex',
                             alignItems: 'center',
-                            justifyContent: 'space-between'
+                            justifyContent: 'space-between',
+                            gap: '8px',
                           }}
                         >
- <div>
- <div style={{ fontWeight: '700', color: 'var(--lab-cyan)', fontSize: '0.78rem'}}>
-                              {asset.id}
+ <div style={{ minWidth: 0 }}>
+ <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+   <span style={{ fontWeight: '700', color: '#22d3ee', fontSize: '0.78rem', fontFamily: 'var(--lab-font-mono)' }}>
+     {asset.id}
+   </span>
+   <AssetClassBadge asset={asset} />
  </div>
- <div style={{ fontSize: '0.66rem', color: 'var(--lab-text-secondary)'}}>
-                              {asset.name} · {asset.sector}
+ <div style={{ fontSize: '0.64rem', color: 'var(--lab-text-secondary)', marginTop: '2px' }}>
+                              {asset.name}
  </div>
  </div>
- <div style={{ textAlign: 'right'}}>
+ <div style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
  <div style={{ fontFamily: 'var(--lab-font-mono)', fontWeight: '600', color: 'var(--lab-emerald)', fontSize: '0.78rem'}}>
-                              +{(asset.expectedReturn * 100).toFixed(1)}%
+                              {asset.expectedReturn >= 0 ? '+' : ''}{(asset.expectedReturn * 100).toFixed(2)}%
  </div>
  <div style={{ fontSize: '0.62rem', color: 'var(--lab-text-muted)'}}>
-                              Vol: {(asset.volatility * 100).toFixed(0)}%
+                              Vol: {(asset.volatility * 100).toFixed(2)}%
  </div>
  </div>
  </div>
@@ -1187,7 +1461,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  <div style={{ display: 'flex', justifyContent: 'space-between'}}>
  <span style={{ color: 'var(--lab-text-secondary)'}}>Feasibility Gain:</span>
  <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)'}}>
-                            {portfolioResult.rawFeasibilityRate}% → 100.0% Feasible
+                            {portfolioResult.rawFeasibilityRate.toFixed(1)}% → {portfolioResult.postRepairFeasibilityRate.toFixed(1)}% Feasible
  </span>
  </div>
  </div>
@@ -1290,16 +1564,16 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '1.25rem'}}>
                   {/* Pauli-Z Cost Hamiltonian Table */}
  <div className="lab-card">
- <div className="lab-card-header">
+ <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
  <span className="lab-card-title">
  <span>Pauli-Z Cost Hamiltonian H_C</span>
  </span>
- <span style={{ fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>
-                        x_i = (1 - Z_i)/2
+ <span style={{ fontSize: '0.66rem', fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>
+                        {isingData.pauliStrings.filter((t) => !t.pauli.includes('Z', 2)).length} linear Zᵢ + {isingData.pauliStrings.filter((t) => t.pauli.includes('Z', 2)).length} ZZ · xᵢ = (1 − Zᵢ)/2
  </span>
  </div>
 
- <div style={{ maxHeight: '200px', overflowY: 'auto'}}>
+ <div style={{ maxHeight: '360px', overflowY: 'auto'}}>
  <table className="lab-table">
  <thead>
  <tr>
@@ -1309,13 +1583,13 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  </tr>
  </thead>
  <tbody>
-                          {isingData.pauliStrings.map((term, idx) =>(
- <tr key={idx}>
- <td style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)', fontWeight: '600'}}>
+                          {isingData.pauliStrings.map((term) =>(
+ <tr key={term.pauli}>
+ <td style={{ fontFamily: 'var(--lab-font-mono)', color: term.pauli.includes('Z', 2) ? '#38bdf8' : '#22d3ee', fontWeight: '600'}}>
                                 {term.pauli}
  </td>
  <td style={{ fontFamily: 'var(--lab-font-mono)'}}>
-                                {term.coeff}
+                                {Number(term.coeff).toFixed(4)}
  </td>
  <td style={{ fontSize: '0.7rem', color: 'var(--lab-text-secondary)'}}>
                                 {term.label}
@@ -1397,16 +1671,16 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                             α = {row.alpha.toFixed(1)}
  </td>
  <td style={{ fontFamily: 'var(--lab-font-mono)', color: row.feasibilityRate >= 70 ? 'var(--lab-emerald)': 'var(--lab-amber)'}}>
-                            {row.feasibilityRate}%
+                            {Number(row.feasibilityRate).toFixed(1)}%
  </td>
  <td style={{ fontFamily: 'var(--lab-font-mono)'}}>
-                            {row.sharpeRatio.toFixed(2)}
+                            {Number(row.sharpeRatio).toFixed(2)}
  </td>
  <td style={{ fontFamily: 'var(--lab-font-mono)'}}>
-                            +{row.expectedReturn}%
+                            {row.expectedReturn >= 0 ? '+' : ''}{Number(row.expectedReturn).toFixed(2)}%
  </td>
  <td style={{ fontSize: '0.72rem', color: row.isOptimal ? 'var(--lab-cyan)': 'var(--lab-text-muted)'}}>
-                            {row.isOptimal ? 'Optimal Balance': row.alpha < 2.0 ? 'Under-penalized': 'Over-penalized'}
+                            {row.isOptimal ? 'Active / Sweet Spot': row.alpha < 2.0 ? 'Under-penalized': 'Over-penalized'}
  </td>
  </tr>
                       ))}
@@ -1449,11 +1723,11 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  <div style={{ display: 'flex', gap: '12px', marginTop: '12px', fontSize: '0.74rem'}}>
  <div style={{ flex: 1, background: 'var(--lab-bg-input)', padding: '8px', borderRadius: '4px'}}>
  <span style={{ color: 'var(--lab-text-secondary)'}}>Combined Expected Return: </span>
- <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)'}}>+{blockDecompResult.expectedReturn}%</span>
+ <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-emerald)'}}>{blockDecompResult.expectedReturn >= 0 ? '+' : ''}{blockDecompResult.expectedReturn.toFixed(2)}%</span>
  </div>
  <div style={{ flex: 1, background: 'var(--lab-bg-input)', padding: '8px', borderRadius: '4px'}}>
  <span style={{ color: 'var(--lab-text-secondary)'}}>Combined Sharpe Ratio: </span>
- <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>{blockDecompResult.sharpeRatio}</span>
+ <span style={{ fontFamily: 'var(--lab-font-mono)', color: 'var(--lab-cyan)'}}>{blockDecompResult.sharpeRatio.toFixed(2)}</span>
  </div>
  <div style={{ flex: 1, background: 'var(--lab-bg-input)', padding: '8px', borderRadius: '4px'}}>
  <span style={{ color: 'var(--lab-text-secondary)'}}>Tracking Error vs Exact: </span>

@@ -275,19 +275,37 @@ function solveMeanVarTargetJS(mu, cov, target, wMax = 0.6) {
   return w;
 }
 
-function parsePriceCsvJS(csvText) {
+function parsePriceCsvJS(csvText, missingStrategy = 'ffill', selectedAssets = null) {
   const lines = csvText.trim().split(/\r?\n/).filter(Boolean);
-  if (lines.length < 12) throw new Error('CSV needs header + at least 11 price rows.');
-  const headers = lines[0].split(',').map((h) => h.trim());
-  const assetCols = headers
+  if (lines.length < 5) throw new Error('CSV needs header + at least 4 price rows.');
+  const headers = lines[0].split(',').map((h) => h.trim().replace(/^["']|["']$/g, ''));
+  let assetCols = headers
     .map((h, i) => ({ h, i }))
-    .filter(({ h }) => !['date', 'timestamp', 'time', 'index'].includes(h.toLowerCase()))
-    .slice(0, 6);
-  const prices = lines.slice(1).map((line) => {
+    .filter(({ h }) => !['date', 'timestamp', 'time', 'day', 'period', 'index'].includes(h.toLowerCase()));
+  if (Array.isArray(selectedAssets) && selectedAssets.length >= 2) {
+    const picked = selectedAssets.map((name) => assetCols.find((c) => c.h === name)).filter(Boolean);
+    if (picked.length >= 2) assetCols = picked;
+  }
+  assetCols = assetCols.slice(0, 6);
+  const lastSeen = new Array(assetCols.length).fill(null);
+  const prices = [];
+  for (const line of lines.slice(1)) {
     const cols = line.split(',');
-    return assetCols.map(({ i }) => parseFloat(cols[i]));
-  }).filter((row) => row.every((v) => Number.isFinite(v) && v > 0));
-  if (prices.length < 10 || assetCols.length < 2) throw new Error('Need ≥2 valid numeric price columns.');
+    const raw = assetCols.map(({ i }) => {
+      const v = parseFloat(cols[i]);
+      return Number.isFinite(v) && v > 0 ? v : NaN;
+    });
+    if (missingStrategy === 'ffill') {
+      const filled = raw.map((v, c) => {
+        if (Number.isFinite(v)) { lastSeen[c] = v; return v; }
+        return lastSeen[c] !== null ? lastSeen[c] : NaN;
+      });
+      if (filled.every((v) => Number.isFinite(v))) prices.push(filled);
+    } else if (raw.every((v) => Number.isFinite(v))) {
+      prices.push(raw);
+    }
+  }
+  if (prices.length < 4 || assetCols.length < 2) throw new Error('Need ≥2 valid numeric price columns and ≥4 valid rows.');
   const rets = [];
   for (let r = 1; r < prices.length; r++) {
     rets.push(assetCols.map((_, j) => (prices[r][j] - prices[r - 1][j]) / prices[r - 1][j]));
@@ -306,6 +324,7 @@ function parsePriceCsvJS(csvText) {
   }
   const denom = Math.max(1, rets.length - 1);
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) cov[i][j] = (cov[i][j] / denom) * TRADING_DAYS;
+  for (let i = 0; i < n; i++) cov[i][i] = Math.max(cov[i][i], 1e-6);
   return { assetIds: assetCols.map((c) => c.h), mu, cov, rets };
 }
 
@@ -498,31 +517,47 @@ export function runPortfolioInBrowser(params = {}) {
     num_clusters = 2,
     seed = 42,
     custom_csv = null,
+    missing_strategy = 'ffill',
+    selected_assets = null,
+    custom_dataset_name = null,
   } = params;
 
-  let assetIds, mu, cov, corr, sectors, esgs, lots, rf, dataName, dataProvenance, retsArr;
+  let assetIds, assetNames, assetClasses, mu, cov, corr, sectors, esgs, lots, rf, dataName, dataProvenance, retsArr;
   if (custom_csv && custom_csv.trim()) {
-    const parsed = parsePriceCsvJS(custom_csv);
+    const parsed = parsePriceCsvJS(custom_csv, missing_strategy, selected_assets);
     assetIds = parsed.assetIds;
+    assetNames = parsed.assetIds.slice();
     mu = parsed.mu;
     cov = parsed.cov;
     retsArr = parsed.rets;
     const stds = cov.map((row, i) => Math.sqrt(Math.max(row[i], 1e-8)));
     corr = cov.map((row, i) => row.map((v, j) => (i === j ? 1 : Math.max(-1, Math.min(1, v / (stds[i] * stds[j]))))));
-    sectors = assetIds.map((_, i) => `S${i % 3}`);
+    const inferCls = (sym) => {
+      const u = String(sym || '').toUpperCase();
+      if (/GSEC|TLT|BOND|DEBT|FIXED/.test(u)) return 'Fixed Income';
+      if (/GOLD|GLD|SILVER|OIL|COMM/.test(u)) return 'Commodity';
+      if (/USDINR|EURUSD|FX|CURR/.test(u)) return 'FX';
+      if (/LIQUID|CASH|TBILL/.test(u)) return 'Cash';
+      if (/SP500|SPY|QQQ|GLOBAL/.test(u)) return 'Global Equity';
+      return 'Equity';
+    };
+    assetClasses = assetIds.map(inferCls);
+    sectors = assetClasses.slice();
     esgs = assetIds.map(() => 70);
     lots = assetIds.map(() => 1);
     rf = 0.04;
-    dataName = 'Uploaded Historical Price CSV';
+    dataName = custom_dataset_name || 'Uploaded Historical Price CSV';
     dataProvenance = 'USER UPLOADED CSV';
   } else {
     const uni = FINANCE_PRESETS.universes[dataset_key] || FINANCE_PRESETS.universes.sp500;
     assetIds = uni.assets.map((a) => a.id);
+    assetNames = uni.assets.map((a) => a.name || a.id);
     mu = uni.assets.map((a) => a.mu);
     const vols = uni.assets.map((a) => a.vol);
     corr = uni.corr;
     cov = corr.map((row, i) => row.map((v, j) => v * vols[i] * vols[j]));
     sectors = uni.assets.map((a) => a.sector);
+    assetClasses = uni.assets.map((a) => a.asset_class || a.assetClass || a.sector);
     esgs = uni.assets.map((a) => a.esg);
     lots = uni.assets.map((a) => a.lot);
     rf = uni.rf;
@@ -885,7 +920,16 @@ export function runPortfolioInBrowser(params = {}) {
       final_wealth_eq: Number(mpWe.toFixed(2)),
       schedule: mpSched,
     },
-    assets: assetIds.map((id, i) => ({ id, mu: Number(mu[i].toFixed(4)), vol: Number(volsDiag[i].toFixed(4)), sector: sectors[i], esg: esgs[i], lot: lots[i] })),
+    assets: assetIds.map((id, i) => ({
+      id,
+      name: assetNames[i],
+      mu: Number(mu[i].toFixed(4)),
+      vol: Number(volsDiag[i].toFixed(4)),
+      sector: sectors[i],
+      asset_class: assetClasses[i],
+      esg: esgs[i],
+      lot: lots[i],
+    })),
     constraints: { budget: b, risk_factor, penalty_alpha, sector_cap, esg_min, tx_cost, w_max, shrinkage, ledoit_wolf_delta: shrinkage },
     cov_matrix: cov.map((row) => row.map((v) => Number(v.toFixed(5)))),
     corr_matrix: corr.map((row) => row.map((v) => Number(v.toFixed(4)))),

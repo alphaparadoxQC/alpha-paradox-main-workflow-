@@ -84,7 +84,7 @@ export default function GenerativeBenchmarkPanel({ fcData }) {
       </div>
 
       {/* 2x2 Benchmark Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))', gap: '1rem' }}>
         {/* 1. Marginal Distribution Distance (MMD², log scale, shorter is better) */}
         <div style={CARD}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>

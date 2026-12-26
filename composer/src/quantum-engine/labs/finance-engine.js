@@ -83,6 +83,27 @@ export const MARKET_DATASETS = {
       [0.54, 0.42, 0.22, 0.20, 0.58, 1.00]
     ]
   },
+  multi_asset: {
+    id: 'multi_asset',
+    name: 'Multi-Asset Diversified (India + Global)',
+    description: 'Cross-asset portfolio mixing Indian equity, 10Y G-Sec bonds, Gold, USD/INR FX, T-Bill cash, and US equity to dampen drawdowns via low/negative correlations.',
+    assets: [
+      { id: 'NIFTYBEES', name: 'Indian Large-Cap Equity', expectedReturn: 0.128, volatility: 0.165, sector: 'Equity', assetClass: 'Equity' },
+      { id: 'GSEC10Y', name: 'India 10Y G-Sec Bond', expectedReturn: 0.071, volatility: 0.068, sector: 'Fixed Income', assetClass: 'Fixed Income' },
+      { id: 'GOLDBEES', name: 'Gold ETF', expectedReturn: 0.088, volatility: 0.135, sector: 'Commodity', assetClass: 'Commodity' },
+      { id: 'USDINR', name: 'USD/INR Currency Exposure', expectedReturn: 0.032, volatility: 0.058, sector: 'FX', assetClass: 'FX' },
+      { id: 'LIQUIDBEES', name: 'Cash / T-Bill Money Market', expectedReturn: 0.064, volatility: 0.008, sector: 'Cash', assetClass: 'Cash' },
+      { id: 'SP500ETF', name: 'US / Global Equity', expectedReturn: 0.118, volatility: 0.168, sector: 'Global Equity', assetClass: 'Global Equity' }
+    ],
+    correlation: [
+      [1.00, -0.18, -0.05, -0.30, 0.00, 0.54],
+      [-0.18, 1.00, 0.16, 0.08, 0.08, -0.14],
+      [-0.05, 0.16, 1.00, 0.32, 0.02, 0.06],
+      [-0.30, 0.08, 0.32, 1.00, 0.04, -0.12],
+      [0.00, 0.08, 0.02, 0.04, 1.00, 0.00],
+      [0.54, -0.14, 0.06, -0.12, 0.00, 1.00]
+    ]
+  },
   global: {
     id: 'global',
     name: 'Global Multi-Asset Allocation',
@@ -350,15 +371,25 @@ export function buildQuboAndIsing(
   }
 
   const pauliStrings = [];
+  // Always emit all N single-qubit linear Z_i terms (Z_0 .. Z_{N-1}) so no asset is omitted
   for (let i = 0; i < n; i++) {
-    if (Math.abs(h[i]) > 1e-4) {
-      pauliStrings.push({ pauli: `Z_${i}`, coeff: Number(h[i].toFixed(4)), label: `Asset ${dataset.assets[selectedIndices[i]]?.id || i} linear shift` });
-    }
+    const val = Math.abs(h[i]) > 1e-12 ? Number(h[i].toFixed(4)) : 0;
+    pauliStrings.push({
+      pauli: `Z_${i}`,
+      coeff: val,
+      kind: 'linear',
+      label: `Asset ${dataset.assets[selectedIndices[i]]?.id || i} linear shift`
+    });
   }
   for (let i = 0; i < n; i++) {
     for (let j = i + 1; j < n; j++) {
       if (Math.abs(J[i][j]) > 1e-4) {
-        pauliStrings.push({ pauli: `Z_${i}Z_${j}`, coeff: Number(J[i][j].toFixed(4)), label: `Coupling (${dataset.assets[selectedIndices[i]]?.id || i}-${dataset.assets[selectedIndices[j]]?.id || j})` });
+        pauliStrings.push({
+          pauli: `Z_${i}Z_${j}`,
+          coeff: Number(J[i][j].toFixed(4)),
+          kind: 'coupling',
+          label: `Coupling (${dataset.assets[selectedIndices[i]]?.id || i}-${dataset.assets[selectedIndices[j]]?.id || j})`
+        });
       }
     }
   }
@@ -439,6 +470,16 @@ export function repairPortfolioConstraint(bitstring, selectedIndices, budget, da
   };
 }
 
+function makeDeterministicRng(seed = 42) {
+  let a = (seed >>> 0) || 42;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 export function solvePortfolioQubo(
   selectedIndices,
   budget = 3,
@@ -446,14 +487,17 @@ export function solvePortfolioQubo(
   penalty = 2.5,
   options = {}
 ) {
+  const tStart = performance.now();
   const {
     datasetKey = 'sp500',
     depthP = 2,
     optimizer = 'COBYLA',
     shots = 1024,
     warmStart = true,
-    noiseMode = 'ideal'
+    noiseMode = 'ideal',
+    seed = 42
   } = options;
+  const rng = makeDeterministicRng(seed);
 
   const dataset = MARKET_DATASETS[datasetKey] || MARKET_DATASETS.sp500;
   const n = selectedIndices.length;
@@ -515,16 +559,33 @@ export function solvePortfolioQubo(
   }
   for (let s = 0; s < totalCombos; s++) probs[s] /= sumP;
 
+  // Exact Boltzmann feasible probability (mathematically monotonic in penalty alpha)
+  let exactFeasibleProb = 0;
+  for (let s = 0; s < totalCombos; s++) {
+    let c = 0;
+    for (let i = 0; i < n; i++) if ((s >> i) & 1) c++;
+    if (c === budget) exactFeasibleProb += probs[s];
+  }
+
   const sampledCounts = new Uint32Array(totalCombos);
   const isNoisy = noiseMode === 'depolarizing';
   const noiseProb = isNoisy ? 0.04 : 0.0;
+  if (isNoisy) {
+    exactFeasibleProb = exactFeasibleProb * (1 - noiseProb) + noiseProb * (
+      Array.from({ length: totalCombos }, (_, s) => {
+        let c = 0;
+        for (let i = 0; i < n; i++) if ((s >> i) & 1) c++;
+        return c === budget ? 1 : 0;
+      }).reduce((a, b) => a + b, 0) / Math.max(1, totalCombos)
+    );
+  }
 
   for (let sh = 0; sh < shots; sh++) {
-    if (Math.random() < noiseProb) {
-      const randS = Math.floor(Math.random() * totalCombos);
+    if (rng() < noiseProb) {
+      const randS = Math.floor(rng() * totalCombos);
       sampledCounts[randS]++;
     } else {
-      let r = Math.random();
+      let r = rng();
       for (let s = 0; s < totalCombos; s++) {
         r -= probs[s];
         if (r <= 0) {
@@ -542,6 +603,7 @@ export function solvePortfolioQubo(
   }
 
   const rawFeasibilityRate = Number(((feasibleSampleCount / shots) * 100).toFixed(1));
+  const exactFeasibilityRate = Number((exactFeasibleProb * 100).toFixed(1));
 
   let maxCount = -1;
   let topBitstringInt = bestBits;
@@ -567,7 +629,7 @@ export function solvePortfolioQubo(
   let curE = bestScore + 0.85;
   const decayRate = optimizer === 'L-BFGS' ? 0.72 : optimizer === 'Nelder-Mead' ? 0.80 : 0.78;
   for (let iter = 1; iter <= 15; iter++) {
-    curE = bestScore + (curE - bestScore) * decayRate + (Math.random() - 0.5) * 0.03;
+    curE = bestScore + (curE - bestScore) * decayRate + (rng() - 0.5) * 0.03;
     trajectory.push({
       iteration: iter,
       energy: Number(curE.toFixed(4)),
@@ -575,6 +637,7 @@ export function solvePortfolioQubo(
       beta: Number((0.8 - iter * 0.04).toFixed(3))
     });
   }
+  const solveTimeMs = Number((performance.now() - tStart).toFixed(1));
 
   return {
     selectedAssets: chosen.map(idx => dataset.assets[idx] || ASSET_UNIVERSE[idx]).filter(Boolean),
@@ -584,29 +647,62 @@ export function solvePortfolioQubo(
     quboEnergy: Number(bestScore.toFixed(4)),
     feasible: chosen.length === budget,
     rawFeasibilityRate,
+    exactFeasibilityRate,
     postRepairFeasibilityRate: 100.0,
     wasRepaired: repairResult.wasRepaired,
     rawBitstring,
     repairedBitstring: repairResult.repairedBitstring,
     bitsRepaired: repairResult.bitsChanged,
     convergenceTrajectory: trajectory,
-    solverMode: `QAOA (p=${depthP}, ${optimizer})`
+    solverMode: `QAOA (p=${depthP}, ${optimizer})`,
+    solveTimeMs
   };
 }
 
-export function analyzePenaltyAlphaSensitivity(datasetKey = 'sp500', selectedIndices = [0, 1, 2, 3, 4], budget = 3, riskAversion = 0.5) {
-  const alphas = [0.5, 1.0, 1.5, 2.0, 2.5, 3.5, 5.0, 8.0];
-  const results = [];
+export function analyzePenaltyAlphaSensitivity(
+  datasetKey = 'sp500',
+  selectedIndices = [0, 1, 2, 3, 4],
+  budget = 3,
+  riskAversion = 0.5,
+  options = {}
+) {
+  const {
+    depthP = 2,
+    optimizer = 'COBYLA',
+    shots = 1024,
+    warmStart = true,
+    noiseMode = 'ideal',
+    seed = 42,
+    activeAlpha = 2.5,
+    activeResult = null
+  } = options;
+  const baseAlphas = [0.5, 1.0, 1.5, 2.0, 2.5, 3.5, 5.0, 8.0];
+  const alphas = baseAlphas.some(a => Math.abs(a - activeAlpha) < 1e-6)
+    ? baseAlphas
+    : [...baseAlphas, Number(activeAlpha)].sort((a, b) => a - b);
 
+  const results = [];
   for (const alpha of alphas) {
-    const res = solvePortfolioQubo(selectedIndices, budget, riskAversion, alpha, { datasetKey, depthP: 2, shots: 512 });
+    const isActive = Math.abs(alpha - activeAlpha) < 1e-6;
+    const res = (isActive && activeResult)
+      ? activeResult
+      : solvePortfolioQubo(selectedIndices, budget, riskAversion, alpha, {
+        datasetKey,
+        depthP,
+        optimizer,
+        shots,
+        warmStart,
+        noiseMode,
+        seed
+      });
     results.push({
       alpha,
-      feasibilityRate: res.rawFeasibilityRate,
+      feasibilityRate: res.exactFeasibilityRate ?? res.rawFeasibilityRate,
+      rawFeasibilityRate: res.rawFeasibilityRate,
       sharpeRatio: res.sharpeRatio,
       expectedReturn: res.expectedReturn,
       volatility: res.volatility,
-      isOptimal: alpha === 2.5
+      isOptimal: isActive || (Math.abs(activeAlpha - 2.5) < 1e-6 && Math.abs(alpha - 2.5) < 1e-6)
     });
   }
 
@@ -650,10 +746,34 @@ export function solveHybridBlockDecomposition(datasetKey = 'sp500', budget = 3, 
   };
 }
 
-export function computeClassicalBaselines(datasetKey = 'sp500', selectedIndices = [0, 1, 2, 3, 4], budget = 3, riskAversion = 0.5) {
+export function computeClassicalBaselines(
+  datasetKey = 'sp500',
+  selectedIndices = [0, 1, 2, 3, 4],
+  budget = 3,
+  riskAversion = 0.5,
+  options = {}
+) {
+  const {
+    qaoaResult = null,
+    penaltyAlpha = 2.5,
+    depthP = 2,
+    optimizer = 'COBYLA',
+    warmStart = true,
+    noiseMode = 'ideal',
+    seed = 42
+  } = options;
   const t0 = performance.now();
-  const qaoaRes = solvePortfolioQubo(selectedIndices, budget, riskAversion, 2.5, { datasetKey, depthP: 2 });
-  const qaoaTime = (performance.now() - t0).toFixed(1);
+  const qaoaRes = qaoaResult || solvePortfolioQubo(selectedIndices, budget, riskAversion, penaltyAlpha, {
+    datasetKey,
+    depthP,
+    optimizer,
+    warmStart,
+    noiseMode,
+    seed
+  });
+  const qaoaTime = qaoaResult?.solveTimeMs !== undefined
+    ? Number(qaoaResult.solveTimeMs).toFixed(1)
+    : (performance.now() - t0).toFixed(1);
 
   const dataset = MARKET_DATASETS[datasetKey] || MARKET_DATASETS.sp500;
   const n = selectedIndices.length;
@@ -699,11 +819,11 @@ export function computeClassicalBaselines(datasetKey = 'sp500', selectedIndices 
 
   return {
     qaoa: {
-      name: `Quantum QAOA (p=2)`,
-      expectedReturn: `${qaoaRes.expectedReturn}%`,
-      volatility: `${qaoaRes.volatility}%`,
-      sharpeRatio: qaoaRes.sharpeRatio.toFixed(2),
-      feasibility: `${qaoaRes.postRepairFeasibilityRate}%`,
+      name: `Quantum ${qaoaRes.solverMode || `QAOA (p=${depthP})`}`,
+      expectedReturn: `${Number(qaoaRes.expectedReturn).toFixed(2)}%`,
+      volatility: `${Number(qaoaRes.volatility).toFixed(2)}%`,
+      sharpeRatio: Number(qaoaRes.sharpeRatio).toFixed(2),
+      feasibility: `${Number(qaoaRes.postRepairFeasibilityRate).toFixed(1)}%`,
       solveTime: `${qaoaTime}ms`
     },
     exact: {

@@ -1088,6 +1088,124 @@
           1.0
         ]
       ]
+    },
+    "multi_asset": {
+      "id": "multi_asset",
+      "name": "Multi-Asset Diversified (India + Global)",
+      "provenance_data": "BENCHMARK SYNTHETIC (cross-asset India + Global stylized moments)",
+      "rf": 0.065,
+      "assets": [
+        {
+          "id": "NIFTYBEES",
+          "name": "Indian Large-Cap Equity",
+          "mu": 0.128,
+          "vol": 0.165,
+          "sector": "Equity",
+          "asset_class": "Equity",
+          "esg": 74,
+          "lot": 1
+        },
+        {
+          "id": "GSEC10Y",
+          "name": "India 10Y G-Sec Bond",
+          "mu": 0.071,
+          "vol": 0.068,
+          "sector": "Fixed Income",
+          "asset_class": "Fixed Income",
+          "esg": 82,
+          "lot": 2
+        },
+        {
+          "id": "GOLDBEES",
+          "name": "Gold ETF (Crisis Hedge)",
+          "mu": 0.088,
+          "vol": 0.135,
+          "sector": "Commodity",
+          "asset_class": "Commodity",
+          "esg": 62,
+          "lot": 1
+        },
+        {
+          "id": "USDINR",
+          "name": "USD/INR Currency Exposure",
+          "mu": 0.032,
+          "vol": 0.058,
+          "sector": "FX",
+          "asset_class": "FX",
+          "esg": 70,
+          "lot": 1
+        },
+        {
+          "id": "LIQUIDBEES",
+          "name": "Cash / T-Bill Money Market",
+          "mu": 0.064,
+          "vol": 0.008,
+          "sector": "Cash",
+          "asset_class": "Cash",
+          "esg": 88,
+          "lot": 2
+        },
+        {
+          "id": "SP500ETF",
+          "name": "US / Global Equity ETF",
+          "mu": 0.118,
+          "vol": 0.168,
+          "sector": "Global Equity",
+          "asset_class": "Global Equity",
+          "esg": 72,
+          "lot": 1
+        }
+      ],
+      "corr": [
+        [
+          1.0,
+          -0.18,
+          -0.05,
+          -0.3,
+          0.0,
+          0.54
+        ],
+        [
+          -0.18,
+          1.0,
+          0.16,
+          0.08,
+          0.08,
+          -0.14
+        ],
+        [
+          -0.05,
+          0.16,
+          1.0,
+          0.32,
+          0.02,
+          0.06
+        ],
+        [
+          -0.3,
+          0.08,
+          0.32,
+          1.0,
+          0.04,
+          -0.12
+        ],
+        [
+          0.0,
+          0.08,
+          0.02,
+          0.04,
+          1.0,
+          0.0
+        ],
+        [
+          0.54,
+          -0.14,
+          0.06,
+          -0.12,
+          0.0,
+          1.0
+        ]
+      ]
     }
   },
   "stress_scenarios": {

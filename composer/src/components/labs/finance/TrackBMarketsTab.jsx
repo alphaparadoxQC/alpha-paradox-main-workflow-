@@ -32,7 +32,10 @@ import PortfolioPolishPanels from './PortfolioPolishPanels';
 import RiskComparisonPanel from './RiskComparisonPanel';
 import GenerativeBenchmarkPanel from './GenerativeBenchmarkPanel';
 import QuboProblemInspector from './QuboProblemInspector';
-import { deriveRiskComparison } from './financeExport';
+import ActiveDatasetCard from './ActiveDatasetCard';
+import { DiversificationTooltip } from './AssetClassBadge';
+import { deriveRiskComparison, shortHash } from './financeExport';
+import { parseCustomPortfolioFile, sliceCustomCsvColumns } from '../../../quantum-engine/labs/finance-custom-dataset';
 
 function downloadFile(name, content, mime = 'text/plain;charset=utf-8') {
   const blob = new Blob([content], { type: mime });
@@ -64,8 +67,22 @@ export default function TrackBMarketsTab({ session, onReportData }) {
   const [errorMsg, setErrorMsg] = useState('');
   const [lastRunInfo, setLastRunInfo] = useState({});
 
-  // #6 Portfolio state
+  // #6 Portfolio state (Strict single-source-of-truth dataset switching)
   const [activeSolverCard, setActiveSolverCard] = useState('qaoa');
+  const [rawUploadState, setRawUploadState] = useState(null);
+  const [pfDatasetSource, setPfDatasetSource] = useState(() => {
+    const uni = FINANCE_PRESETS.universes.sp500;
+    return {
+      type: 'preset',
+      id: 'sp500',
+      name: uni.name,
+      fileName: null,
+      hash: shortHash(uni),
+      rowCount: null,
+      dateRange: null,
+      assets: uni.assets,
+    };
+  });
   const [pfParams, setPfParams] = useState({
     dataset_key: 'sp500',
     risk_factor: 0.5,
@@ -85,6 +102,9 @@ export default function TrackBMarketsTab({ session, onReportData }) {
     w_max: 0.6,
     num_clusters: 2,
     custom_csv: null,
+    missing_strategy: 'ffill',
+    selected_assets: null,
+    custom_dataset_name: null,
   });
   const [pfData, setPfData] = useState(() => ({
     ...FINANCE_PRESETS.verified_benchmarks.portfolio_sp500,
@@ -215,15 +235,70 @@ export default function TrackBMarketsTab({ session, onReportData }) {
     }
   };
 
+  const applyParsedCustomPortfolio = (text, fileName, missingStrat = 'ffill', keepAssetIds = null) => {
+    const parsed = parseCustomPortfolioFile(text, fileName, { missingStrategy: missingStrat, maxQubits: 6 });
+    const chosenIds = (Array.isArray(keepAssetIds) && keepAssetIds.length >= 2)
+      ? keepAssetIds.filter((id) => parsed.assets.some((a) => a.id === id)).slice(0, 6)
+      : parsed.suggestedIndices.map((idx) => parsed.assets[idx].id);
+    const slicedCsv = parsed.assets.length > 6 ? sliceCustomCsvColumns(parsed, chosenIds) : parsed.rawCsv;
+    const nextBudget = Math.max(1, Math.min(pfParams.budget, chosenIds.length));
+    const next = {
+      ...pfParams,
+      budget: nextBudget,
+      custom_csv: slicedCsv,
+      missing_strategy: missingStrat,
+      selected_assets: chosenIds,
+      custom_dataset_name: parsed.fileName,
+    };
+    setRawUploadState({ text, fileName });
+    setPfDatasetSource(parsed);
+    setPfParams(next);
+    setErrorMsg('');
+    execute(runPortfolioLab, runPortfolioInBrowser, setPfData, next, 'portfolio');
+  };
+
+  const resetPortfolioToPreset = (presetKey = pfParams.dataset_key || 'sp500') => {
+    const uni = FINANCE_PRESETS.universes[presetKey] || FINANCE_PRESETS.universes.sp500;
+    const maxB = presetKey === 'qiskit_4q' ? 4 : Math.min(6, uni.assets.length);
+    const next = {
+      ...pfParams,
+      dataset_key: presetKey,
+      budget: Math.min(3, maxB),
+      custom_csv: null,
+      selected_assets: null,
+      custom_dataset_name: null,
+    };
+    setRawUploadState(null);
+    setPfDatasetSource({
+      type: 'preset',
+      id: presetKey,
+      name: uni.name,
+      fileName: null,
+      hash: shortHash(uni),
+      rowCount: null,
+      dateRange: null,
+      assets: uni.assets,
+    });
+    setPfParams(next);
+    setErrorMsg('');
+    execute(runPortfolioLab, runPortfolioInBrowser, setPfData, next, 'portfolio');
+  };
+
   const handleCsvUpload = (file, target) => {
     if (!file) return;
+    if (/\.xlsx?$/i.test(file.name)) {
+      setErrorMsg('Binary Excel (.xlsx/.xls) files should be saved as CSV/TSV or uploaded via the FastAPI backend ingestion drawer.');
+      return;
+    }
     const reader = new FileReader();
     reader.onload = () => {
       const text = String(reader.result || '');
       if (target === 'portfolio') {
-        const next = { ...pfParams, custom_csv: text };
-        setPfParams(next);
-        execute(runPortfolioLab, runPortfolioInBrowser, setPfData, next);
+        try {
+          applyParsedCustomPortfolio(text, file.name, pfParams.missing_strategy || 'ffill', null);
+        } catch (err) {
+          setErrorMsg(String(err?.message || err));
+        }
       } else if (target === 'risk') {
         const next = { ...rkParams, custom_csv: text };
         setRkParams(next);
@@ -306,8 +381,41 @@ export default function TrackBMarketsTab({ session, onReportData }) {
             title={`Module #6 · Portfolio Optimization Provenance (${pfData.quantum_solution?.selected?.join(' · ') || 'Universe'})`}
             data={pfData}
             params={pfParams}
+            activeDataset={pfDatasetSource}
             solverTypeOverride={activeSolverCard === 'classical' ? 'CLASSICAL' : undefined}
             lastRunInfo={lastRunInfo.portfolio}
+          />
+          <ActiveDatasetCard
+            source={pfDatasetSource}
+            maxQubits={6}
+            selectedAssetIds={pfParams.selected_assets || []}
+            onResetToPreset={() => resetPortfolioToPreset(pfParams.dataset_key)}
+            onChangeMissingStrategy={(strat) => {
+              if (rawUploadState) {
+                try {
+                  applyParsedCustomPortfolio(rawUploadState.text, rawUploadState.fileName, strat, pfParams.selected_assets);
+                } catch (err) {
+                  setErrorMsg(String(err?.message || err));
+                }
+              }
+            }}
+            onToggleQaoaAsset={(id) => {
+              if (!rawUploadState) return;
+              const cur = pfParams.selected_assets || [];
+              let nextIds;
+              if (cur.includes(id)) {
+                if (cur.length <= 2) return;
+                nextIds = cur.filter((x) => x !== id);
+              } else {
+                if (cur.length >= 6) return;
+                nextIds = [...cur, id];
+              }
+              try {
+                applyParsedCustomPortfolio(rawUploadState.text, rawUploadState.fileName, pfParams.missing_strategy || 'ffill', nextIds);
+              } catch (err) {
+                setErrorMsg(String(err?.message || err));
+              }
+            }}
           />
           <PortfolioPolishPanels
             pfData={pfData}
@@ -321,8 +429,9 @@ export default function TrackBMarketsTab({ session, onReportData }) {
           <div className="lab-card">
             <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
               <span className="lab-card-title">#6 Portfolio Management &amp; Diversification (Qiskit 01/02 + portfolio_optimization_101)</span>
-              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
-                <ProvenanceBadge label={pfData.data_provenance} />
+              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <DiversificationTooltip />
+                <ProvenanceBadge label={pfDatasetSource.type === 'custom' ? `USER FILE: ${pfDatasetSource.fileName}` : pfData.data_provenance} />
                 <ProvenanceBadge label={pfData.quantum_provenance} />
               </div>
             </div>
@@ -332,15 +441,18 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                 Universe
                 <select
                   className="lab-select"
-                  value={pfParams.dataset_key}
+                  value={pfDatasetSource.type === 'custom' ? '__custom__' : pfParams.dataset_key}
                   onChange={(e) => {
                     const dk = e.target.value;
-                    const maxB = dk === 'qiskit_4q' ? 4 : 6;
-                    setPfParams({ ...pfParams, dataset_key: dk, budget: Math.min(pfParams.budget, maxB), custom_csv: null });
+                    if (dk === '__custom__') return;
+                    resetPortfolioToPreset(dk);
                   }}
                 >
+                  {pfDatasetSource.type === 'custom' && (
+                    <option value="__custom__">Custom: {pfDatasetSource.fileName} ({pfDatasetSource.assets.length} assets)</option>
+                  )}
                   {Object.values(FINANCE_PRESETS.universes).map((u) => (
-                    <option key={u.id} value={u.id}>{u.id} ({u.assets.length} assets)</option>
+                    <option key={u.id} value={u.id}>{u.name} ({u.assets.length} assets)</option>
                   ))}
                 </select>
               </label>
@@ -395,16 +507,21 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                 {busy ? 'Solving…' : 'Run Portfolio Optimization'}
               </button>
               <label className="lab-btn lab-btn-secondary" style={{ fontSize: '0.68rem', cursor: 'pointer' }}>
-                Upload Price CSV
-                <input type="file" accept=".csv" hidden onChange={(e) => handleCsvUpload(e.target.files?.[0], 'portfolio')} />
+                Upload CSV / JSON
+                <input type="file" accept=".csv,.tsv,.json,.txt,.xlsx,.xls" hidden onChange={(e) => { handleCsvUpload(e.target.files?.[0], 'portfolio'); e.target.value = ''; }} />
               </label>
               <button
                 type="button"
                 className="lab-btn lab-btn-secondary"
                 style={{ fontSize: '0.68rem' }}
                 onClick={() => {
-                  const rows = ['name,expected_return,volatility,sharpe,provenance', ...pfData.classical_baselines.map((b) => `${b.name},${b.expected_return},${b.volatility},${b.sharpe},${b.provenance}`)];
-                  downloadFile('portfolio_baselines.csv', rows.join('\n'), 'text/csv');
+                  const dsTag = pfDatasetSource.type === 'custom' ? pfDatasetSource.name.replace(/[^a-zA-Z0-9_-]/g, '_') : pfParams.dataset_key;
+                  const rows = [
+                    `# dataset,${pfDatasetSource.fileName || pfData.dataset_name}`,
+                    'name,expected_return,volatility,sharpe,provenance',
+                    ...pfData.classical_baselines.map((b) => `${b.name},${b.expected_return},${b.volatility},${b.sharpe},${b.provenance}`),
+                  ];
+                  downloadFile(`portfolio_${dsTag}_baselines.csv`, rows.join('\n'), 'text/csv');
                 }}
               >
                 Export CSV

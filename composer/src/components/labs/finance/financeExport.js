@@ -173,7 +173,9 @@ export function derivePortfolioAnalytics(pfData, activeMode = 'qaoa') {
 
   const assetRows = ids.map((id, i) => ({
     id,
+    name: assets[i].name || id,
     sector: assets[i].sector || 'Core',
+    assetClass: assets[i].assetClass || assets[i].asset_class || assets[i].sector || 'Equity',
     esg: assets[i].esg ?? null,
     mu: mu[i],
     vol: Number(assets[i].vol) || Math.sqrt(Math.max(cov[i][i], 1e-8)),
