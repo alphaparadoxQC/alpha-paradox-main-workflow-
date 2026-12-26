@@ -78,6 +78,7 @@ from dvae_grbm_router import router as dvae_grbm_api_router
 from qml_router import router as qml_api_router
 from tc_qml_router import router as tc_qml_router
 from chem_bio_router import router as chem_bio_router
+from finance_router import router as finance_router
 from terminal_router import router as terminal_router
 app.include_router(eda_api_router)
 app.include_router(qml_datasets_router)
@@ -105,6 +106,7 @@ app.include_router(dvae_grbm_api_router)
 app.include_router(qml_api_router)
 app.include_router(tc_qml_router)
 app.include_router(chem_bio_router)
+app.include_router(finance_router)
 app.include_router(terminal_router)
 
 

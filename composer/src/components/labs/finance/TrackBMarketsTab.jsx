@@ -1,0 +1,1303 @@
+import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import katex from 'katex';
+import MetricKpiCard from '../common/MetricKpiCard';
+import { useCircuitStore } from '../../../stores/circuitStore';
+import { qasmToCircuit } from '../../../quantum-engine/qasm-parser';
+import {
+  FINANCE_PRESETS,
+  runAlgoExecutionInBrowser,
+  runAlgoExecutionLab,
+  runCreditInBrowser,
+  runCreditLab,
+  runDerivativesInBrowser,
+  runDerivativesLab,
+  runForecastingRegimesInBrowser,
+  runForecastingRegimesLab,
+  runFraudAmlInBrowser,
+  runFraudAmlLab,
+  runPortfolioInBrowser,
+  runPortfolioLab,
+  runRiskInBrowser,
+  runRiskLab,
+} from '../../../quantum-engine/labs/finance-track-b-engine';
+import ClassicQiskitFinanceView from './ClassicQiskitFinanceView';
+import { TRACK_B_MODULES } from './financeTabs';
+import { BackendBadge, ProvenanceBadge } from './FinanceBadges';
+import { BarDistributionChart, ClusterGraphSvg, ContourPlotSvg, MatrixHeatmap, MultiLineChart, QuantumCircuitSvg, Surface3DChart } from './FinanceCharts';
+import { buildDerivativesCircuitViews, buildGciCircuitViews, buildQaoaLayerViews } from './financeCircuitSpecs';
+import QaoaControlsBar from './QaoaControlsBar';
+import SolverProvenanceBanner from './SolverProvenanceBanner';
+import PortfolioPolishPanels from './PortfolioPolishPanels';
+import RiskComparisonPanel from './RiskComparisonPanel';
+import GenerativeBenchmarkPanel from './GenerativeBenchmarkPanel';
+import QuboProblemInspector from './QuboProblemInspector';
+import { deriveRiskComparison } from './financeExport';
+
+function downloadFile(name, content, mime = 'text/plain;charset=utf-8') {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+const INSTRUMENTS = [
+  { id: 'european_call', label: '03 · European Call' },
+  { id: 'european_put', label: '04 · European Put' },
+  { id: 'bull_spread', label: '05 · Bull Spread' },
+  { id: 'basket', label: '06 · Basket (2-Asset)' },
+  { id: 'asian_barrier', label: '07 · Asian Barrier' },
+  { id: 'fixed_income', label: '08 · Fixed Income' },
+  { id: 'qgan_call', label: '10 · qGAN Option' },
+  { id: 'bernoulli_ae', label: '00 · Bernoulli QAE' },
+];
+
+const SERIES_COLORS = ['#22d3ee', '#38bdf8', '#cbd5e1', '#0284c7', '#34d399', '#fbbf24'];
+
+export default function TrackBMarketsTab({ session, onReportData }) {
+  const navigate = useNavigate();
+  const [moduleId, setModuleId] = useState('classic');
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
+  const [lastRunInfo, setLastRunInfo] = useState({});
+
+  // #6 Portfolio state
+  const [activeSolverCard, setActiveSolverCard] = useState('qaoa');
+  const [pfParams, setPfParams] = useState({
+    dataset_key: 'sp500',
+    risk_factor: 0.5,
+    budget: 3,
+    penalty_alpha: 2.0,
+    sector_cap: 2,
+    esg_min: 60,
+    tx_cost: 0.005,
+    solver: 'qaoa',
+    qaoa_reps: 2,
+    warm_start: true,
+    init_strategy: 'warm_start',
+    optimizer: 'COBYLA',
+    rebalance_periods: 4,
+    shots: 0,
+    shrinkage: 0.25,
+    w_max: 0.6,
+    num_clusters: 2,
+    custom_csv: null,
+  });
+  const [pfData, setPfData] = useState(() => ({
+    ...FINANCE_PRESETS.verified_benchmarks.portfolio_sp500,
+    browser_fallback: true,
+    backend_mode: 'BROWSER FALLBACK (OFFLINE)',
+  }));
+
+  // #7 Derivatives state
+  const [dvParams, setDvParams] = useState({
+    instrument: 'european_call',
+    spot: 2.0,
+    strike: 1.896,
+    strike_high: 2.584,
+    barrier: 2.5,
+    vol: 0.4,
+    r: 0.05,
+    maturity: 40 / 365,
+    corr_rho: 0.35,
+    num_qubits: 3,
+    shots_per_power: 100,
+    bernoulli_p: 0.2,
+  });
+  const [dvData, setDvData] = useState(() => ({
+    ...FINANCE_PRESETS.verified_benchmarks.derivatives_call,
+    browser_fallback: true,
+    backend_mode: 'BROWSER FALLBACK (OFFLINE)',
+  }));
+
+  // #8 Risk state
+  const [rkParams, setRkParams] = useState({
+    scenario_id: '2020_covid',
+    dataset_key: 'global',
+    confidence: 0.99,
+    portfolio_value: 1000000,
+    horizon_days: 10,
+    custom_csv: null,
+  });
+  const [rkData, setRkData] = useState(() => ({
+    ...FINANCE_PRESETS.verified_benchmarks.risk_covid,
+    browser_fallback: true,
+    backend_mode: 'BROWSER FALLBACK (OFFLINE)',
+  }));
+
+  // #9 Credit state
+  const [crParams, setCrParams] = useState({
+    threshold: 0.5,
+    p_zeros: [0.15, 0.25],
+    rhos: [0.1, 0.05],
+    lgd: [1, 2],
+    alpha: 0.05,
+    capital_cap: 10.5,
+    el_budget: 0.65,
+    custom_csv: null,
+  });
+  const [crData, setCrData] = useState(() => ({
+    ...FINANCE_PRESETS.verified_benchmarks.credit_default,
+    browser_fallback: true,
+    backend_mode: 'BROWSER FALLBACK (OFFLINE)',
+  }));
+
+  // #10 Fraud / AML state (with PennyLane HDF5 benchmark switcher)
+  const [frParams, setFrParams] = useState({ threshold: 0.5, dataset_source: 'aml_synthetic' });
+  const [frData, setFrData] = useState(() => runFraudAmlInBrowser());
+
+  // #11 Algorithmic Trading & Optimal Execution state
+  const [exParams, setExParams] = useState({ total_shares: 100, risk_aversion: 0.08, temp_impact: 0.04, perm_impact: 0.015, volatility: 0.25, qaoa_reps: 2, init_strategy: 'linear_ramp', optimizer: 'COBYLA', shots: 0 });
+  const [exData, setExData] = useState(() => runAlgoExecutionInBrowser());
+
+  // #12 Forecasting & Market Regime Detection state
+  const [fcParams, setFcParams] = useState({ k_features: 3, redundancy_w: 0.5 });
+  const [fcData, setFcData] = useState(() => runForecastingRegimesInBrowser());
+
+  // Report current module snapshot up to GuidedLabDrawer
+  useEffect(() => {
+    if (!onReportData) return;
+    if (moduleId === 'portfolio') onReportData({ module: 'portfolio', data: pfData });
+    else if (moduleId === 'derivatives') onReportData({ module: 'derivatives', data: dvData });
+    else if (moduleId === 'risk') onReportData({ module: 'risk', data: rkData });
+    else if (moduleId === 'credit') onReportData({ module: 'credit', data: crData });
+    else if (moduleId === 'fraud') onReportData({ module: 'fraud', data: frData });
+    else if (moduleId === 'execution') onReportData({ module: 'execution', data: exData });
+    else if (moduleId === 'forecasting') onReportData({ module: 'forecasting', data: fcData });
+    else onReportData({ module: 'classic', data: { note: 'Classic Qiskit Finance Studio' } });
+  }, [moduleId, pfData, dvData, rkData, crData, frData, exData, fcData, onReportData]);
+
+  const execute = async (fn, fallbackFn, setter, args, key = moduleId) => {
+    setBusy(true);
+    setErrorMsg('');
+    const t0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const payload = key === 'portfolio' && args ? { ...args, warm_start: args.init_strategy === 'warm_start' } : args;
+    try {
+      const res = await fn(payload);
+      setter(res);
+      const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
+      const ts = new Date().toLocaleTimeString();
+      setLastRunInfo((prev) => ({ ...prev, [key]: { ts, ms, fallback: Boolean(res?.browser_fallback) } }));
+    } catch (err) {
+      setErrorMsg(String(err?.message || err));
+      const fb = fallbackFn(payload);
+      setter(fb);
+      const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
+      const ts = new Date().toLocaleTimeString();
+      setLastRunInfo((prev) => ({ ...prev, [key]: { ts, ms, fallback: true } }));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const renderRunMeta = (key) => {
+    if (busy) return <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', color: '#67e8f9' }}><span className="lab-spinner" /> Running…</span>;
+    const info = lastRunInfo[key];
+    if (!info) return null;
+    return (
+      <span style={{ fontSize: '0.66rem', fontFamily: 'var(--lab-font-mono)', color: info.fallback ? '#fbbf24' : '#34d399', padding: '3px 8px', borderRadius: '10px', background: info.fallback ? 'rgba(245,158,11,0.12)' : 'rgba(16,185,129,0.12)', border: info.fallback ? '1px solid rgba(245,158,11,0.35)' : '1px solid rgba(16,185,129,0.35)' }}>
+        ✓ Updated {info.ts} · {info.ms} ms · {info.fallback ? 'OFFLINE JS' : 'FASTAPI'}
+      </span>
+    );
+  };
+
+  const handleOpenComposer = (qasm) => {
+    if (!qasm) return;
+    try {
+      const circuitObj = qasmToCircuit(qasm);
+      useCircuitStore.getState().loadCircuit(circuitObj);
+      navigate('/composer');
+    } catch {
+      navigate('/composer');
+    }
+  };
+
+  const handleCsvUpload = (file, target) => {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const text = String(reader.result || '');
+      if (target === 'portfolio') {
+        const next = { ...pfParams, custom_csv: text };
+        setPfParams(next);
+        execute(runPortfolioLab, runPortfolioInBrowser, setPfData, next);
+      } else if (target === 'risk') {
+        const next = { ...rkParams, custom_csv: text };
+        setRkParams(next);
+        execute(runRiskLab, runRiskInBrowser, setRkData, next);
+      } else {
+        const next = { ...crParams, custom_csv: text };
+        setCrParams(next);
+        execute(runCreditLab, runCreditInBrowser, setCrData, next);
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const activeData =
+    moduleId === 'portfolio' ? pfData
+      : moduleId === 'derivatives' ? dvData
+        : moduleId === 'risk' ? rkData
+          : moduleId === 'credit' ? crData
+            : moduleId === 'fraud' ? frData
+              : moduleId === 'execution' ? exData
+                : moduleId === 'forecasting' ? fcData
+                  : { browser_fallback: true, backend_mode: 'BROWSER FALLBACK (OFFLINE)', module: 'classic_qiskit_finance' };
+  const activeQasm = moduleId === 'portfolio' ? pfData.qasm : moduleId === 'derivatives' ? dvData.qasm : moduleId === 'credit' ? crData.gci_credit_risk?.qasm : moduleId === 'execution' ? exData.qasm : null;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+      {/* Sub-module bar */}
+      <div className="lab-card" style={{ padding: '10px 12px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+            {TRACK_B_MODULES.map((m) => (
+              <button
+                key={m.id}
+                type="button"
+                className={`lab-toggle-btn ${moduleId === m.id ? 'active' : ''}`}
+                onClick={() => setModuleId(m.id)}
+                style={{ textAlign: 'left', padding: '6px 10px', flex: '0 1 auto', minWidth: '148px' }}
+              >
+                <div style={{ fontSize: '0.73rem', fontWeight: 700 }}>{m.num} {m.label}</div>
+                <div style={{ fontSize: '0.60rem', opacity: 0.78 }}>{m.sub}</div>
+              </button>
+            ))}
+          </div>
+          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+            <BackendBadge fallback={activeData?.browser_fallback} />
+            <button
+              type="button"
+              className="lab-btn lab-btn-secondary"
+              style={{ fontSize: '0.66rem', padding: '4px 9px' }}
+              onClick={() => downloadFile(`finance_${moduleId}_report.json`, JSON.stringify(activeData, null, 2), 'application/json')}
+            >
+              Export JSON
+            </button>
+            {activeQasm && (
+              <button
+                type="button"
+                className="lab-btn lab-btn-secondary"
+                style={{ fontSize: '0.66rem', padding: '4px 9px' }}
+                onClick={() => handleOpenComposer(activeQasm)}
+              >
+                Open QASM in Composer
+              </button>
+            )}
+          </div>
+        </div>
+        {errorMsg && (
+          <div style={{ marginTop: '6px', fontSize: '0.68rem', color: '#fbbf24' }}>
+            Fallback notice: {errorMsg}
+          </div>
+        )}
+      </div>
+
+      {/* ──────────────────── PRESERVED CLASSIC QISKIT FINANCE STUDIO ──────────────────── */}
+      {moduleId === 'classic' && <ClassicQiskitFinanceView session={session} embedded />}
+
+      {/* ──────────────────── MODULE #6: PORTFOLIO & DIVERSIFICATION ──────────────────── */}
+      {moduleId === 'portfolio' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <SolverProvenanceBanner
+            title={`Module #6 · Portfolio Optimization Provenance (${pfData.quantum_solution?.selected?.join(' · ') || 'Universe'})`}
+            data={pfData}
+            params={pfParams}
+            solverTypeOverride={activeSolverCard === 'classical' ? 'CLASSICAL' : undefined}
+            lastRunInfo={lastRunInfo.portfolio}
+          />
+          <PortfolioPolishPanels
+            pfData={pfData}
+            activeSolverCard={activeSolverCard}
+            onSelectSolverCard={(id) => {
+              setActiveSolverCard(id);
+              if (id === 'qubo') setPfParams((prev) => ({ ...prev, solver: 'vqe' }));
+              else if (id === 'qaoa') setPfParams((prev) => ({ ...prev, solver: 'qaoa' }));
+            }}
+          />
+          <div className="lab-card">
+            <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+              <span className="lab-card-title">#6 Portfolio Management &amp; Diversification (Qiskit 01/02 + portfolio_optimization_101)</span>
+              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                <ProvenanceBadge label={pfData.data_provenance} />
+                <ProvenanceBadge label={pfData.quantum_provenance} />
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                Universe
+                <select
+                  className="lab-select"
+                  value={pfParams.dataset_key}
+                  onChange={(e) => {
+                    const dk = e.target.value;
+                    const maxB = dk === 'qiskit_4q' ? 4 : 6;
+                    setPfParams({ ...pfParams, dataset_key: dk, budget: Math.min(pfParams.budget, maxB), custom_csv: null });
+                  }}
+                >
+                  {Object.values(FINANCE_PRESETS.universes).map((u) => (
+                    <option key={u.id} value={u.id}>{u.id} ({u.assets.length} assets)</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                Quantum Solver
+                <select className="lab-select" value={pfParams.solver} onChange={(e) => setPfParams({ ...pfParams, solver: e.target.value })}>
+                  <option value="qaoa">QAOA (Ising Cost/Mixer)</option>
+                  <option value="vqe">SamplingVQE (TwoLocal Ry-CZ)</option>
+                </select>
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                <span>Budget B: <strong>{pfParams.budget}</strong></span>
+                <input type="range" min="1" max={pfParams.dataset_key === 'qiskit_4q' ? 4 : 5} step="1" value={Math.min(pfParams.budget, pfParams.dataset_key === 'qiskit_4q' ? 4 : 5)} onChange={(e) => setPfParams({ ...pfParams, budget: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
+                Risk Factor q: <strong>{pfParams.risk_factor.toFixed(2)}</strong>
+                <input type="range" min="0.1" max="2.5" step="0.1" value={pfParams.risk_factor} onChange={(e) => setPfParams({ ...pfParams, risk_factor: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
+                Penalty α: <strong>{pfParams.penalty_alpha.toFixed(1)}</strong>
+                <input type="range" min="0.5" max="8.0" step="0.5" value={pfParams.penalty_alpha} onChange={(e) => setPfParams({ ...pfParams, penalty_alpha: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
+                Sector Cap: <strong>{pfParams.sector_cap}</strong>
+                <input type="range" min="1" max="4" step="1" value={pfParams.sector_cap} onChange={(e) => setPfParams({ ...pfParams, sector_cap: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
+                ESG Floor: <strong>{pfParams.esg_min}</strong>
+                <input type="range" min="0" max="80" step="5" value={pfParams.esg_min} onChange={(e) => setPfParams({ ...pfParams, esg_min: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
+                Tx Cost: <strong>{(pfParams.tx_cost * 100).toFixed(1)}%</strong>
+                <input type="range" min="0" max="0.03" step="0.002" value={pfParams.tx_cost} onChange={(e) => setPfParams({ ...pfParams, tx_cost: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
+                Rebalance Periods: <strong>{pfParams.rebalance_periods}</strong>
+                <input type="range" min="2" max="5" step="1" value={pfParams.rebalance_periods} onChange={(e) => setPfParams({ ...pfParams, rebalance_periods: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
+                Shrinkage δ: <strong>{pfParams.shrinkage.toFixed(2)}</strong>
+                <input type="range" min="0" max="1" step="0.05" value={pfParams.shrinkage} onChange={(e) => setPfParams({ ...pfParams, shrinkage: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
+                Clusters q (Div): <strong>{pfParams.num_clusters}</strong>
+                <input type="range" min="1" max="4" step="1" value={pfParams.num_clusters} onChange={(e) => setPfParams({ ...pfParams, num_clusters: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+            </div>
+            <QaoaControlsBar value={pfParams} onChange={setPfParams} allowWarmStart />
+
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runPortfolioLab, runPortfolioInBrowser, setPfData, pfParams, 'portfolio')}>
+                {busy ? 'Solving…' : 'Run Portfolio Optimization'}
+              </button>
+              <label className="lab-btn lab-btn-secondary" style={{ fontSize: '0.68rem', cursor: 'pointer' }}>
+                Upload Price CSV
+                <input type="file" accept=".csv" hidden onChange={(e) => handleCsvUpload(e.target.files?.[0], 'portfolio')} />
+              </label>
+              <button
+                type="button"
+                className="lab-btn lab-btn-secondary"
+                style={{ fontSize: '0.68rem' }}
+                onClick={() => {
+                  const rows = ['name,expected_return,volatility,sharpe,provenance', ...pfData.classical_baselines.map((b) => `${b.name},${b.expected_return},${b.volatility},${b.sharpe},${b.provenance}`)];
+                  downloadFile('portfolio_baselines.csv', rows.join('\n'), 'text/csv');
+                }}
+              >
+                Export CSV
+              </button>
+              {renderRunMeta('portfolio')}
+            </div>
+          </div>
+
+          <div className="lab-kpi-grid">
+            <MetricKpiCard label="Quantum Best Selection" value={pfData.quantum_solution.selected.join(', ') || 'None'} subtext={pfData.solver_label} highlight="cyan" />
+            <MetricKpiCard label="Feasible Probability" value={`${(pfData.feasible_probability * 100).toFixed(1)}%`} subtext={`${pfData.feasible_states_count} feasible bitstrings`} highlight={pfData.feasible_probability >= 0.4 ? 'emerald' : 'amber'} />
+            <MetricKpiCard label="Optimality Gap" value={pfData.optimality_gap.toFixed(4)} subtext={`Exact best: ${pfData.exact_reference.selected.join(', ')}`} highlight={Math.abs(pfData.optimality_gap) < 0.02 ? 'emerald' : 'amber'} />
+            <MetricKpiCard label="Ledoit-Wolf δ / Sharpe" value={`${pfData.constraints.ledoit_wolf_delta} / ${pfData.quantum_solution.sharpe}`} subtext={`Avg ESG ${pfData.quantum_solution.avg_esg} · Turn ${pfData.quantum_solution.turnover_units}`} highlight="emerald" />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '1rem' }}>
+            <MultiLineChart
+              title="Markowitz Efficient Frontier (Sample vs. Shrunk Σ)"
+              badge="CLASSICAL"
+              xLabel="Annualized Volatility σ"
+              yLabel="Annualized Return μ"
+              series={[
+                { label: 'Sample Cov QP', color: '#60a5fa', points: pfData.efficient_frontier.sample.map((p) => ({ x: p.vol, y: p.ret })), dots: true },
+                { label: `Shrunk Cov (δ=${pfData.constraints.shrinkage})`, color: '#34d399', dashed: true, points: pfData.efficient_frontier.shrunk.map((p) => ({ x: p.vol, y: p.ret })) },
+              ]}
+            />
+            <MultiLineChart
+              title="Rolling Out-of-Sample Cumulative Wealth (Student-t Fat Tails)"
+              badge="CLASSICAL · portfolio_optimization_101"
+              xLabel="OOS Trading Day"
+              yLabel="Growth of $1"
+              series={Object.entries(pfData.backtest.wealth_curves).map(([name, pts], i) => ({
+                label: name,
+                color: SERIES_COLORS[i % SERIES_COLORS.length],
+                points: pts.map((p) => ({ x: p.day, y: p.wealth })),
+                width: name.includes('1/N') ? 2.4 : 1.7,
+              }))}
+            />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
+            <div className="lab-card">
+              <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+                <span className="lab-card-title">Fair Classical Baselines &amp; Stability</span>
+                <ProvenanceBadge label="CLASSICAL" />
+              </div>
+              <table className="lab-table">
+                <thead>
+                  <tr><th>Strategy</th><th>Return</th><th>Vol</th><th>Sharpe</th></tr>
+                </thead>
+                <tbody>
+                  {pfData.classical_baselines.map((b) => (
+                    <tr key={b.name}>
+                      <td>{b.name}<div style={{ fontSize: '0.58rem', color: '#64748b' }}>{b.note}</div></td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{(b.expected_return * 100).toFixed(1)}%</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{(b.volatility * 100).toFixed(1)}%</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#34d399', fontWeight: 700 }}>{b.sharpe}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div style={{ marginTop: '8px', fontSize: '0.67rem', color: '#94a3b8', background: 'var(--lab-bg-subpanel)', padding: '7px 9px', borderRadius: '4px' }}>
+                Perturbation Weight Dispersion (±{(pfData.stability.rel_noise * 100).toFixed(0)}%·σ noise, {pfData.stability.trials} trials): Max-Sharpe <strong>{pfData.stability.dispersion_max_sharpe}</strong> vs. Ledoit-Wolf <strong>{pfData.stability.dispersion_ledoit_wolf_ms}</strong> vs. Robust MV <strong>{pfData.stability.dispersion_robust_mv}</strong> vs. 1/N <strong>0.0000</strong>.
+              </div>
+            </div>
+
+            <div className="lab-card">
+              <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+                <span className="lab-card-title">Top Quantum Candidate Bitstrings</span>
+                <ProvenanceBadge label={pfData.quantum_provenance} />
+              </div>
+              <table className="lab-table">
+                <thead>
+                  <tr><th>Selection</th><th>Prob</th><th>Obj</th><th>ESG</th><th>Feas</th></tr>
+                </thead>
+                <tbody>
+                  {pfData.top_candidates.map((c) => (
+                    <tr key={c.bitstring}>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.66rem' }}>{c.selected.join(', ') || '∅'}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#22d3ee' }}>{(c.probability * 100).toFixed(1)}%</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{c.objective_full.toFixed(3)}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{c.avg_esg}</td>
+                      <td style={{ color: c.feasible ? '#34d399' : '#f87171', fontWeight: 700 }}>{c.feasible ? 'YES' : 'NO'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
+            <ClusterGraphSvg
+              title={`Diversification Graph (02) · Cost = ${pfData.diversification.objective_similarity_score}`}
+              subtitle={`Selected Representatives: ${pfData.diversification.selected_representatives.join(', ')}`}
+              badge={`CLASSICAL · ${pfData.diversification.qubo_binary_vars} QUBO vars (${pfData.diversification.feasible_combinations} feasible)`}
+              nodes={pfData.diversification.nodes}
+              edges={pfData.diversification.edges}
+            />
+            {(() => {
+              const ids = pfData.assets.map((a) => a.id);
+              const covM = pfData.cov_matrix || (() => {
+                const sim = pfData.diversification.similarity_matrix || [];
+                const vols = pfData.assets.map((a) => a.vol || 0.2);
+                return ids.map((_, i) => ids.map((__, j) => {
+                  const corr = i === j ? 1 : (2 * ((sim[i]?.[j] ?? 0.5)) - 1);
+                  return Number((corr * vols[i] * vols[j]).toFixed(5));
+                }));
+              })();
+              return (
+                <MatrixHeatmap
+                  title="Annualized Covariance Matrix Σ (qiskit-finance 01)"
+                  subtitle="Hover any cell for exact pairwise covariance σᵢⱼ"
+                  badge="CLASSICAL · VIRIDIS"
+                  matrix={covM}
+                  rowLabels={ids}
+                  colLabels={ids}
+                  colormap="viridis"
+                  decimals={3}
+                />
+              );
+            })()}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
+            <div className="lab-card">
+              <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+                <span className="lab-card-title">OOS Rolling Backtest Summary</span>
+                <ProvenanceBadge label="CLASSICAL" />
+              </div>
+              <table className="lab-table">
+                <thead>
+                  <tr><th>Strategy</th><th>Ann Ret</th><th>Sharpe</th><th>Max DD</th><th>Turnover</th></tr>
+                </thead>
+                <tbody>
+                  {Object.entries(pfData.backtest.summary).map(([name, m]) => (
+                    <tr key={name}>
+                      <td>{name}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{(m.ann_return * 100).toFixed(1)}%</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#34d399' }}>{m.sharpe}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#f87171' }}>{(m.max_drawdown * 100).toFixed(1)}%</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{m.avg_turnover.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {pfData.qaoa?.convergence_trace?.length > 1 ? (
+              <MultiLineChart
+                title="Variational Optimizer Convergence Trace"
+                subtitle={`${pfData.solver_label}`}
+                badge={pfData.quantum_provenance}
+                xLabel="Iteration"
+                yLabel="Cost ⟨H_C⟩"
+                areaFill
+                series={[{ label: 'Energy E(θ)', color: '#22d3ee', dots: true, points: pfData.qaoa.convergence_trace.map((pt, i) => ({ x: pt.iter ?? i + 1, y: pt.energy ?? pt.cost ?? pt })) }]}
+              />
+            ) : (
+              <MatrixHeatmap
+                title="Diversification Similarity Matrix (02)"
+                subtitle="ρ_ij mapped to [0, 1] similarity weights"
+                badge="CLASSICAL"
+                matrix={pfData.diversification.similarity_matrix}
+                rowLabels={pfData.assets.map((a) => a.id)}
+                colLabels={pfData.assets.map((a) => a.id)}
+                colormap="cyan"
+                decimals={2}
+                fixedRange={[0, 1]}
+              />
+            )}
+          </div>
+          {pfData.qasm && (
+            <QuantumCircuitSvg
+              title={`Quantum Optimization Circuit (${pfData.solver_label})`}
+              subtitle="Barrier-separated QAOA layer schematic & live Clifford OpenQASM 2.0 circuit (angles normalized to (−π, π])"
+              badge={pfData.quantum_provenance}
+              qasm={pfData.qasm}
+              views={pfData.solver_label?.toLowerCase().includes('qaoa') ? buildQaoaLayerViews({ reps: pfData.qaoa?.reps, gammas: pfData.qubo_ising?.gammas, betas: pfData.qubo_ising?.betas }, pfData.assets.length) : []}
+            />
+          )}
+          <QuboProblemInspector data={pfData} moduleId="portfolio" defaultOpen />
+          {pfData.multi_period?.schedule?.length > 0 && (
+            <div className="lab-card">
+              <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+                <span className="lab-card-title">Multi-Period Dynamic Rebalancing (dwave-portfolio-optimization · Apache-2.0)</span>
+                <ProvenanceBadge label={`Tx Cost Paid: $${pfData.multi_period.total_tx_cost} · QAOA $${pfData.multi_period.final_wealth_qaoa} vs 1/N $${pfData.multi_period.final_wealth_eq}`} />
+              </div>
+              <table className="lab-table">
+                <thead><tr><th>Period</th><th>Selected Portfolio</th><th>Turnover</th><th>Tx Cost ($)</th><th>QAOA Wealth</th><th>1/N Wealth</th></tr></thead>
+                <tbody>
+                  {pfData.multi_period.schedule.map((row) => (
+                    <tr key={row.period}>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', fontWeight: 700 }}>{row.period}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.65rem' }}>{row.selected.join(', ')}</td>
+                      <td>{row.turnover_pct}%</td>
+                      <td>${row.tx_cost_paid}</td>
+                      <td style={{ color: '#22d3ee', fontWeight: 700 }}>${row.wealth_qaoa}</td>
+                      <td>${row.wealth_eq}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* ──────────────────── MODULE #7: DERIVATIVES & EXOTIC OPTIONS ──────────────────── */}
+      {moduleId === 'derivatives' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div className="lab-card">
+            <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+              <span className="lab-card-title">#7 Derivatives &amp; Exotic Option Pricing (Qiskit Finance 00, 03–08, 10)</span>
+              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                <ProvenanceBadge label={dvData.quantum_provenance} />
+                <ProvenanceBadge label="CLASSICAL" />
+              </div>
+            </div>
+            <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', marginBottom: '10px' }}>
+              {INSTRUMENTS.map((ins) => (
+                <button
+                  key={ins.id}
+                  type="button"
+                  className={`lab-toggle-btn ${dvParams.instrument === ins.id ? 'active' : ''}`}
+                  style={{ fontSize: '0.67rem', padding: '5px 8px' }}
+                  onClick={() => {
+                    const next = { ...dvParams, instrument: ins.id };
+                    if (ins.id === 'european_put') next.strike = 2.126;
+                    else if (ins.id === 'european_call') next.strike = 1.896;
+                    else if (ins.id === 'bull_spread') { next.strike = 1.438; next.strike_high = 2.584; }
+                    else if (ins.id === 'basket') next.strike = 3.5;
+                    else if (ins.id === 'asian_barrier') { next.strike = 3.0; next.barrier = 2.5; }
+                    setDvParams(next);
+                    execute(runDerivativesLab, runDerivativesInBrowser, setDvData, next);
+                  }}
+                >
+                  {ins.label}
+                </button>
+              ))}
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Spot S₀: <strong>{dvParams.spot}</strong><input type="range" min="1" max="5" step="0.1" value={dvParams.spot} onChange={(e) => setDvParams({ ...dvParams, spot: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Strike K: <strong>{dvParams.strike}</strong><input type="range" min="1" max="5" step="0.05" value={dvParams.strike} onChange={(e) => setDvParams({ ...dvParams, strike: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Volatility σ: <strong>{(dvParams.vol * 100).toFixed(0)}%</strong><input type="range" min="0.1" max="0.9" step="0.05" value={dvParams.vol} onChange={(e) => setDvParams({ ...dvParams, vol: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Rate r: <strong>{(dvParams.r * 100).toFixed(1)}%</strong><input type="range" min="0" max="0.15" step="0.01" value={dvParams.r} onChange={(e) => setDvParams({ ...dvParams, r: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Corr ρ: <strong>{dvParams.corr_rho.toFixed(2)}</strong><input type="range" min="-0.8" max="0.8" step="0.05" value={dvParams.corr_rho} onChange={(e) => setDvParams({ ...dvParams, corr_rho: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Barrier B: <strong>{dvParams.barrier.toFixed(2)}</strong><input type="range" min="1.8" max="3.8" step="0.1" value={dvParams.barrier} onChange={(e) => setDvParams({ ...dvParams, barrier: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Bernoulli p: <strong>{dvParams.bernoulli_p.toFixed(2)}</strong><input type="range" min="0.05" max="0.9" step="0.05" value={dvParams.bernoulli_p} onChange={(e) => setDvParams({ ...dvParams, bernoulli_p: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Shots/Power: <strong>{dvParams.shots_per_power}</strong><input type="range" min="40" max="500" step="20" value={dvParams.shots_per_power} onChange={(e) => setDvParams({ ...dvParams, shots_per_power: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runDerivativesLab, runDerivativesInBrowser, setDvData, dvParams, 'derivatives')}>
+                {busy ? 'Pricing…' : `Run ${dvData.reference_notebook}`}
+              </button>
+              {renderRunMeta('derivatives')}
+            </div>
+          </div>
+
+          <div className="lab-kpi-grid">
+            <MetricKpiCard label="Exact Grid Payoff" value={dvData.exact_expected_payoff.toFixed(4)} subtext={`Discounted: ${dvData.discounted_value.toFixed(4)}`} highlight="cyan" />
+            <MetricKpiCard label="MLQAE Estimate" value={(dvData.mlqae.estimate_payoff ?? dvData.mlqae.estimate).toFixed(4)} subtext={`${dvData.mlqae.oracle_queries} oracle queries`} highlight="emerald" />
+            <MetricKpiCard label="Classical MC Payoff" value={dvData.monte_carlo_payoff.toFixed(4)} subtext={`${dvData.monte_carlo_samples.toLocaleString()} GBM paths`} highlight="cyan" />
+            <MetricKpiCard label="Black-Scholes / Ref" value={dvData.black_scholes.price.toFixed(4)} subtext={`Delta: ${dvData.black_scholes.delta}`} highlight="amber" />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '1rem' }}>
+            {dvData.instrument === 'bernoulli_ae' && dvData.extra?.canonical_qae_grid?.length > 0 ? (
+              <BarDistributionChart
+                title="Estimated Values — Canonical QAE Probability Distribution (00)"
+                subtitle={`Folded QPE outcomes (m=3 qubits, M=8 states) · Dashed line = true amplitude a=${(dvData.extra.true_a ?? dvData.exact_expected_payoff).toFixed(2)}`}
+                badge="QUANTUM (SIMULATED) · Canonical QAE"
+                xLabel="Amplitude a"
+                yLabel="Probability"
+                primaryLabel="QPE Outcome P(a)"
+                markerLines={[{ xValue: dvData.extra.true_a ?? dvData.exact_expected_payoff, label: `true a=${(dvData.extra.true_a ?? dvData.exact_expected_payoff).toFixed(2)}`, color: '#ef4444' }]}
+                bars={(() => {
+                  // Merge duplicates cleanly even if loaded from an older preset
+                  const acc = new Map();
+                  for (const g of dvData.extra.canonical_qae_grid) {
+                    const key = Number(g.grid_a).toFixed(4);
+                    acc.set(key, (acc.get(key) || 0) + g.prob);
+                  }
+                  const total = Array.from(acc.values()).reduce((a, b) => a + b, 0) || 1;
+                  return Array.from(acc.entries())
+                    .sort((a, b) => Number(a[0]) - Number(b[0]))
+                    .map(([k, v]) => ({ label: Number(k).toFixed(3), xNum: Number(k), value: v / total, color: '#3b82f6' }));
+                })()}
+              />
+            ) : dvData.instrument === 'fixed_income' && dvData.extra?.contour_rates ? (
+              <ContourPlotSvg
+                title="Interest-Rate Joint Probability Distribution (08)"
+                subtitle="Correlated short-rate grid (r₁, r₂) · Quantized Viridis contour bands"
+                badge="CLASSICAL · GAUSSIAN GRID"
+                xVals={dvData.extra.contour_rates.x_vals}
+                yVals={dvData.extra.contour_rates.y_vals}
+                zMatrix={dvData.extra.contour_rates.z}
+                xLabel="r₁ (%)"
+                yLabel="r₂ (%)"
+                levels={8}
+              />
+            ) : (dvData.instrument === 'basket' || dvData.instrument === 'asian_barrier') && dvData.extra?.joint_prob_3d ? (
+              <Surface3DChart
+                title={dvData.instrument === 'basket' ? 'Joint 2-Asset Spot Probability Surface P(S_T¹, S_T²) (06)' : '2-Step GBM Joint Probability Surface P(S₁, S₂) (07)'}
+                subtitle="Interactive 3D Spectral surface · Drag to rotate azimuth & elevation"
+                badge={dvData.reference_notebook}
+                xVals={dvData.extra.joint_prob_3d.x_vals}
+                yVals={dvData.extra.joint_prob_3d.y_vals}
+                zMatrix={dvData.extra.joint_prob_3d.z}
+                xLabel={dvData.instrument === 'basket' ? 'S_T¹ ($)' : 'S₁ ($)'}
+                yLabel={dvData.instrument === 'basket' ? 'S_T² ($)' : 'S₂ ($)'}
+                zLabel="Probability"
+              />
+            ) : (
+              <BarDistributionChart
+                title={dvData.instrument === 'qgan_call' ? 'Trained qGAN vs. Target Log-Normal Distribution (10)' : 'Spot Price at Maturity Distribution S_T ($)'}
+                subtitle={`Discrete ${dvData.distribution.length}-state uncertainty model P(X)`}
+                badge={dvData.instrument === 'qgan_call' ? 'QUANTUM (SIMULATED) · Statevector (noiseless)' : 'CLASSICAL'}
+                xLabel="Spot Price at Maturity S_T ($)"
+                yLabel="Probability"
+                primaryLabel={dvData.instrument === 'qgan_call' ? 'qGAN G(θ)' : 'Probability P(S_T)'}
+                compareLabel={dvData.instrument === 'qgan_call' ? 'Target Log-Normal' : undefined}
+                markerLines={[
+                  ...(dvData.extra?.strike !== undefined ? [{ xValue: dvData.extra.strike, label: `K=${dvData.extra.strike}`, color: '#ef4444' }] : []),
+                  ...(dvData.extra?.k1 !== undefined ? [{ xValue: dvData.extra.k1, label: `K₁=${dvData.extra.k1}`, color: '#ef4444' }] : []),
+                  ...(dvData.extra?.k2 !== undefined ? [{ xValue: dvData.extra.k2, label: `K₂=${dvData.extra.k2}`, color: '#f59e0b' }] : []),
+                ]}
+                bars={dvData.distribution.map((d) => ({
+                  label: typeof d.x === 'number' ? d.x.toFixed(3) : String(d.x),
+                  xNum: typeof d.x === 'number' ? d.x : undefined,
+                  value: d.p,
+                  compare: d.target_p,
+                  color: '#3b82f6',
+                  compareColor: '#f59e0b',
+                }))}
+              />
+            )}
+            <MultiLineChart
+              title="Error Scaling: Classical MC O(1/√N) vs. QAE O(1/N)"
+              subtitle="Log-log query complexity comparison (Fault-tolerant asymptotic theory)"
+              badge="THEORY BENCHMARK"
+              xLabel="Oracle Queries N (log scale)"
+              yLabel="Estimation Error ε (log scale)"
+              logX
+              logY
+              series={[
+                { label: 'Classical MC O(1/√N)', color: '#f59e0b', points: dvData.convergence.map((c) => ({ x: c.queries, y: c.classical_mc_err })), dots: true },
+                { label: 'QAE Heisenberg O(1/N)', color: '#34d399', points: dvData.convergence.map((c) => ({ x: c.queries, y: c.qae_err })), dots: true },
+              ]}
+            />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
+            {dvData.instrument === 'fixed_income' && dvData.extra?.cash_flows ? (
+              <BarDistributionChart
+                title="Fixed-Income Cashflows by Period (08)"
+                subtitle="Nominal coupon / principal schedule before stochastic discounting"
+                badge="CLASSICAL CASHFLOW"
+                xLabel="Periods"
+                yLabel="Cashflow ($)"
+                primaryLabel="Cashflow ($)"
+                rotateXLabels={false}
+                bars={dvData.extra.cash_flows.map((cf, i) => ({ label: String(i + 1), xNum: i + 1, value: cf, color: '#3b82f6' }))}
+              />
+            ) : dvData.extra?.contour_payoff ? (
+              <ContourPlotSvg
+                title={dvData.instrument === 'asian_barrier' ? 'Payoff Function Contour with Barrier Knockout (07)' : '2D Basket Payoff Contour Surface (06)'}
+                subtitle={dvData.instrument === 'asian_barrier' ? `Sharp knockout cliff at B = ${dvData.extra.barrier} · Cap at K₂ = ${dvData.extra.k2_sum}` : `Basket payoff max(0, S₁ + S₂ − ${dvData.extra.basket_strike})`}
+                badge={dvData.reference_notebook}
+                xVals={dvData.extra.contour_payoff.x_vals}
+                yVals={dvData.extra.contour_payoff.y_vals}
+                zMatrix={dvData.extra.contour_payoff.z}
+                xLabel="Spot Price S₁ ($)"
+                yLabel="Spot Price S₂ ($)"
+                levels={8}
+                refLinesX={dvData.extra.barrier !== undefined ? [{ value: dvData.extra.barrier, label: `B=${dvData.extra.barrier}`, color: '#f87171' }] : []}
+                refLinesY={dvData.extra.barrier !== undefined ? [{ value: dvData.extra.barrier, label: `B=${dvData.extra.barrier}`, color: '#f87171' }] : []}
+              />
+            ) : dvData.extra?.heatmap ? (
+              <MatrixHeatmap
+                title={`2D Payoff Surface (${dvData.reference_notebook})`}
+                subtitle="Hover any grid state for exact payoff f(S₁, S₂)"
+                badge="CLASSICAL PAYOFF ORACLE"
+                matrix={dvData.extra.heatmap}
+                rowLabels={dvData.extra.axis_labels.map((v) => `S₁=${v}`)}
+                colLabels={dvData.extra.axis_labels.map((v) => `S₂=${v}`)}
+                colormap="viridis"
+                decimals={3}
+              />
+            ) : (
+              <MultiLineChart
+                title="Payoff Function f(S_T)"
+                subtitle={`${dvData.title}`}
+                badge={dvData.reference_notebook}
+                xLabel="Spot Price ($)"
+                yLabel="Payoff ($)"
+                xDecimals={dvData.instrument === 'fixed_income' ? 2 : 3}
+                rotateXLabels={dvData.payoff_curve.length >= 6}
+                refLines={[
+                  ...(dvData.extra?.strike !== undefined ? [{ x: dvData.extra.strike, label: `K=${dvData.extra.strike}`, color: '#ef4444' }] : []),
+                  ...(dvData.extra?.k1 !== undefined ? [{ x: dvData.extra.k1, label: `K₁=${dvData.extra.k1}`, color: '#ef4444' }] : []),
+                  ...(dvData.extra?.k2 !== undefined ? [{ x: dvData.extra.k2, label: `K₂=${dvData.extra.k2}`, color: '#f59e0b' }] : []),
+                ]}
+                series={[{ label: 'Payoff f(S)', color: '#ef4444', points: dvData.payoff_curve, dots: true, width: 2.3 }]}
+              />
+            )}
+            <div className="lab-card">
+              <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+                <span className="lab-card-title">MLQAE Grover Schedule (Suzuki et al. 2020)</span>
+                <ProvenanceBadge label={dvData.quantum_provenance} />
+              </div>
+              <table className="lab-table">
+                <thead><tr><th>Power m</th><th>2m+1</th><th>Hits / Shots</th><th>Empirical</th><th>Exact</th></tr></thead>
+                <tbody>
+                  {dvData.mlqae.schedule.map((s) => (
+                    <tr key={s.power}>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{s.power}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{s.rotations}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{s.hits} / {s.shots}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#22d3ee' }}>{s.empirical_prob}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#34d399' }}>{s.exact_prob}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div style={{ marginTop: '8px', fontSize: '0.67rem', color: '#94a3b8' }}>
+                {dvData.theory_note}
+                {dvData.extra?.qgan_kl_divergence !== undefined && (
+                  <div style={{ marginTop: '4px', color: '#fcd34d' }}>qGAN KL divergence: <strong>{dvData.extra.qgan_kl_divergence}</strong> · Target EP: <strong>{dvData.extra.target_expected_payoff}</strong></div>
+                )}
+                {dvData.extra?.taylor_approx_gap !== undefined && (
+                  <div style={{ marginTop: '4px', color: '#fcd34d' }}>Taylor vs. Exact DCF gap: <strong>{dvData.extra.taylor_approx_gap}</strong> (DCF {dvData.extra.exact_dcf_value})</div>
+                )}
+              </div>
+            </div>
+          </div>
+          {(dvData.instrument === 'basket' || dvData.instrument === 'asian_barrier') && (
+            <MultiLineChart
+              title={dvData.instrument === 'asian_barrier' ? 'Payoff Function (for S₁ = S₂) — Ramp, Cap & Knockout Cliff (07)' : 'Payoff Function vs. Sum of Spot Prices (S_T¹ + S_T²) (06)'}
+              subtitle={dvData.instrument === 'asian_barrier' ? `K₁=${dvData.extra.k1_sum}, K₂=${dvData.extra.k2_sum}, Knockout 2B=${(2 * (dvData.extra.barrier || 2.5)).toFixed(2)}` : `Basket Strike K=${dvData.extra.basket_strike}`}
+              badge={dvData.reference_notebook}
+              xLabel="Sum of Spot Prices (S₁ + S₂)"
+              yLabel="Payoff ($)"
+              xDecimals={2}
+              refLines={dvData.instrument === 'asian_barrier' ? [
+                { x: dvData.extra.k1_sum, label: `K₁=${dvData.extra.k1_sum}`, color: '#f59e0b' },
+                { x: dvData.extra.k2_sum, label: `K₂=${dvData.extra.k2_sum}`, color: '#34d399' },
+                { x: 2 * dvData.extra.barrier, label: `2B=${(2 * dvData.extra.barrier).toFixed(2)}`, color: '#ef4444' },
+              ] : [
+                { x: dvData.extra.basket_strike, label: `K=${dvData.extra.basket_strike}`, color: '#ef4444' },
+              ]}
+              series={[{ label: 'Payoff f(S₁+S₂)', color: '#ef4444', points: dvData.payoff_curve, width: 2.4 }]}
+            />
+          )}
+          <QuantumCircuitSvg
+            title={`Quantum Circuit Schematic — ${dvData.reference_notebook}`}
+            subtitle="Clifford-styled circuit view matching Qiskit Finance tutorial architecture (switch views above)"
+            badge={dvData.quantum_provenance}
+            qasm={dvData.qasm}
+            views={buildDerivativesCircuitViews(dvData)}
+          />
+        </div>
+      )}
+
+      {/* ──────────────────── MODULE #8: RISK MANAGEMENT (VaR, CVaR & STRESS) ──────────────────── */}
+      {moduleId === 'risk' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <SolverProvenanceBanner
+            title={`Module #8 · Risk Management (VaR / CVaR) Provenance · ${rkData.scenario?.name || ''}`}
+            data={rkData}
+            params={rkParams}
+            lastRunInfo={lastRunInfo.risk}
+          />
+          <div className="lab-card">
+            <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+              <span className="lab-card-title">#8 Risk Management — VaR, CVaR &amp; Crash Stress Testing</span>
+              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                <ProvenanceBadge label={rkData.data_provenance} />
+                <ProvenanceBadge label={rkData.quantum_provenance} />
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                Stress Regime
+                <select className="lab-select" value={rkParams.scenario_id} onChange={(e) => setRkParams({ ...rkParams, scenario_id: e.target.value, custom_csv: null })}>
+                  {Object.values(FINANCE_PRESETS.stress_scenarios).map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                Confidence α: <strong>{(rkParams.confidence * 100).toFixed(1)}%</strong>
+                <input type="range" min="0.9" max="0.995" step="0.005" value={rkParams.confidence} onChange={(e) => setRkParams({ ...rkParams, confidence: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                Horizon (days): <strong>{rkParams.horizon_days}</strong>
+                <input type="range" min="1" max="30" step="1" value={rkParams.horizon_days} onChange={(e) => setRkParams({ ...rkParams, horizon_days: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                Portfolio Notional ($)
+                <input type="number" className="lab-select" value={rkParams.portfolio_value} onChange={(e) => setRkParams({ ...rkParams, portfolio_value: Math.max(1000, Number(e.target.value) || 1000000) })} />
+              </label>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runRiskLab, runRiskInBrowser, setRkData, rkParams, 'risk')}>
+                {busy ? 'Simulating…' : 'Run Stress & Tail Risk Analysis'}
+              </button>
+              <label className="lab-btn lab-btn-secondary" style={{ fontSize: '0.68rem', cursor: 'pointer' }}>
+                Upload Returns/Price CSV
+                <input type="file" accept=".csv" hidden onChange={(e) => handleCsvUpload(e.target.files?.[0], 'risk')} />
+              </label>
+              {renderRunMeta('risk')}
+            </div>
+          </div>
+
+          <div className="lab-kpi-grid">
+            <MetricKpiCard label={`${(rkData.confidence * 100).toFixed(1)}% VaR (Fat-Tail)`} value={`$${rkData.metrics.selected_var.toLocaleString()}`} subtext={`Gaussian VaR: $${rkData.metrics.selected_var_gauss.toLocaleString()}`} highlight="amber" />
+            <MetricKpiCard label="CVaR / Expected Shortfall" value={`$${rkData.metrics.selected_cvar.toLocaleString()}`} subtext={`Excess kurtosis: ${rkData.metrics.excess_kurtosis}`} highlight="cyan" />
+            <MetricKpiCard label="Gaussian Violations" value={`${rkData.metrics.gauss_violations}`} subtext={`Expected: ${rkData.metrics.expected_violations} · Gap ${rkData.metrics.fat_tail_gap_pct}%`} highlight="amber" />
+            <MetricKpiCard label="MLQAE Tail Prob / Ratio" value={`${(rkData.mlqae_tail.estimate * 100).toFixed(2)}%`} subtext={`MC/QAE queries: ${rkData.complexity.ratio}×`} highlight="emerald" />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '1rem' }}>
+            <BarDistributionChart
+              title="Loss Distribution & Tail-Zoom Region (Red ≥ VaR)"
+              subtitle={`Dashed markers pinpoint ${(rkData.confidence * 100).toFixed(1)}% VaR & Expected Shortfall (CVaR)`}
+              badge={rkData.data_provenance}
+              xLabel="Portfolio Loss ($)"
+              yLabel="Probability"
+              primaryLabel="Loss Bin Prob"
+              markerLines={[
+                { xValue: rkData.metrics.selected_var, label: `VaR $${Math.round(rkData.metrics.selected_var / 1000)}k`, color: '#f59e0b' },
+                { xValue: rkData.metrics.selected_cvar, label: `CVaR $${Math.round(rkData.metrics.selected_cvar / 1000)}k`, color: '#ef4444' },
+              ]}
+              bars={rkData.histogram.map((b) => {
+                const k = Math.round(b.mid / 1000);
+                return {
+                  label: k < 0 ? `-$${Math.abs(k)}k` : `$${k}k`,
+                  xNum: b.mid,
+                  value: b.prob,
+                  highlight: b.is_tail,
+                  color: '#38bdf8',
+                };
+              })}
+            />
+            <MultiLineChart
+              title={`Crash Replay Equity Curve · ${rkData.scenario.name}`}
+              subtitle="Sequential stress shock progression on starting notional"
+              badge="BENCHMARK SYNTHETIC"
+              xLabel="Shock Step"
+              yLabel="Portfolio Value ($)"
+              areaFill
+              refLines={[{ y: rkData.portfolio_value, label: 'Start Notional', color: '#94a3b8' }]}
+              series={[{ label: 'Stressed Equity', color: '#f87171', points: rkData.shock_path.map((s) => ({ x: s.step, y: s.equity })), dots: true }]}
+            />
+          </div>
+          <RiskComparisonPanel
+            comparison={deriveRiskComparison(rkData)}
+            title={`Module #8 · Overlapping Loss Distribution: Classical MC vs. Quantum QAE (${(rkData.confidence * 100).toFixed(1)}% Conf · ${rkData.horizon_days}d)`}
+            csvPrefix="risk_var_cvar"
+          />
+        </div>
+      )}
+
+      {/* ──────────────────── MODULE #9: CREDIT SCORING & LOAN PRICING ──────────────────── */}
+      {moduleId === 'credit' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div className="lab-card">
+            <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+              <span className="lab-card-title">#9 Credit Scoring, GCI Credit Risk (09) &amp; Loan-Book Pricing QUBO</span>
+              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
+                <ProvenanceBadge label={crData.scoring_data_provenance} />
+                <ProvenanceBadge label="QUANTUM (SIMULATED) · Statevector (noiseless)" />
+              </div>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Confidence α: <strong>{crParams.alpha}</strong><input type="range" min="0.01" max="0.20" step="0.01" value={crParams.alpha} onChange={(e) => setCrParams({ ...crParams, alpha: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>RWA Cap: <strong>{crParams.capital_cap}</strong><input type="range" min="5" max="15" step="0.5" value={crParams.capital_cap} onChange={(e) => setCrParams({ ...crParams, capital_cap: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>EL Budget: <strong>{crParams.el_budget}</strong><input type="range" min="0.2" max="1.2" step="0.05" value={crParams.el_budget} onChange={(e) => setCrParams({ ...crParams, el_budget: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Score Threshold: <strong>{crParams.threshold.toFixed(2)}</strong><input type="range" min="0.2" max="0.8" step="0.05" value={crParams.threshold} onChange={(e) => setCrParams({ ...crParams, threshold: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runCreditLab, runCreditInBrowser, setCrData, crParams, 'credit')}>
+                {busy ? 'Computing…' : 'Run GCI + QSVM + Loan QUBO'}
+              </button>
+              <label className="lab-btn lab-btn-secondary" style={{ fontSize: '0.68rem', cursor: 'pointer' }}>
+                Upload Borrower CSV
+                <input type="file" accept=".csv" hidden onChange={(e) => handleCsvUpload(e.target.files?.[0], 'credit')} />
+              </label>
+              {renderRunMeta('credit')}
+            </div>
+          </div>
+
+          <div className="lab-kpi-grid">
+            <MetricKpiCard label="GCI Expected Loss (Lin / Exact)" value={`${crData.gci_credit_risk.expected_loss_linear_approx} / ${crData.gci_credit_risk.expected_loss_exact_gci}`} subtext={`Classical MC: ${crData.gci_credit_risk.expected_loss_mc}`} highlight="cyan" />
+            <MetricKpiCard label="GCI VaR / CVaR" value={`${crData.gci_credit_risk.var_level} / ${crData.gci_credit_risk.cvar_level}`} subtext={`CDF(VaR) = ${crData.gci_credit_risk.cdf_at_var}`} highlight="amber" />
+            <MetricKpiCard label="4Q ZZ-QSVM ROC-AUC" value={crData.models[0].roc_auc.toFixed(3)} subtext={`PR-AUC: ${crData.models[0].pr_auc.toFixed(3)} (test n=${crData.dataset_stats.n_test})`} highlight="emerald" />
+            <MetricKpiCard label="Optimal Loan Book" value={crData.loan_book_qubo.optimal_classical.selected.join(', ')} subtext={`Net Margin ${crData.loan_book_qubo.optimal_classical.net_margin} · RWA ${crData.loan_book_qubo.optimal_classical.rwa}`} highlight="cyan" />
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '1rem' }}>
+            <BarDistributionChart
+              title="GCI Loss PDF: Quantum LinearPauliRotations vs. Exact Conditional Default"
+              badge="qiskit-finance 09"
+              xLabel="Portfolio Loss L"
+              yLabel="Probability"
+              primaryLabel="Quantum Linear"
+              compareLabel="Exact GCI"
+              bars={crData.gci_credit_risk.loss_distribution.map((d) => ({
+                label: `L=${d.loss}`,
+                value: d.pdf_quantum_linear,
+                compare: d.pdf_exact_gci,
+                color: '#22d3ee',
+                compareColor: '#f59e0b',
+              }))}
+            />
+            <MultiLineChart
+              title="ROC Curves: 4-Qubit ZZ-QSVM vs. Fair Classical Baselines"
+              subtitle="Dashed diagonal = random classifier (AUC = 0.50)"
+              badge={crData.scoring_data_provenance}
+              xLabel="False Positive Rate"
+              yLabel="True Positive Rate"
+              showDiagonal
+              series={crData.models.map((m, i) => ({
+                label: `${m.name} (${m.roc_auc.toFixed(2)})`,
+                color: SERIES_COLORS[i % SERIES_COLORS.length],
+                points: m.roc_curve.map((pt) => ({ x: pt.fpr, y: pt.tpr })),
+                dashed: i > 0,
+              }))}
+            />
+          </div>
+          <div className="lab-card" style={{ padding: '10px 14px', background: 'rgba(15,23,42,0.55)' }}>
+            <div style={{ fontSize: '0.68rem', color: '#94a3b8', marginBottom: '6px', fontWeight: 600 }}>
+              Gaussian Conditional Independence (GCI) Quantum State (Egger et al. 2019 · qiskit-finance 09):
+            </div>
+            <div
+              style={{ overflowX: 'auto', color: '#e2e8f0', textAlign: 'center', padding: '4px 0' }}
+              dangerouslySetInnerHTML={{
+                __html: katex.renderToString(
+                  '|\\Psi\\rangle = \\sum_{i=0}^{2^{n_z}-1} \\sqrt{p_z^i}\\,|z_i\\rangle \\bigotimes_{k=1}^{K} \\left(\\sqrt{1 - p_k(z_i)}\\,|0\\rangle + \\sqrt{p_k(z_i)}\\,|1\\rangle\\right)',
+                  { throwOnError: false, displayMode: true },
+                ),
+              }}
+            />
+          </div>
+          <QuantumCircuitSvg
+            title="Gaussian Conditional Independence (GCI) Credit Risk Circuit (09)"
+            subtitle="Latent economic factor Z (Hadamards) coupled to loan defaults via Ry(2·offset) and CRY(slope)"
+            badge="QUANTUM (SIMULATED) · Statevector (noiseless)"
+            qasm={crData.gci_credit_risk?.qasm}
+            views={buildGciCircuitViews(crData.gci_credit_risk)}
+          />
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
+            <div className="lab-card">
+              <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+                <span className="lab-card-title">Borrower Default Classifiers (Same Split)</span>
+                <ProvenanceBadge label={crData.scoring_data_provenance} />
+              </div>
+              <table className="lab-table">
+                <thead><tr><th>Model</th><th>ROC</th><th>PR</th><th>Acc</th><th>F1</th><th>FPR</th><th>TP/FP/TN/FN</th></tr></thead>
+                <tbody>
+                  {crData.models.map((m) => (
+                    <tr key={m.name}>
+                      <td>{m.name}<div style={{ fontSize: '0.57rem', color: '#64748b' }}>{m.provenance}</div></td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#34d399', fontWeight: 700 }}>{m.roc_auc}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{m.pr_auc}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{m.accuracy}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{m.f1}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{m.fpr ?? '—'}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{m.confusion_matrix ? `${m.confusion_matrix.tp}/${m.confusion_matrix.fp}/${m.confusion_matrix.tn}/${m.confusion_matrix.fn}` : '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="lab-card">
+              <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+                <span className="lab-card-title">Loan-Book Pricing QUBO Candidates</span>
+                <ProvenanceBadge label="CLASSICAL + QUBO" />
+              </div>
+              <table className="lab-table">
+                <thead><tr><th>Loans</th><th>Net Margin</th><th>RWA</th><th>EL</th><th>Feas</th></tr></thead>
+                <tbody>
+                  {crData.loan_book_qubo.top_qubo_states.map((r) => (
+                    <tr key={r.bitstring}>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.64rem' }}>{r.selected.join(', ') || '∅'}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#22d3ee' }}>{r.net_margin}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{r.rwa}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{r.el}</td>
+                      <td style={{ color: r.feasible ? '#34d399' : '#f87171', fontWeight: 700 }}>{r.feasible ? 'YES' : 'NO'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ──────────────────── MODULE #10: FRAUD DETECTION & AML ──────────────────── */}
+      {moduleId === 'fraud' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <div className="lab-card">
+            <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+              <span className="lab-card-title">#10 Fraud Detection &amp; Anti-Money Laundering (QSVM · VQC · PennyLane .h5)</span>
+              <ProvenanceBadge label={frData.data_provenance} />
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                Dataset Source (AML Graph or PennyLane .h5)
+                <select className="lab-select" value={frParams.dataset_source} onChange={(e) => setFrParams({ ...frParams, dataset_source: e.target.value })}>
+                  <option value="aml_synthetic">AML Payment Graph (Synthetic)</option>
+                  <option value="linearly-separable">PennyLane: linearly-separable.h5</option>
+                  <option value="hidden-manifold">PennyLane: hidden-manifold.h5</option>
+                  <option value="two-curves">PennyLane: two-curves.h5</option>
+                  <option value="hyperplanes">PennyLane: hyperplanes.h5</option>
+                </select>
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                Alert Threshold: <strong>{frParams.threshold.toFixed(2)}</strong>
+                <input type="range" min="0.2" max="0.8" step="0.05" value={frParams.threshold} onChange={(e) => setFrParams({ ...frParams, threshold: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runFraudAmlLab, runFraudAmlInBrowser, setFrData, frParams, 'fraud')}>
+                {busy ? 'Running QSVM & VQC…' : 'Run Fraud / AML Benchmark'}
+              </button>
+              {renderRunMeta('fraud')}
+            </div>
+          </div>
+          <div className="lab-kpi-grid">
+            {frData.models.map((m) => (
+              <MetricKpiCard key={m.name} label={`${m.name} ROC-AUC`} value={m.roc_auc.toFixed(3)} subtext={`PR-AUC ${m.pr_auc.toFixed(3)} · F1 ${m.f1.toFixed(2)}`} highlight={m.provenance.includes('QUANTUM') ? 'cyan' : 'emerald'} />
+            ))}
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
+            <MultiLineChart title="ROC Curves: 4Q ZZ-QSVM & VQC vs. Classical Baselines" subtitle="Dashed diagonal = random chance (AUC = 0.50)" badge={frData.data_provenance} xLabel="False Positive Rate" yLabel="True Positive Rate" showDiagonal series={frData.models.map((m, i) => ({ label: `${m.name} (${m.roc_auc.toFixed(2)})`, color: SERIES_COLORS[i % SERIES_COLORS.length], points: m.roc_curve.map((p) => ({ x: p.fpr, y: p.tpr })), dashed: i >= 2 }))} />
+            <div className="lab-card">
+              <div className="lab-card-header"><span className="lab-card-title">Model Table (Identical Split)</span><ProvenanceBadge label="CLASSICAL vs QUANTUM" /></div>
+              <table className="lab-table">
+                <thead><tr><th>Model</th><th>ROC</th><th>PR</th><th>Prec</th><th>Rec</th><th>FPR</th><th>TP/FP/TN/FN</th></tr></thead>
+                <tbody>{frData.models.map((m) => (<tr key={m.name}><td>{m.name}<div style={{ fontSize: '0.57rem', color: '#64748b' }}>{m.provenance}</div></td><td>{m.roc_auc}</td><td>{m.pr_auc}</td><td>{m.precision}</td><td>{m.recall}</td><td>{m.fpr ?? '—'}</td><td style={{ fontFamily: 'var(--lab-font-mono)' }}>{m.confusion_matrix ? `${m.confusion_matrix.tp}/${m.confusion_matrix.fp}/${m.confusion_matrix.tn}/${m.confusion_matrix.fn}` : '—'}</td></tr>))}</tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ──────────────────── MODULE #11: ALGORITHMIC TRADING & EXECUTION ──────────────────── */}
+      {moduleId === 'execution' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <SolverProvenanceBanner
+            title="Module #11 · Optimal Execution QUBO Provenance"
+            data={exData}
+            params={exParams}
+            lastRunInfo={lastRunInfo.execution}
+          />
+          <div className="lab-card">
+            <div className="lab-card-header"><span className="lab-card-title">#11 Algorithmic Trading &amp; Optimal Execution (QAOA vs. TWAP / VWAP / Almgren–Chriss)</span><ProvenanceBadge label={exData.data_provenance} /></div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Order Shares: <strong>{exParams.total_shares}</strong><input type="range" min="50" max="500" step="25" value={exParams.total_shares} onChange={(e) => setExParams({ ...exParams, total_shares: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Risk Aversion λ: <strong>{exParams.risk_aversion}</strong><input type="range" min="0.01" max="0.3" step="0.01" value={exParams.risk_aversion} onChange={(e) => setExParams({ ...exParams, risk_aversion: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Temp Impact η: <strong>{exParams.temp_impact}</strong><input type="range" min="0.01" max="0.2" step="0.01" value={exParams.temp_impact} onChange={(e) => setExParams({ ...exParams, temp_impact: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Volatility σ: <strong>{(exParams.volatility * 100).toFixed(0)}%</strong><input type="range" min="0.1" max="0.6" step="0.05" value={exParams.volatility} onChange={(e) => setExParams({ ...exParams, volatility: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+            </div>
+            <QaoaControlsBar value={exParams} onChange={setExParams} />
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runAlgoExecutionLab, runAlgoExecutionInBrowser, setExData, exParams, 'execution')}>
+                {busy ? 'Optimizing…' : 'Optimize Execution Schedule'}
+              </button>
+              {renderRunMeta('execution')}
+            </div>
+          </div>
+          <div className="lab-kpi-grid">
+            {exData.costs.map((c) => (
+              <MetricKpiCard
+                key={c.strategy}
+                label={c.strategy}
+                value={c.total.toFixed(2)}
+                subtext={c.strategy.includes('QAOA') ? `Temp ${c.temp} · Var ${c.var_risk} · Gap ${(exData.optimality_gap ?? 0).toFixed(2)}` : `Temp ${c.temp} · Var ${c.var_risk}`}
+                highlight={c.provenance.includes('QUANTUM') ? 'cyan' : 'emerald'}
+              />
+            ))}
+          </div>
+          {exData.qaoa?.optimizer_note && (
+            <div style={{ fontSize: '0.66rem', color: '#fcd34d', background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: '5px', padding: '6px 10px' }}>
+              {exData.qaoa.optimizer_note}
+            </div>
+          )}
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '1rem' }}>
+            <MultiLineChart title="Trade Slice Schedules Across 5 Execution Slots" subtitle="Hover any time slot to compare TWAP / VWAP / Almgren–Chriss / QAOA shares" badge={exData.quantum_provenance} xLabel="Time Slot" yLabel="Shares Executed" series={[
+              { label: 'TWAP', color: '#60a5fa', dashed: true, points: exData.slices.map((s, i) => ({ x: i + 1, y: s.twap })), dots: true },
+              { label: 'VWAP', color: '#f59e0b', dashed: true, points: exData.slices.map((s, i) => ({ x: i + 1, y: s.vwap })), dots: true },
+              { label: 'Almgren-Chriss', color: '#34d399', points: exData.slices.map((s, i) => ({ x: i + 1, y: s.almgren_chriss })), dots: true },
+              { label: 'QAOA Slicer', color: '#22d3ee', points: exData.slices.map((s, i) => ({ x: i + 1, y: s.qaoa })), dots: true },
+            ]} />
+            {exData.qaoa?.convergence_trace?.length > 1 ? (
+              <MultiLineChart
+                title="QAOA Energy Convergence Trace"
+                subtitle={`p=${exData.qaoa.reps} · ${exData.qaoa.init_strategy} · ${exData.qaoa.optimizer} · γ∈[0,π], β∈[0,π/2]`}
+                badge={exData.quantum_provenance}
+                xLabel="Iteration"
+                yLabel="Best Cost ⟨H_C⟩"
+                areaFill
+                series={[{ label: 'Best Cost ⟨H_C⟩', color: '#22d3ee', dots: true, points: exData.qaoa.convergence_trace.map((v, i) => ({ x: i + 1, y: v })) }]}
+              />
+            ) : null}
+          </div>
+          {exData.top_schedules?.length > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '1rem' }}>
+              <BarDistributionChart
+                title="Top QAOA Execution Schedule Probabilities"
+                subtitle={`Discrete optimum: ${exData.exact_best?.bitstring || '—'} (cost ${exData.exact_best?.total?.toFixed?.(2) ?? '—'})`}
+                badge={exData.quantum_provenance}
+                xLabel="Schedule Bitstring (1=Aggressive, 0=Passive)"
+                yLabel="Probability"
+                primaryLabel="Sampled Prob"
+                bars={exData.top_schedules.map((s) => ({ label: s.bitstring, value: s.probability, color: s.is_optimal ? '#34d399' : '#38bdf8' }))}
+              />
+              <div className="lab-card">
+                <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+                  <span className="lab-card-title">Candidate Execution Schedules &amp; Optimal QAOA Angles</span>
+                  <ProvenanceBadge label={exData.quantum_provenance} />
+                </div>
+                <table className="lab-table">
+                  <thead><tr><th>Bits</th><th>Slices (T1–T5)</th><th>Temp</th><th>Var</th><th>Total</th><th>Prob</th><th>Opt</th></tr></thead>
+                  <tbody>
+                    {exData.top_schedules.map((s) => (
+                      <tr key={s.bitstring}>
+                        <td style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.65rem' }}>{s.bitstring}</td>
+                        <td style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.63rem' }}>{s.slices.join(', ')}</td>
+                        <td>{s.temp}</td>
+                        <td>{s.var_risk}</td>
+                        <td style={{ color: '#22d3ee', fontWeight: 700 }}>{s.total}</td>
+                        <td>{(s.probability * 100).toFixed(1)}%</td>
+                        <td style={{ color: s.is_optimal ? '#34d399' : '#94a3b8', fontWeight: 700 }}>{s.is_optimal ? 'YES' : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div style={{ marginTop: '8px', display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.64rem', fontFamily: 'var(--lab-font-mono)', color: '#cbd5e1', background: 'rgba(15,23,42,0.65)', padding: '6px 9px', borderRadius: '4px' }}>
+                  <span><strong>γ:</strong> [{(exData.qaoa?.gammas || []).map((v) => Number(v).toFixed(3)).join(', ')}]</span>
+                  <span><strong>β:</strong> [{(exData.qaoa?.betas || []).map((v) => Number(v).toFixed(3)).join(', ')}]</span>
+                  {exData.qaoa?.energy_scale !== undefined && <span style={{ color: '#94a3b8' }}>scale: {exData.qaoa.energy_scale}</span>}
+                </div>
+              </div>
+            </div>
+          )}
+          {exData.qasm && (
+            <QuantumCircuitSvg
+              title="QAOA Execution Schedule Circuit"
+              subtitle="Normalized execution-cost Ising Hamiltonian (barrier-separated layers; angles wrapped strictly to (−π, π])"
+              badge={exData.quantum_provenance}
+              qasm={exData.qasm}
+              views={buildQaoaLayerViews(exData.qaoa, 5, 'q')}
+            />
+          )}
+          <QuboProblemInspector data={exData} moduleId="execution" defaultOpen />
+        </div>
+      )}
+
+      {/* ──────────────────── MODULE #12: FORECASTING & MARKET REGIMES ──────────────────── */}
+      {moduleId === 'forecasting' && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+          <SolverProvenanceBanner
+            title="Module #12 · Forecasting & Market Regimes Provenance"
+            data={fcData}
+            params={fcParams}
+            lastRunInfo={lastRunInfo.forecasting}
+          />
+          <div className="lab-card">
+            <div className="lab-card-header"><span className="lab-card-title">#12 Financial Forecasting &amp; Market Regime Detection (QUBO FS + 3Q qGAN Stress)</span><ProvenanceBadge label={fcData.data_provenance} /></div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px', marginBottom: '10px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Select k Features: <strong>{fcParams.k_features}</strong><input type="range" min="1" max="5" step="1" value={fcParams.k_features} onChange={(e) => setFcParams({ ...fcParams, k_features: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Redundancy Weight: <strong>{fcParams.redundancy_w.toFixed(1)}</strong><input type="range" min="0" max="1.5" step="0.1" value={fcParams.redundancy_w} onChange={(e) => setFcParams({ ...fcParams, redundancy_w: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+            </div>
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runForecastingRegimesLab, runForecastingRegimesInBrowser, setFcData, fcParams, 'forecasting')}>
+                {busy ? 'Running…' : 'Run Feature Selection & qGAN Stress'}
+              </button>
+              {renderRunMeta('forecasting')}
+            </div>
+          </div>
+          <div className="lab-kpi-grid">
+            <MetricKpiCard label="QUBO Selected Indicators" value={fcData.qubo_selected.join(', ')} subtext={`MI - λ·Red Score: ${fcData.qubo_score}`} highlight="cyan" />
+            <MetricKpiCard label="Classical Top-k MI" value={fcData.classical_mi_selected.join(', ')} subtext="Ignores correlation redundancy" highlight="amber" />
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
+            <BarDistributionChart title="3-Qubit Trained qGAN Synthetic Distribution (Qiskit 10)" badge={fcData.quantum_provenance} xLabel="Return Bin" yLabel="Probability" primaryLabel="qGAN Prob" bars={fcData.qgan_distribution.map((d) => ({ label: `B${d.bin}`, value: d.qgan_prob, color: '#22d3ee' }))} />
+            <MultiLineChart title="Market Regime Return Timeline (Calm vs. Stress)" badge={fcData.data_provenance} xLabel="Period" yLabel="Return (%)" refLines={[{ y: 0, label: '0%', color: '#64748b' }]} series={[{ label: 'Return %', color: '#f59e0b', points: fcData.regime_timeline.map((r) => ({ x: r.t, y: r.ret_pct })), dots: true }]} />
+          </div>
+          <GenerativeBenchmarkPanel fcData={fcData} />
+        </div>
+      )}
+    </div>
+  );
+}

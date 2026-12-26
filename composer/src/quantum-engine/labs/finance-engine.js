@@ -296,7 +296,7 @@ export function buildQuboAndIsing(
   penaltyAlpha = 2.5,
   institutionalConstraints = {}
 ) {
-  const { maxSectorExposure = 0.50, turnoverPenalty = 0.0 } = institutionalConstraints;
+  const { maxSectorExposure: _maxSectorExposure = 0.50, turnoverPenalty = 0.0 } = institutionalConstraints;
   const dataset = MARKET_DATASETS[datasetKey] || MARKET_DATASETS.sp500;
   const n = selectedIndices.length;
 
@@ -1320,7 +1320,7 @@ export function calculateExoticPayoff(
  * Historical Market Crash Backtesting Simulator
  * Simulates out-of-sample performance of QAOA portfolio vs Markowitz baseline during historical crises
  */
-export function runPortfolioBacktest(scenario = '2020_covid', qaoaSharpe = 0.72) {
+export function runPortfolioBacktest(scenario = '2020_covid', _qaoaSharpe = 0.72) {
   const scenarios = {
     '2020_covid': {
       name: '2020 COVID Market Crash & V-Shape Recovery',
