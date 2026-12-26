@@ -15,7 +15,7 @@ const SOLVER_CARDS = [
     subtitle: 'Traditional Markowitz mean-variance optimization with covariance shrinkage',
     complexity: 'Low',
     speed: 'Fast',
-    tagColor: '#cbd5e1',
+    tagColor: '#334155',
     bullets: [
       'Convex quadratic program with guaranteed global optimum on smooth weights',
       'Best classroom baseline for comparing risk-adjusted Sharpe ratios',
@@ -28,7 +28,7 @@ const SOLVER_CARDS = [
     subtitle: 'Discrete binary optimization via Ising Hamiltonian / SamplingVQE',
     complexity: 'Medium',
     speed: 'Medium',
-    tagColor: '#38bdf8',
+    tagColor: '#0369a1',
     bullets: [
       'Encodes budget, sector caps, ESG floor & lot constraints as binary penalties',
       'Handles discrete yes/no asset selection where classical convex solvers fail',
@@ -41,7 +41,7 @@ const SOLVER_CARDS = [
     subtitle: 'Quantum Approximate Optimization Algorithm over cost & mixer layers',
     complexity: 'High',
     speed: 'Simulated',
-    tagColor: '#22d3ee',
+    tagColor: '#1d4ed8',
     bullets: [
       'Alternates Ising cost phase exp(−iγH_C) and transverse mixer exp(−iβH_M)',
       'Supports warm-start initialization, INTERP depth ramp & shot-noise sampling',
@@ -90,13 +90,25 @@ function computeTreemap(items, x, y, w, h) {
 }
 
 const PANEL_STYLE = {
-  background: FINANCE_THEME.bgCard,
-  border: `1px solid ${FINANCE_THEME.border}`,
-  borderRadius: '8px',
-  padding: '12px 14px',
+  background: '#ffffff',
+  border: '1px solid #d8e0ea',
+  borderRadius: '5px',
+  padding: '13px 15px',
   display: 'flex',
   flexDirection: 'column',
   gap: '10px',
+  minWidth: 0,
+  boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
+};
+
+const PANEL_HEADER_STYLE = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'flex-start',
+  gap: '8px',
+  flexWrap: 'nowrap',
+  paddingBottom: '8px',
+  borderBottom: '1px solid #d8e0ea',
   minWidth: 0,
 };
 
@@ -183,7 +195,7 @@ export default function PortfolioPolishPanels({
       <div
         style={{
           ...PANEL_STYLE,
-          background: 'linear-gradient(180deg, #070b12 0%, #05070b 100%)',
+          background: '#f8fafc',
           padding: '12px',
         }}
       >
@@ -209,19 +221,19 @@ export default function PortfolioPolishPanels({
                 onClick={() => onSelectSolverCard?.(card.id)}
                 style={{
                   textAlign: 'left',
-                  background: selected ? 'rgba(12, 74, 110, 0.28)' : '#05070b',
-                  border: `1px solid ${selected ? FINANCE_THEME.cyan : FINANCE_THEME.border}`,
-                  borderRadius: '6px',
+                  background: selected ? '#eff6ff' : '#ffffff',
+                  border: `1px solid ${selected ? '#1d4ed8' : '#d8e0ea'}`,
+                  borderRadius: '5px',
                   padding: '10px 12px',
                   cursor: 'pointer',
                   display: 'flex',
                   flexDirection: 'column',
                   gap: '6px',
-                  transition: 'border-color 0.15s ease, background 0.15s ease',
+                  transition: 'border-color 0.14s ease, background 0.14s ease',
                 }}
               >
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
-                  <span style={{ fontSize: '0.77rem', fontWeight: 700, color: selected ? '#f8fafc' : FINANCE_THEME.silverMid }}>
+                  <span style={{ fontSize: '0.77rem', fontWeight: 700, color: selected ? '#1d4ed8' : '#0f172a' }}>
                     {card.title}
                   </span>
                   <span
@@ -250,8 +262,8 @@ export default function PortfolioPolishPanels({
 
         <div
           style={{
-            background: '#05070b',
-            border: `1px solid rgba(148,163,184,0.16)`,
+            background: '#ffffff',
+            border: '1px solid #d8e0ea',
             borderRadius: '5px',
             padding: '8px 11px',
             display: 'flex',
@@ -272,48 +284,50 @@ export default function PortfolioPolishPanels({
       </div>
 
       {/* ── 4 Compact KPI Cards ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(195px, 1fr))', gap: '10px' }}>
         {kpiCards.map((kpi) => (
           <div
             key={kpi.label}
             style={{
-              background: FINANCE_THEME.bgCard,
-              border: `1px solid ${FINANCE_THEME.border}`,
+              background: '#ffffff',
+              border: '1px solid #d8e0ea',
               borderTop: `2px solid ${kpi.accent}`,
-              borderRadius: '7px',
-              padding: '11px 13px',
+              borderRadius: '5px',
+              padding: '10px 12px',
               display: 'flex',
               flexDirection: 'column',
               gap: '4px',
+              minWidth: 0,
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
-              <span style={{ fontSize: '0.62rem', color: FINANCE_THEME.silverMuted, textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '2px 8px' }}>
+              <span style={{ fontSize: '0.61rem', color: FINANCE_THEME.silverMuted, textTransform: 'uppercase', letterSpacing: '0.04em', fontWeight: 600, whiteSpace: 'nowrap' }}>
                 {kpi.label}
               </span>
-              <span
-                style={{
-                  fontSize: '0.58rem',
-                  fontFamily: FINANCE_THEME.fontMono,
-                  color: kpi.neutral ? FINANCE_THEME.silverMuted : kpi.deltaPositive ? FINANCE_THEME.emerald : FINANCE_THEME.amber,
-                }}
-              >
-                {kpi.delta}
-              </span>
             </div>
-            <div style={{ fontSize: '1.18rem', fontWeight: 700, color: FINANCE_THEME.silver, fontFamily: FINANCE_THEME.fontMono, letterSpacing: '-0.02em' }}>
+            <div style={{ fontSize: '1.12rem', fontWeight: 700, color: FINANCE_THEME.silver, fontFamily: FINANCE_THEME.fontMono, fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.02em' }}>
               {kpi.value}
             </div>
+            <span
+              style={{
+                fontSize: '0.59rem',
+                fontFamily: FINANCE_THEME.fontMono,
+                color: kpi.neutral ? FINANCE_THEME.silverMuted : kpi.deltaPositive ? FINANCE_THEME.emerald : FINANCE_THEME.amber,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {kpi.delta}
+            </span>
           </div>
         ))}
       </div>
 
       {/* ── 3 Linked Visual Panels (All Reading Exact Same Computed Payload) ── */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(310px, 1fr))', gap: '1rem' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: '12px' }}>
         {/* Panel 1: Allocation Treemap */}
         <div style={PANEL_STYLE}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px', flexWrap: 'wrap' }}>
-            <div>
+          <div style={PANEL_HEADER_STYLE}>
+            <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '0.77rem', fontWeight: 700, color: FINANCE_THEME.silver }}>Allocation Treemap</div>
               <div style={{ fontSize: '0.62rem', color: FINANCE_THEME.silverMuted }}>
                 Weight concentration ({activeSolverCard === 'classical' ? classicalLabel : quantumLabel})
@@ -340,7 +354,7 @@ export default function PortfolioPolishPanels({
           <svg viewBox={`0 0 ${tmW} ${tmH}`} style={{ width: '100%', height: `${tmH}px`, background: FINANCE_THEME.bgPlot, borderRadius: '6px', border: `1px solid ${FINANCE_THEME.border}` }}>
             {tmRects.map((r) => {
               const isH = hoverAsset === r.id;
-              const darkText = r.color === '#cbd5e1' || r.color === '#22d3ee' || r.color === '#34d399' || r.color === '#fbbf24';
+              const darkText = false;
               const showSub = r.w >= 56 && r.h >= 42;
               return (
                 <g
@@ -356,8 +370,8 @@ export default function PortfolioPolishPanels({
                     height={Math.max(1, r.h - 3)}
                     rx="4"
                     fill={r.color}
-                    fillOpacity={isH ? 0.96 : 0.78}
-                    stroke={isH ? '#ffffff' : '#080a0f'}
+                    fillOpacity={isH ? 1 : 0.9}
+                    stroke={isH ? '#0f172a' : '#ffffff'}
                     strokeWidth={isH ? 2 : 1.5}
                   />
                   {r.w >= 38 && r.h >= 24 && (
@@ -401,8 +415,8 @@ export default function PortfolioPolishPanels({
 
         {/* Panel 2: Risk Contribution (Share of Total Portfolio Variance) */}
         <div style={PANEL_STYLE}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px', flexWrap: 'wrap' }}>
-            <div>
+          <div style={PANEL_HEADER_STYLE}>
+            <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '0.77rem', fontWeight: 700, color: FINANCE_THEME.silver }}>Risk Contribution</div>
               <div style={{ fontSize: '0.62rem', color: FINANCE_THEME.silverMuted }}>
                 Euler share of total variance wᵢ(Σw)ᵢ / wᵀΣw
@@ -436,7 +450,7 @@ export default function PortfolioPolishPanels({
                   style={{ display: 'flex', flexDirection: 'column', gap: '3px', opacity: hoverAsset && !isH ? 0.55 : 1, cursor: 'pointer' }}
                 >
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', fontSize: '0.62rem', fontFamily: FINANCE_THEME.fontMono }}>
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: isH ? '#ffffff' : FINANCE_THEME.silverMid, fontWeight: 700, minWidth: 0 }}>
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: '5px', color: isH ? '#0f172a' : '#1e293b', fontWeight: 700, minWidth: 0 }}>
                       <span>{r.id}</span>
                       <AssetClassBadge label={r.assetClass || r.sector} />
                     </span>
@@ -467,8 +481,8 @@ export default function PortfolioPolishPanels({
 
         {/* Panel 3: Quantum vs. Classical Weights Grouped Bar Chart */}
         <div style={PANEL_STYLE}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px', flexWrap: 'wrap' }}>
-            <div>
+          <div style={PANEL_HEADER_STYLE}>
+            <div style={{ minWidth: 0 }}>
               <div style={{ fontSize: '0.77rem', fontWeight: 700, color: FINANCE_THEME.silver }}>Quantum vs. Classical Weights</div>
               <div style={{ fontSize: '0.62rem', color: FINANCE_THEME.silverMuted }}>
                 QUBO/QAOA vs. {classicalLabel}
@@ -520,7 +534,7 @@ export default function PortfolioPolishPanels({
                 >
                   <rect x={cx - barW - 1.5} y={baseLine - Math.max(1.5, qH)} width={barW} height={Math.max(1.5, qH)} rx="2" fill={FINANCE_THEME.cyan} opacity={isH ? 1 : 0.88} />
                   <rect x={cx + 1.5} y={baseLine - Math.max(1.5, cH)} width={barW} height={Math.max(1.5, cH)} rx="2" fill={FINANCE_THEME.silverMid} opacity={isH ? 1 : 0.72} />
-                  <text x={cx} y={baseLine + 14} textAnchor="middle" fill={isH ? '#ffffff' : FINANCE_THEME.silverMuted} fontSize="9.2" fontWeight="700" fontFamily="ui-monospace, Menlo, monospace">
+                  <text x={cx} y={baseLine + 14} textAnchor="middle" fill={isH ? '#0f172a' : '#475569'} fontSize="9.2" fontWeight="700" fontFamily="ui-monospace, Menlo, monospace">
                     {r.id}
                   </text>
                 </g>

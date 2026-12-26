@@ -84,10 +84,10 @@ export default function RiskComparisonPanel({
   ].join(' ');
 
   const markers = [
-    { x: mcVar, label: `MC VaR: ${fmtMoney(mcVar)}`, color: '#38bdf8', dash: '5 3', pillX: pad.l + 8, pillY: 14 },
-    { x: mcCvar, label: `MC CVaR: ${fmtMoney(mcCvar)}`, color: '#0284c7', dash: '2 3', pillX: pad.l + 150, pillY: 14 },
-    { x: qaeVar, label: `QAE VaR: ${fmtMoney(qaeVar)}`, color: '#22d3ee', dash: '5 3', pillX: pad.l + 292, pillY: 14 },
-    { x: qaeCvar, label: `QAE CVaR: ${fmtMoney(qaeCvar)}`, color: '#fbbf24', dash: '2 3', pillX: pad.l + 434, pillY: 14 },
+    { x: mcVar, label: `MC VaR: ${fmtMoney(mcVar)}`, color: '#0369a1', dash: '5 3', pillX: pad.l + 8, pillY: 14 },
+    { x: mcCvar, label: `MC CVaR: ${fmtMoney(mcCvar)}`, color: '#475569', dash: '2 3', pillX: pad.l + 150, pillY: 14 },
+    { x: qaeVar, label: `QAE VaR: ${fmtMoney(qaeVar)}`, color: '#1d4ed8', dash: '5 3', pillX: pad.l + 292, pillY: 14 },
+    { x: qaeCvar, label: `QAE CVaR: ${fmtMoney(qaeCvar)}`, color: '#b45309', dash: '2 3', pillX: pad.l + 434, pillY: 14 },
   ];
 
   const handleSort = (key) => {
@@ -102,16 +102,17 @@ export default function RiskComparisonPanel({
       {/* ── Overlapping Loss Distribution Chart ── */}
       <div
         style={{
-          background: FINANCE_THEME.bgCard,
-          border: `1px solid ${FINANCE_THEME.border}`,
-          borderRadius: '8px',
-          padding: '12px 14px',
+          background: '#ffffff',
+          border: '1px solid #d8e0ea',
+          borderRadius: '5px',
+          padding: '13px 15px',
           display: 'flex',
           flexDirection: 'column',
           gap: '10px',
+          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: '8px', paddingBottom: '8px', borderBottom: '1px solid #d8e0ea' }}>
           <div>
             <div style={{ fontSize: '0.80rem', fontWeight: 700, color: FINANCE_THEME.silver }}>{title}</div>
             <div style={{ fontSize: '0.63rem', color: FINANCE_THEME.silverMuted }}>
@@ -120,9 +121,9 @@ export default function RiskComparisonPanel({
           </div>
           <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
             <div style={{ display: 'flex', gap: '12px', fontSize: '0.62rem', fontFamily: FINANCE_THEME.fontMono, color: FINANCE_THEME.silverMid }}>
-              <span><span style={{ color: '#38bdf8' }}>━</span> Classical MC</span>
-              <span><span style={{ color: '#22d3ee' }}>━</span> Quantum QAE</span>
-              <span><span style={{ color: '#fbbf24' }}>┆</span> QAE CVaR</span>
+              <span><span style={{ color: '#0369a1' }}>━</span> Classical MC</span>
+              <span><span style={{ color: '#1d4ed8' }}>━</span> Quantum QAE</span>
+              <span><span style={{ color: '#b45309' }}>┆</span> QAE CVaR</span>
             </div>
             <DownloadCsvButton
               onClick={() => exportRowsToCsv(
@@ -182,12 +183,12 @@ export default function RiskComparisonPanel({
             })}
 
             {/* Filled curves */}
-            <path d={buildArea('classicalProb')} fill="rgba(2, 132, 199, 0.16)" />
-            <path d={buildArea('quantumProb')} fill="rgba(34, 211, 238, 0.14)" />
+            <path d={buildArea('classicalProb')} fill="rgba(3, 105, 161, 0.12)" />
+            <path d={buildArea('quantumProb')} fill="rgba(29, 78, 216, 0.10)" />
 
             {/* Overlapping lines */}
-            <path d={buildPath('classicalProb')} fill="none" stroke="#38bdf8" strokeWidth="2.3" strokeLinejoin="round" />
-            <path d={buildPath('quantumProb')} fill="none" stroke="#22d3ee" strokeWidth="2.1" strokeLinejoin="round" strokeDasharray="6 2.5" />
+            <path d={buildPath('classicalProb')} fill="none" stroke="#0369a1" strokeWidth="2.3" strokeLinejoin="round" />
+            <path d={buildPath('quantumProb')} fill="none" stroke="#1d4ed8" strokeWidth="2.1" strokeLinejoin="round" strokeDasharray="6 2.5" />
 
             {/* Vertical dashed VaR & CVaR markers with non-overlapping top callout pills */}
             {markers.map((m) => {
@@ -204,9 +205,9 @@ export default function RiskComparisonPanel({
                     width="134"
                     height="18"
                     rx="4"
-                    fill="rgba(8, 12, 20, 0.96)"
+                    fill="#ffffff"
                     stroke={m.color}
-                    strokeWidth="0.9"
+                    strokeWidth="1"
                   />
                   <text
                     x={pillCenterX}
@@ -226,9 +227,9 @@ export default function RiskComparisonPanel({
             {/* Hover crosshair */}
             {hovered && (
               <g>
-                <line x1={mx(hovered.loss)} y1={pad.t} x2={mx(hovered.loss)} y2={pad.t + innerH} stroke="rgba(226,232,240,0.45)" strokeWidth="1" strokeDasharray="3 3" />
-                <circle cx={mx(hovered.loss)} cy={my(hovered.classicalProb)} r="4" fill="#38bdf8" stroke="#fff" strokeWidth="1.2" />
-                <circle cx={mx(hovered.loss)} cy={my(hovered.quantumProb)} r="4" fill="#22d3ee" stroke="#fff" strokeWidth="1.2" />
+                <line x1={mx(hovered.loss)} y1={pad.t} x2={mx(hovered.loss)} y2={pad.t + innerH} stroke="rgba(15,23,42,0.3)" strokeWidth="1" strokeDasharray="3 3" />
+                <circle cx={mx(hovered.loss)} cy={my(hovered.classicalProb)} r="4" fill="#0369a1" stroke="#fff" strokeWidth="1.2" />
+                <circle cx={mx(hovered.loss)} cy={my(hovered.quantumProb)} r="4" fill="#1d4ed8" stroke="#fff" strokeWidth="1.2" />
               </g>
             )}
 
@@ -244,19 +245,20 @@ export default function RiskComparisonPanel({
                 position: 'absolute',
                 top: '10px',
                 left: '74px',
-                background: 'rgba(5, 7, 11, 0.96)',
-                border: `1px solid ${FINANCE_THEME.borderCyan}`,
+                background: 'rgba(255, 255, 255, 0.98)',
+                border: '1px solid #93c5fd',
                 borderRadius: '5px',
                 padding: '6px 10px',
                 fontSize: '0.62rem',
                 fontFamily: FINANCE_THEME.fontMono,
-                color: FINANCE_THEME.silver,
+                color: '#0f172a',
+                boxShadow: '0 6px 16px rgba(15, 23, 42, 0.12)',
                 pointerEvents: 'none',
               }}
             >
               <div>Loss: <strong>{fmtMoney(hovered.loss)}</strong></div>
-              <div style={{ color: '#38bdf8' }}>Classical MC: {(hovered.classicalProb * 100).toFixed(2)}%</div>
-              <div style={{ color: '#22d3ee' }}>Quantum QAE: {(hovered.quantumProb * 100).toFixed(2)}%</div>
+              <div style={{ color: '#0369a1' }}>Classical MC: {(hovered.classicalProb * 100).toFixed(2)}%</div>
+              <div style={{ color: '#1d4ed8' }}>Quantum QAE: {(hovered.quantumProb * 100).toFixed(2)}%</div>
             </div>
           )}
         </div>
@@ -265,16 +267,17 @@ export default function RiskComparisonPanel({
       {/* ── Scrollable, Sortable Deep Parameter & Results Table ── */}
       <div
         style={{
-          background: FINANCE_THEME.bgCard,
-          border: `1px solid ${FINANCE_THEME.border}`,
-          borderRadius: '8px',
-          padding: '12px 14px',
+          background: '#ffffff',
+          border: '1px solid #d8e0ea',
+          borderRadius: '5px',
+          padding: '13px 15px',
           display: 'flex',
           flexDirection: 'column',
-          gap: '8px',
+          gap: '10px',
+          boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
         }}
       >
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', paddingBottom: '8px', borderBottom: '1px solid #d8e0ea' }}>
           <div>
             <span style={{ fontSize: '0.78rem', fontWeight: 700, color: FINANCE_THEME.silver }}>
               Deep Parameter &amp; Results Table

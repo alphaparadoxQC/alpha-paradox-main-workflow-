@@ -20,23 +20,24 @@ export default function DownloadCsvButton({
         fontWeight: 600,
         fontFamily: FINANCE_THEME.fontMono,
         letterSpacing: '0.02em',
-        color: FINANCE_THEME.silverMid,
-        background: 'rgba(12, 74, 110, 0.22)',
-        border: '1px solid rgba(56, 189, 248, 0.34)',
+        color: '#1e293b',
+        background: '#ffffff',
+        border: '1px solid #d8e0ea',
         borderRadius: '4px',
         cursor: 'pointer',
         whiteSpace: 'nowrap',
-        transition: 'background 0.15s ease, border-color 0.15s ease, color 0.15s ease',
+        flexShrink: 0,
+        transition: 'background 0.14s ease, border-color 0.14s ease, color 0.14s ease',
       }}
       onMouseEnter={(e) => {
-        e.currentTarget.style.background = 'rgba(34, 211, 238, 0.16)';
-        e.currentTarget.style.borderColor = 'rgba(34, 211, 238, 0.65)';
-        e.currentTarget.style.color = '#f8fafc';
+        e.currentTarget.style.background = '#eff6ff';
+        e.currentTarget.style.borderColor = '#93c5fd';
+        e.currentTarget.style.color = '#1d4ed8';
       }}
       onMouseLeave={(e) => {
-        e.currentTarget.style.background = 'rgba(12, 74, 110, 0.22)';
-        e.currentTarget.style.borderColor = 'rgba(56, 189, 248, 0.34)';
-        e.currentTarget.style.color = FINANCE_THEME.silverMid;
+        e.currentTarget.style.background = '#ffffff';
+        e.currentTarget.style.borderColor = '#d8e0ea';
+        e.currentTarget.style.color = '#1e293b';
       }}
     >
       <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true">

@@ -3,15 +3,21 @@ import { useNavigate } from 'react-router-dom';
 import UnifiedNavbar from '../../components/shared/UnifiedNavbar';
 import LabHeader from '../../components/labs/common/LabHeader';
 import GuidedLabDrawer from '../../components/labs/common/GuidedLabDrawer';
+import UniversalInputDrawer from '../../components/labs/common/UniversalInputDrawer';
+import LabKatexManual from '../../components/labs/common/LabKatexManual';
+import { ResearchArtifactProvider } from '../../components/labs/common/ResearchArtifactContext';
 import FinanceWorkbench from '../../components/labs/finance/FinanceWorkbench';
 import { exportFinanceCircuitToQasm } from '../../quantum-engine/labs/finance-engine';
 import { qasmToCircuit } from '../../quantum-engine/qasm-parser';
 import { useCircuitStore } from '../../stores/circuitStore';
 import '../../styles/labs.css';
+import '../../styles/finance-ide.css';
 
 export default function FinanceLabPage({ session }) {
   const navigate = useNavigate();
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [uploadOpen, setUploadOpen] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
   const [reportData, setReportData] = useState({});
   const [activePresetId, setActivePresetId] = useState('phase1-track-b');
 
@@ -51,33 +57,76 @@ export default function FinanceLabPage({ session }) {
   };
 
   return (
-    <div className="lab-page-container">
-      <UnifiedNavbar session={session} />
-      <LabHeader
-        domain="Finance · Risk · Quantitative Markets"
-        title="Quantum Finance Lab"
-        status="ONLINE"
-        drawerOpen={drawerOpen}
-        onToggleDrawer={() => setDrawerOpen((v) => !v)}
-      />
-
-      <div style={{ padding: '1rem 1.5rem 2.5rem', maxWidth: '1440px', width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
-        <FinanceWorkbench session={session} onReportData={setReportData} />
-      </div>
-
-      {drawerOpen && (
-        <GuidedLabDrawer
-          labName="Quantum Finance Lab"
-          presets={presets}
-          activePresetId={activePresetId}
-          onSelectPreset={(p) => setActivePresetId(p.id)}
-          onReset={() => setActivePresetId('phase1-track-b')}
-          steps={steps}
-          reportData={reportData}
+    <ResearchArtifactProvider>
+      <div className="lab-page-container finance-ide-root">
+        <UnifiedNavbar session={session} />
+        <LabHeader
+          domain="Finance · Risk · Quantitative Markets"
+          title="Quantum Finance Lab"
+          status="ONLINE"
+          drawerOpen={drawerOpen}
+          onToggleDrawer={() => {
+            setDrawerOpen((v) => !v);
+            setManualOpen(false);
+          }}
           onOpenComposer={handleOpenInComposer}
-          onClose={() => setDrawerOpen(false)}
+          extraActions={(
+            <>
+              <button
+                type="button"
+                className={`lab-action-btn ${uploadOpen ? 'primary' : ''}`}
+                onClick={() => setUploadOpen((v) => !v)}
+                title="Open Universal Dataset & File Ingestion Drawer"
+              >
+                <span>Data Ingest</span>
+              </button>
+              <button
+                type="button"
+                className={`lab-action-btn ${manualOpen ? 'primary' : ''}`}
+                onClick={() => {
+                  setManualOpen((v) => !v);
+                  setDrawerOpen(false);
+                }}
+                title="Toggle KaTeX Quantitative Finance Reference Manual"
+              >
+                <span>Math Manual</span>
+              </button>
+            </>
+          )}
         />
-      )}
-    </div>
+
+        <FinanceWorkbench session={session} onReportData={setReportData} />
+
+        {manualOpen && (
+          <aside className="fin-katex-drawer" aria-label="Finance Lab Math Manual">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid rgba(255,255,255,0.08)', paddingBottom: '8px' }}>
+              <span style={{ fontSize: '0.76rem', fontWeight: 700, color: '#e2e8f0' }}>KaTeX Reference Manual</span>
+              <button type="button" className="lab-action-btn" onClick={() => setManualOpen(false)}>Close</button>
+            </div>
+            <LabKatexManual labId="finance" />
+          </aside>
+        )}
+
+        <UniversalInputDrawer
+          isOpen={uploadOpen}
+          onClose={() => setUploadOpen(false)}
+          onPrepared={() => setUploadOpen(false)}
+        />
+
+        {drawerOpen && (
+          <GuidedLabDrawer
+            labName="Quantum Finance Lab"
+            presets={presets}
+            activePresetId={activePresetId}
+            onSelectPreset={(p) => setActivePresetId(p.id)}
+            onReset={() => setActivePresetId('phase1-track-b')}
+            steps={steps}
+            reportData={reportData}
+            onOpenComposer={handleOpenInComposer}
+            onClose={() => setDrawerOpen(false)}
+          />
+        )}
+      </div>
+    </ResearchArtifactProvider>
   );
 }

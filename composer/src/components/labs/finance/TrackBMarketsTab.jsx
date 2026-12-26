@@ -58,7 +58,7 @@ const INSTRUMENTS = [
   { id: 'bernoulli_ae', label: '00 · Bernoulli QAE' },
 ];
 
-const SERIES_COLORS = ['#22d3ee', '#38bdf8', '#cbd5e1', '#0284c7', '#34d399', '#fbbf24'];
+const SERIES_COLORS = ['#1d4ed8', '#0369a1', '#475569', '#0284c7', '#047857', '#b45309'];
 
 export default function TrackBMarketsTab({ session, onReportData }) {
   const navigate = useNavigate();
@@ -214,11 +214,11 @@ export default function TrackBMarketsTab({ session, onReportData }) {
   };
 
   const renderRunMeta = (key) => {
-    if (busy) return <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', color: '#67e8f9' }}><span className="lab-spinner" /> Running…</span>;
+    if (busy) return <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', color: '#1d4ed8' }}><span className="lab-spinner" /> Running…</span>;
     const info = lastRunInfo[key];
     if (!info) return null;
     return (
-      <span style={{ fontSize: '0.66rem', fontFamily: 'var(--lab-font-mono)', color: info.fallback ? '#fbbf24' : '#34d399', padding: '3px 8px', borderRadius: '10px', background: info.fallback ? 'rgba(245,158,11,0.12)' : 'rgba(16,185,129,0.12)', border: info.fallback ? '1px solid rgba(245,158,11,0.35)' : '1px solid rgba(16,185,129,0.35)' }}>
+      <span style={{ fontSize: '0.66rem', fontFamily: 'var(--lab-font-mono)', color: info.fallback ? '#b45309' : '#047857', padding: '3px 8px', borderRadius: '10px', background: info.fallback ? 'rgba(245,158,11,0.12)' : 'rgba(16,185,129,0.12)', border: info.fallback ? '1px solid rgba(245,158,11,0.35)' : '1px solid rgba(16,185,129,0.35)' }}>
         ✓ Updated {info.ts} · {info.ms} ms · {info.fallback ? 'OFFLINE JS' : 'FASTAPI'}
       </span>
     );
@@ -324,59 +324,165 @@ export default function TrackBMarketsTab({ session, onReportData }) {
   const activeQasm = moduleId === 'portfolio' ? pfData.qasm : moduleId === 'derivatives' ? dvData.qasm : moduleId === 'credit' ? crData.gci_credit_risk?.qasm : moduleId === 'execution' ? exData.qasm : null;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>
       {/* Sub-module bar */}
-      <div className="lab-card" style={{ padding: '10px 12px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-            {TRACK_B_MODULES.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                className={`lab-toggle-btn ${moduleId === m.id ? 'active' : ''}`}
-                onClick={() => setModuleId(m.id)}
-                style={{ textAlign: 'left', padding: '6px 10px', flex: '0 1 auto', minWidth: '148px' }}
-              >
-                <div style={{ fontSize: '0.73rem', fontWeight: 700 }}>{m.num} {m.label}</div>
-                <div style={{ fontSize: '0.60rem', opacity: 0.78 }}>{m.sub}</div>
-              </button>
-            ))}
-          </div>
-          <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
-            <BackendBadge fallback={activeData?.browser_fallback} />
+      <div className="fin-ide-modulebar">
+        <div className="fin-ide-moduletabs" role="tablist" aria-label="Track B Modules">
+          {TRACK_B_MODULES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="tab"
+              aria-selected={moduleId === m.id}
+              className={`fin-ide-moduletab ${moduleId === m.id ? 'active' : ''}`}
+              onClick={() => setModuleId(m.id)}
+            >
+              <span className="fin-ide-moduletab-title">{m.num} {m.label}</span>
+              <span className="fin-ide-moduletab-sub">{m.sub}</span>
+            </button>
+          ))}
+        </div>
+        <div className="fin-ide-module-actions">
+          <BackendBadge fallback={activeData?.browser_fallback} />
+          <button
+            type="button"
+            className="lab-btn lab-btn-secondary"
+            style={{ fontSize: '0.64rem', padding: '4px 9px' }}
+            onClick={() => downloadFile(`finance_${moduleId}_report.json`, JSON.stringify(activeData, null, 2), 'application/json')}
+          >
+            Export JSON
+          </button>
+          {activeQasm && (
             <button
               type="button"
               className="lab-btn lab-btn-secondary"
-              style={{ fontSize: '0.66rem', padding: '4px 9px' }}
-              onClick={() => downloadFile(`finance_${moduleId}_report.json`, JSON.stringify(activeData, null, 2), 'application/json')}
+              style={{ fontSize: '0.64rem', padding: '4px 9px' }}
+              onClick={() => handleOpenComposer(activeQasm)}
             >
-              Export JSON
+              Open QASM in Composer
             </button>
-            {activeQasm && (
-              <button
-                type="button"
-                className="lab-btn lab-btn-secondary"
-                style={{ fontSize: '0.66rem', padding: '4px 9px' }}
-                onClick={() => handleOpenComposer(activeQasm)}
-              >
-                Open QASM in Composer
-              </button>
-            )}
-          </div>
+          )}
         </div>
-        {errorMsg && (
-          <div style={{ marginTop: '6px', fontSize: '0.68rem', color: '#fbbf24' }}>
-            Fallback notice: {errorMsg}
-          </div>
-        )}
       </div>
+      {errorMsg && (
+        <div style={{ padding: '7px 12px', borderRadius: '5px', background: '#fffbeb', border: '1px solid rgba(245,158,11,0.35)', fontSize: '0.68rem', color: '#b45309' }}>
+          Fallback notice: {errorMsg}
+        </div>
+      )}
 
       {/* ──────────────────── PRESERVED CLASSIC QISKIT FINANCE STUDIO ──────────────────── */}
       {moduleId === 'classic' && <ClassicQiskitFinanceView session={session} embedded />}
 
       {/* ──────────────────── MODULE #6: PORTFOLIO & DIVERSIFICATION ──────────────────── */}
       {moduleId === 'portfolio' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div className="fin-mod-grid">
+          <aside className="fin-mod-sidebar">
+            <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
+              <span className="lab-card-title">#6 Portfolio &amp; Diversification</span>
+              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', alignItems: 'center', maxWidth: '100%', minWidth: 0 }}>
+                <DiversificationTooltip />
+                <ProvenanceBadge label={pfDatasetSource.type === 'custom' ? `USER FILE: ${pfDatasetSource.fileName}` : pfData.data_provenance} />
+              </div>
+            </div>
+            <div style={{ fontSize: '0.63rem', color: '#475569' }}>Qiskit 01/02 + portfolio_optimization_101</div>
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                Universe
+                <select
+                  className="lab-select"
+                  value={pfDatasetSource.type === 'custom' ? '__custom__' : pfParams.dataset_key}
+                  onChange={(e) => {
+                    const dk = e.target.value;
+                    if (dk === '__custom__') return;
+                    resetPortfolioToPreset(dk);
+                  }}
+                >
+                  {pfDatasetSource.type === 'custom' && (
+                    <option value="__custom__">Custom: {pfDatasetSource.fileName} ({pfDatasetSource.assets.length} assets)</option>
+                  )}
+                  {Object.values(FINANCE_PRESETS.universes).map((u) => (
+                    <option key={u.id} value={u.id}>{u.name} ({u.assets.length} assets)</option>
+                  ))}
+                </select>
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+                Quantum Solver
+                <select className="lab-select" value={pfParams.solver} onChange={(e) => setPfParams({ ...pfParams, solver: e.target.value })}>
+                  <option value="qaoa">QAOA (Ising Cost/Mixer)</option>
+                  <option value="vqe">SamplingVQE (TwoLocal Ry-CZ)</option>
+                </select>
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Budget B</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{pfParams.budget}</strong></span>
+                <input className="lab-slider" type="range" min="1" max={pfParams.dataset_key === 'qiskit_4q' ? 4 : 5} step="1" value={Math.min(pfParams.budget, pfParams.dataset_key === 'qiskit_4q' ? 4 : 5)} onChange={(e) => setPfParams({ ...pfParams, budget: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Risk Factor q</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{pfParams.risk_factor.toFixed(2)}</strong></span>
+                <input className="lab-slider" type="range" min="0.1" max="2.5" step="0.1" value={pfParams.risk_factor} onChange={(e) => setPfParams({ ...pfParams, risk_factor: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Penalty α</span><strong style={{ color: '#b45309', fontFamily: 'var(--lab-font-mono)' }}>{pfParams.penalty_alpha.toFixed(1)}</strong></span>
+                <input className="lab-slider" type="range" min="0.5" max="8.0" step="0.5" value={pfParams.penalty_alpha} onChange={(e) => setPfParams({ ...pfParams, penalty_alpha: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Sector Cap</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{pfParams.sector_cap}</strong></span>
+                <input className="lab-slider" type="range" min="1" max="4" step="1" value={pfParams.sector_cap} onChange={(e) => setPfParams({ ...pfParams, sector_cap: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>ESG Floor</span><strong style={{ color: '#047857', fontFamily: 'var(--lab-font-mono)' }}>{pfParams.esg_min}</strong></span>
+                <input className="lab-slider" type="range" min="0" max="80" step="5" value={pfParams.esg_min} onChange={(e) => setPfParams({ ...pfParams, esg_min: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Tx Cost</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{(pfParams.tx_cost * 100).toFixed(1)}%</strong></span>
+                <input className="lab-slider" type="range" min="0" max="0.03" step="0.002" value={pfParams.tx_cost} onChange={(e) => setPfParams({ ...pfParams, tx_cost: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Rebalance Periods</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{pfParams.rebalance_periods}</strong></span>
+                <input className="lab-slider" type="range" min="2" max="5" step="1" value={pfParams.rebalance_periods} onChange={(e) => setPfParams({ ...pfParams, rebalance_periods: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Shrinkage δ</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{pfParams.shrinkage.toFixed(2)}</strong></span>
+                <input className="lab-slider" type="range" min="0" max="1" step="0.05" value={pfParams.shrinkage} onChange={(e) => setPfParams({ ...pfParams, shrinkage: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Clusters q (Div)</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{pfParams.num_clusters}</strong></span>
+                <input className="lab-slider" type="range" min="1" max="4" step="1" value={pfParams.num_clusters} onChange={(e) => setPfParams({ ...pfParams, num_clusters: Number(e.target.value) })} style={{ width: '100%' }} />
+              </label>
+            </div>
+            <QaoaControlsBar value={pfParams} onChange={setPfParams} allowWarmStart />
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '7px' }}>
+              <button type="button" className="lab-btn lab-btn-primary" style={{ width: '100%' }} disabled={busy} onClick={() => execute(runPortfolioLab, runPortfolioInBrowser, setPfData, pfParams, 'portfolio')}>
+                {busy ? 'Solving…' : 'Run Portfolio Optimization'}
+              </button>
+              <div style={{ display: 'flex', gap: '6px' }}>
+                <label className="lab-btn lab-btn-secondary" style={{ flex: 1, fontSize: '0.65rem', cursor: 'pointer' }}>
+                  Upload CSV/JSON
+                  <input type="file" accept=".csv,.tsv,.json,.txt,.xlsx,.xls" hidden onChange={(e) => { handleCsvUpload(e.target.files?.[0], 'portfolio'); e.target.value = ''; }} />
+                </label>
+                <button
+                  type="button"
+                  className="lab-btn lab-btn-secondary"
+                  style={{ flex: 1, fontSize: '0.65rem' }}
+                  onClick={() => {
+                    const dsTag = pfDatasetSource.type === 'custom' ? pfDatasetSource.name.replace(/[^a-zA-Z0-9_-]/g, '_') : pfParams.dataset_key;
+                    const rows = [
+                      `# dataset,${pfDatasetSource.fileName || pfData.dataset_name}`,
+                      'name,expected_return,volatility,sharpe,provenance',
+                      ...pfData.classical_baselines.map((b) => `${b.name},${b.expected_return},${b.volatility},${b.sharpe},${b.provenance}`),
+                    ];
+                    downloadFile(`portfolio_${dsTag}_baselines.csv`, rows.join('\n'), 'text/csv');
+                  }}
+                >
+                  Export CSV
+                </button>
+              </div>
+              {renderRunMeta('portfolio')}
+            </div>
+          </aside>
+
+          <div className="fin-mod-canvas">
           <SolverProvenanceBanner
             title={`Module #6 · Portfolio Optimization Provenance (${pfData.quantum_solution?.selected?.join(' · ') || 'Universe'})`}
             data={pfData}
@@ -426,109 +532,6 @@ export default function TrackBMarketsTab({ session, onReportData }) {
               else if (id === 'qaoa') setPfParams((prev) => ({ ...prev, solver: 'qaoa' }));
             }}
           />
-          <div className="lab-card">
-            <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
-              <span className="lab-card-title">#6 Portfolio Management &amp; Diversification (Qiskit 01/02 + portfolio_optimization_101)</span>
-              <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
-                <DiversificationTooltip />
-                <ProvenanceBadge label={pfDatasetSource.type === 'custom' ? `USER FILE: ${pfDatasetSource.fileName}` : pfData.data_provenance} />
-                <ProvenanceBadge label={pfData.quantum_provenance} />
-              </div>
-            </div>
-
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px', marginBottom: '10px' }}>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                Universe
-                <select
-                  className="lab-select"
-                  value={pfDatasetSource.type === 'custom' ? '__custom__' : pfParams.dataset_key}
-                  onChange={(e) => {
-                    const dk = e.target.value;
-                    if (dk === '__custom__') return;
-                    resetPortfolioToPreset(dk);
-                  }}
-                >
-                  {pfDatasetSource.type === 'custom' && (
-                    <option value="__custom__">Custom: {pfDatasetSource.fileName} ({pfDatasetSource.assets.length} assets)</option>
-                  )}
-                  {Object.values(FINANCE_PRESETS.universes).map((u) => (
-                    <option key={u.id} value={u.id}>{u.name} ({u.assets.length} assets)</option>
-                  ))}
-                </select>
-              </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                Quantum Solver
-                <select className="lab-select" value={pfParams.solver} onChange={(e) => setPfParams({ ...pfParams, solver: e.target.value })}>
-                  <option value="qaoa">QAOA (Ising Cost/Mixer)</option>
-                  <option value="vqe">SamplingVQE (TwoLocal Ry-CZ)</option>
-                </select>
-              </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                <span>Budget B: <strong>{pfParams.budget}</strong></span>
-                <input type="range" min="1" max={pfParams.dataset_key === 'qiskit_4q' ? 4 : 5} step="1" value={Math.min(pfParams.budget, pfParams.dataset_key === 'qiskit_4q' ? 4 : 5)} onChange={(e) => setPfParams({ ...pfParams, budget: Number(e.target.value) })} style={{ width: '100%' }} />
-              </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
-                Risk Factor q: <strong>{pfParams.risk_factor.toFixed(2)}</strong>
-                <input type="range" min="0.1" max="2.5" step="0.1" value={pfParams.risk_factor} onChange={(e) => setPfParams({ ...pfParams, risk_factor: Number(e.target.value) })} style={{ width: '100%' }} />
-              </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
-                Penalty α: <strong>{pfParams.penalty_alpha.toFixed(1)}</strong>
-                <input type="range" min="0.5" max="8.0" step="0.5" value={pfParams.penalty_alpha} onChange={(e) => setPfParams({ ...pfParams, penalty_alpha: Number(e.target.value) })} style={{ width: '100%' }} />
-              </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
-                Sector Cap: <strong>{pfParams.sector_cap}</strong>
-                <input type="range" min="1" max="4" step="1" value={pfParams.sector_cap} onChange={(e) => setPfParams({ ...pfParams, sector_cap: Number(e.target.value) })} style={{ width: '100%' }} />
-              </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
-                ESG Floor: <strong>{pfParams.esg_min}</strong>
-                <input type="range" min="0" max="80" step="5" value={pfParams.esg_min} onChange={(e) => setPfParams({ ...pfParams, esg_min: Number(e.target.value) })} style={{ width: '100%' }} />
-              </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
-                Tx Cost: <strong>{(pfParams.tx_cost * 100).toFixed(1)}%</strong>
-                <input type="range" min="0" max="0.03" step="0.002" value={pfParams.tx_cost} onChange={(e) => setPfParams({ ...pfParams, tx_cost: Number(e.target.value) })} style={{ width: '100%' }} />
-              </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
-                Rebalance Periods: <strong>{pfParams.rebalance_periods}</strong>
-                <input type="range" min="2" max="5" step="1" value={pfParams.rebalance_periods} onChange={(e) => setPfParams({ ...pfParams, rebalance_periods: Number(e.target.value) })} style={{ width: '100%' }} />
-              </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
-                Shrinkage δ: <strong>{pfParams.shrinkage.toFixed(2)}</strong>
-                <input type="range" min="0" max="1" step="0.05" value={pfParams.shrinkage} onChange={(e) => setPfParams({ ...pfParams, shrinkage: Number(e.target.value) })} style={{ width: '100%' }} />
-              </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>
-                Clusters q (Div): <strong>{pfParams.num_clusters}</strong>
-                <input type="range" min="1" max="4" step="1" value={pfParams.num_clusters} onChange={(e) => setPfParams({ ...pfParams, num_clusters: Number(e.target.value) })} style={{ width: '100%' }} />
-              </label>
-            </div>
-            <QaoaControlsBar value={pfParams} onChange={setPfParams} allowWarmStart />
-
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runPortfolioLab, runPortfolioInBrowser, setPfData, pfParams, 'portfolio')}>
-                {busy ? 'Solving…' : 'Run Portfolio Optimization'}
-              </button>
-              <label className="lab-btn lab-btn-secondary" style={{ fontSize: '0.68rem', cursor: 'pointer' }}>
-                Upload CSV / JSON
-                <input type="file" accept=".csv,.tsv,.json,.txt,.xlsx,.xls" hidden onChange={(e) => { handleCsvUpload(e.target.files?.[0], 'portfolio'); e.target.value = ''; }} />
-              </label>
-              <button
-                type="button"
-                className="lab-btn lab-btn-secondary"
-                style={{ fontSize: '0.68rem' }}
-                onClick={() => {
-                  const dsTag = pfDatasetSource.type === 'custom' ? pfDatasetSource.name.replace(/[^a-zA-Z0-9_-]/g, '_') : pfParams.dataset_key;
-                  const rows = [
-                    `# dataset,${pfDatasetSource.fileName || pfData.dataset_name}`,
-                    'name,expected_return,volatility,sharpe,provenance',
-                    ...pfData.classical_baselines.map((b) => `${b.name},${b.expected_return},${b.volatility},${b.sharpe},${b.provenance}`),
-                  ];
-                  downloadFile(`portfolio_${dsTag}_baselines.csv`, rows.join('\n'), 'text/csv');
-                }}
-              >
-                Export CSV
-              </button>
-              {renderRunMeta('portfolio')}
-            </div>
-          </div>
 
           <div className="lab-kpi-grid">
             <MetricKpiCard label="Quantum Best Selection" value={pfData.quantum_solution.selected.join(', ') || 'None'} subtext={pfData.solver_label} highlight="cyan" />
@@ -544,8 +547,8 @@ export default function TrackBMarketsTab({ session, onReportData }) {
               xLabel="Annualized Volatility σ"
               yLabel="Annualized Return μ"
               series={[
-                { label: 'Sample Cov QP', color: '#60a5fa', points: pfData.efficient_frontier.sample.map((p) => ({ x: p.vol, y: p.ret })), dots: true },
-                { label: `Shrunk Cov (δ=${pfData.constraints.shrinkage})`, color: '#34d399', dashed: true, points: pfData.efficient_frontier.shrunk.map((p) => ({ x: p.vol, y: p.ret })) },
+                { label: 'Sample Cov QP', color: '#0284c7', points: pfData.efficient_frontier.sample.map((p) => ({ x: p.vol, y: p.ret })), dots: true },
+                { label: `Shrunk Cov (δ=${pfData.constraints.shrinkage})`, color: '#047857', dashed: true, points: pfData.efficient_frontier.shrunk.map((p) => ({ x: p.vol, y: p.ret })) },
               ]}
             />
             <MultiLineChart
@@ -578,12 +581,12 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                       <td>{b.name}<div style={{ fontSize: '0.58rem', color: '#64748b' }}>{b.note}</div></td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{(b.expected_return * 100).toFixed(1)}%</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{(b.volatility * 100).toFixed(1)}%</td>
-                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#34d399', fontWeight: 700 }}>{b.sharpe}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#047857', fontWeight: 700 }}>{b.sharpe}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <div style={{ marginTop: '8px', fontSize: '0.67rem', color: '#94a3b8', background: 'var(--lab-bg-subpanel)', padding: '7px 9px', borderRadius: '4px' }}>
+              <div style={{ marginTop: '8px', fontSize: '0.67rem', color: '#475569', background: 'var(--lab-bg-subpanel)', padding: '7px 9px', borderRadius: '4px' }}>
                 Perturbation Weight Dispersion (±{(pfData.stability.rel_noise * 100).toFixed(0)}%·σ noise, {pfData.stability.trials} trials): Max-Sharpe <strong>{pfData.stability.dispersion_max_sharpe}</strong> vs. Ledoit-Wolf <strong>{pfData.stability.dispersion_ledoit_wolf_ms}</strong> vs. Robust MV <strong>{pfData.stability.dispersion_robust_mv}</strong> vs. 1/N <strong>0.0000</strong>.
               </div>
             </div>
@@ -601,10 +604,10 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                   {pfData.top_candidates.map((c) => (
                     <tr key={c.bitstring}>
                       <td style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.66rem' }}>{c.selected.join(', ') || '∅'}</td>
-                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#22d3ee' }}>{(c.probability * 100).toFixed(1)}%</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#1d4ed8' }}>{(c.probability * 100).toFixed(1)}%</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{c.objective_full.toFixed(3)}</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{c.avg_esg}</td>
-                      <td style={{ color: c.feasible ? '#34d399' : '#f87171', fontWeight: 700 }}>{c.feasible ? 'YES' : 'NO'}</td>
+                      <td style={{ color: c.feasible ? '#047857' : '#b91c1c', fontWeight: 700 }}>{c.feasible ? 'YES' : 'NO'}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -659,8 +662,8 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                     <tr key={name}>
                       <td>{name}</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{(m.ann_return * 100).toFixed(1)}%</td>
-                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#34d399' }}>{m.sharpe}</td>
-                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#f87171' }}>{(m.max_drawdown * 100).toFixed(1)}%</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#047857' }}>{m.sharpe}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#b91c1c' }}>{(m.max_drawdown * 100).toFixed(1)}%</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{m.avg_turnover.toFixed(2)}</td>
                     </tr>
                   ))}
@@ -675,7 +678,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                 xLabel="Iteration"
                 yLabel="Cost ⟨H_C⟩"
                 areaFill
-                series={[{ label: 'Energy E(θ)', color: '#22d3ee', dots: true, points: pfData.qaoa.convergence_trace.map((pt, i) => ({ x: pt.iter ?? i + 1, y: pt.energy ?? pt.cost ?? pt })) }]}
+                series={[{ label: 'Energy E(θ)', color: '#1d4ed8', dots: true, points: pfData.qaoa.convergence_trace.map((pt, i) => ({ x: pt.iter ?? i + 1, y: pt.energy ?? pt.cost ?? pt })) }]}
               />
             ) : (
               <MatrixHeatmap
@@ -716,7 +719,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                       <td style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.65rem' }}>{row.selected.join(', ')}</td>
                       <td>{row.turnover_pct}%</td>
                       <td>${row.tx_cost_paid}</td>
-                      <td style={{ color: '#22d3ee', fontWeight: 700 }}>${row.wealth_qaoa}</td>
+                      <td style={{ color: '#1d4ed8', fontWeight: 700 }}>${row.wealth_qaoa}</td>
                       <td>${row.wealth_eq}</td>
                     </tr>
                   ))}
@@ -724,27 +727,26 @@ export default function TrackBMarketsTab({ session, onReportData }) {
               </table>
             </div>
           )}
+          </div>
         </div>
       )}
 
       {/* ──────────────────── MODULE #7: DERIVATIVES & EXOTIC OPTIONS ──────────────────── */}
       {moduleId === 'derivatives' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div className="lab-card">
+        <div className="fin-mod-grid">
+          <aside className="fin-mod-sidebar">
             <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
-              <span className="lab-card-title">#7 Derivatives &amp; Exotic Option Pricing (Qiskit Finance 00, 03–08, 10)</span>
-              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
-                <ProvenanceBadge label={dvData.quantum_provenance} />
-                <ProvenanceBadge label="CLASSICAL" />
-              </div>
+              <span className="lab-card-title">#7 Derivatives &amp; Exotics</span>
+              <ProvenanceBadge label={dvData.quantum_provenance} />
             </div>
-            <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap', marginBottom: '10px' }}>
+            <div style={{ fontSize: '0.63rem', color: '#475569' }}>Qiskit Finance 00, 03–08, 10</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '4px' }}>
               {INSTRUMENTS.map((ins) => (
                 <button
                   key={ins.id}
                   type="button"
                   className={`lab-toggle-btn ${dvParams.instrument === ins.id ? 'active' : ''}`}
-                  style={{ fontSize: '0.67rem', padding: '5px 8px' }}
+                  style={{ fontSize: '0.67rem', padding: '5px 8px', textAlign: 'left', border: `1px solid ${dvParams.instrument === ins.id ? 'rgba(34,211,238,0.45)' : 'rgba(255,255,255,0.08)'}` }}
                   onClick={() => {
                     const next = { ...dvParams, instrument: ins.id };
                     if (ins.id === 'european_put') next.strike = 2.126;
@@ -760,23 +762,22 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                 </button>
               ))}
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '10px', marginBottom: '10px' }}>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Spot S₀: <strong>{dvParams.spot}</strong><input type="range" min="1" max="5" step="0.1" value={dvParams.spot} onChange={(e) => setDvParams({ ...dvParams, spot: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Strike K: <strong>{dvParams.strike}</strong><input type="range" min="1" max="5" step="0.05" value={dvParams.strike} onChange={(e) => setDvParams({ ...dvParams, strike: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Volatility σ: <strong>{(dvParams.vol * 100).toFixed(0)}%</strong><input type="range" min="0.1" max="0.9" step="0.05" value={dvParams.vol} onChange={(e) => setDvParams({ ...dvParams, vol: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Rate r: <strong>{(dvParams.r * 100).toFixed(1)}%</strong><input type="range" min="0" max="0.15" step="0.01" value={dvParams.r} onChange={(e) => setDvParams({ ...dvParams, r: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Corr ρ: <strong>{dvParams.corr_rho.toFixed(2)}</strong><input type="range" min="-0.8" max="0.8" step="0.05" value={dvParams.corr_rho} onChange={(e) => setDvParams({ ...dvParams, corr_rho: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Barrier B: <strong>{dvParams.barrier.toFixed(2)}</strong><input type="range" min="1.8" max="3.8" step="0.1" value={dvParams.barrier} onChange={(e) => setDvParams({ ...dvParams, barrier: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Bernoulli p: <strong>{dvParams.bernoulli_p.toFixed(2)}</strong><input type="range" min="0.05" max="0.9" step="0.05" value={dvParams.bernoulli_p} onChange={(e) => setDvParams({ ...dvParams, bernoulli_p: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Shots/Power: <strong>{dvParams.shots_per_power}</strong><input type="range" min="40" max="500" step="20" value={dvParams.shots_per_power} onChange={(e) => setDvParams({ ...dvParams, shots_per_power: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Spot S₀</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{dvParams.spot}</strong></span><input className="lab-slider" type="range" min="1" max="5" step="0.1" value={dvParams.spot} onChange={(e) => setDvParams({ ...dvParams, spot: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Strike K</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{dvParams.strike}</strong></span><input className="lab-slider" type="range" min="1" max="5" step="0.05" value={dvParams.strike} onChange={(e) => setDvParams({ ...dvParams, strike: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Volatility σ</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{(dvParams.vol * 100).toFixed(0)}%</strong></span><input className="lab-slider" type="range" min="0.1" max="0.9" step="0.05" value={dvParams.vol} onChange={(e) => setDvParams({ ...dvParams, vol: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Rate r</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{(dvParams.r * 100).toFixed(1)}%</strong></span><input className="lab-slider" type="range" min="0" max="0.15" step="0.01" value={dvParams.r} onChange={(e) => setDvParams({ ...dvParams, r: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Corr ρ</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{dvParams.corr_rho.toFixed(2)}</strong></span><input className="lab-slider" type="range" min="-0.8" max="0.8" step="0.05" value={dvParams.corr_rho} onChange={(e) => setDvParams({ ...dvParams, corr_rho: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Barrier B</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{dvParams.barrier.toFixed(2)}</strong></span><input className="lab-slider" type="range" min="1.8" max="3.8" step="0.1" value={dvParams.barrier} onChange={(e) => setDvParams({ ...dvParams, barrier: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Bernoulli p</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{dvParams.bernoulli_p.toFixed(2)}</strong></span><input className="lab-slider" type="range" min="0.05" max="0.9" step="0.05" value={dvParams.bernoulli_p} onChange={(e) => setDvParams({ ...dvParams, bernoulli_p: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Shots/Power</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{dvParams.shots_per_power}</strong></span><input className="lab-slider" type="range" min="40" max="500" step="20" value={dvParams.shots_per_power} onChange={(e) => setDvParams({ ...dvParams, shots_per_power: Number(e.target.value) })} style={{ width: '100%' }} /></label>
             </div>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runDerivativesLab, runDerivativesInBrowser, setDvData, dvParams, 'derivatives')}>
-                {busy ? 'Pricing…' : `Run ${dvData.reference_notebook}`}
-              </button>
-              {renderRunMeta('derivatives')}
-            </div>
-          </div>
+            <button type="button" className="lab-btn lab-btn-primary" style={{ width: '100%' }} disabled={busy} onClick={() => execute(runDerivativesLab, runDerivativesInBrowser, setDvData, dvParams, 'derivatives')}>
+              {busy ? 'Pricing…' : `Run ${dvData.reference_notebook}`}
+            </button>
+            {renderRunMeta('derivatives')}
+          </aside>
+          <div className="fin-mod-canvas">
 
           <div className="lab-kpi-grid">
             <MetricKpiCard label="Exact Grid Payoff" value={dvData.exact_expected_payoff.toFixed(4)} subtext={`Discounted: ${dvData.discounted_value.toFixed(4)}`} highlight="cyan" />
@@ -866,7 +867,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
               logY
               series={[
                 { label: 'Classical MC O(1/√N)', color: '#f59e0b', points: dvData.convergence.map((c) => ({ x: c.queries, y: c.classical_mc_err })), dots: true },
-                { label: 'QAE Heisenberg O(1/N)', color: '#34d399', points: dvData.convergence.map((c) => ({ x: c.queries, y: c.qae_err })), dots: true },
+                { label: 'QAE Heisenberg O(1/N)', color: '#047857', points: dvData.convergence.map((c) => ({ x: c.queries, y: c.qae_err })), dots: true },
               ]}
             />
           </div>
@@ -894,8 +895,8 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                 xLabel="Spot Price S₁ ($)"
                 yLabel="Spot Price S₂ ($)"
                 levels={8}
-                refLinesX={dvData.extra.barrier !== undefined ? [{ value: dvData.extra.barrier, label: `B=${dvData.extra.barrier}`, color: '#f87171' }] : []}
-                refLinesY={dvData.extra.barrier !== undefined ? [{ value: dvData.extra.barrier, label: `B=${dvData.extra.barrier}`, color: '#f87171' }] : []}
+                refLinesX={dvData.extra.barrier !== undefined ? [{ value: dvData.extra.barrier, label: `B=${dvData.extra.barrier}`, color: '#b91c1c' }] : []}
+                refLinesY={dvData.extra.barrier !== undefined ? [{ value: dvData.extra.barrier, label: `B=${dvData.extra.barrier}`, color: '#b91c1c' }] : []}
               />
             ) : dvData.extra?.heatmap ? (
               <MatrixHeatmap
@@ -938,19 +939,19 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{s.power}</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{s.rotations}</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{s.hits} / {s.shots}</td>
-                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#22d3ee' }}>{s.empirical_prob}</td>
-                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#34d399' }}>{s.exact_prob}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#1d4ed8' }}>{s.empirical_prob}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#047857' }}>{s.exact_prob}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <div style={{ marginTop: '8px', fontSize: '0.67rem', color: '#94a3b8' }}>
+              <div style={{ marginTop: '8px', fontSize: '0.67rem', color: '#475569' }}>
                 {dvData.theory_note}
                 {dvData.extra?.qgan_kl_divergence !== undefined && (
-                  <div style={{ marginTop: '4px', color: '#fcd34d' }}>qGAN KL divergence: <strong>{dvData.extra.qgan_kl_divergence}</strong> · Target EP: <strong>{dvData.extra.target_expected_payoff}</strong></div>
+                  <div style={{ marginTop: '4px', color: '#92400e' }}>qGAN KL divergence: <strong>{dvData.extra.qgan_kl_divergence}</strong> · Target EP: <strong>{dvData.extra.target_expected_payoff}</strong></div>
                 )}
                 {dvData.extra?.taylor_approx_gap !== undefined && (
-                  <div style={{ marginTop: '4px', color: '#fcd34d' }}>Taylor vs. Exact DCF gap: <strong>{dvData.extra.taylor_approx_gap}</strong> (DCF {dvData.extra.exact_dcf_value})</div>
+                  <div style={{ marginTop: '4px', color: '#92400e' }}>Taylor vs. Exact DCF gap: <strong>{dvData.extra.taylor_approx_gap}</strong> (DCF {dvData.extra.exact_dcf_value})</div>
                 )}
               </div>
             </div>
@@ -965,7 +966,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
               xDecimals={2}
               refLines={dvData.instrument === 'asian_barrier' ? [
                 { x: dvData.extra.k1_sum, label: `K₁=${dvData.extra.k1_sum}`, color: '#f59e0b' },
-                { x: dvData.extra.k2_sum, label: `K₂=${dvData.extra.k2_sum}`, color: '#34d399' },
+                { x: dvData.extra.k2_sum, label: `K₂=${dvData.extra.k2_sum}`, color: '#047857' },
                 { x: 2 * dvData.extra.barrier, label: `2B=${(2 * dvData.extra.barrier).toFixed(2)}`, color: '#ef4444' },
               ] : [
                 { x: dvData.extra.basket_strike, label: `K=${dvData.extra.basket_strike}`, color: '#ef4444' },
@@ -980,28 +981,21 @@ export default function TrackBMarketsTab({ session, onReportData }) {
             qasm={dvData.qasm}
             views={buildDerivativesCircuitViews(dvData)}
           />
+          </div>
         </div>
       )}
 
       {/* ──────────────────── MODULE #8: RISK MANAGEMENT (VaR, CVaR & STRESS) ──────────────────── */}
       {moduleId === 'risk' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <SolverProvenanceBanner
-            title={`Module #8 · Risk Management (VaR / CVaR) Provenance · ${rkData.scenario?.name || ''}`}
-            data={rkData}
-            params={rkParams}
-            lastRunInfo={lastRunInfo.risk}
-          />
-          <div className="lab-card">
+        <div className="fin-mod-grid">
+          <aside className="fin-mod-sidebar">
             <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
-              <span className="lab-card-title">#8 Risk Management — VaR, CVaR &amp; Crash Stress Testing</span>
-              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
-                <ProvenanceBadge label={rkData.data_provenance} />
-                <ProvenanceBadge label={rkData.quantum_provenance} />
-              </div>
+              <span className="lab-card-title">#8 VaR, CVaR &amp; Stress</span>
+              <ProvenanceBadge label={rkData.data_provenance} />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px', marginBottom: '10px' }}>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <div style={{ fontSize: '0.63rem', color: '#475569' }}>Fat-Tail Replay · MLQAE Tail</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                 Stress Regime
                 <select className="lab-select" value={rkParams.scenario_id} onChange={(e) => setRkParams({ ...rkParams, scenario_id: e.target.value, custom_csv: null })}>
                   {Object.values(FINANCE_PRESETS.stress_scenarios).map((s) => (
@@ -1009,30 +1003,35 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                   ))}
                 </select>
               </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                Confidence α: <strong>{(rkParams.confidence * 100).toFixed(1)}%</strong>
-                <input type="range" min="0.9" max="0.995" step="0.005" value={rkParams.confidence} onChange={(e) => setRkParams({ ...rkParams, confidence: Number(e.target.value) })} style={{ width: '100%' }} />
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Confidence α</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{(rkParams.confidence * 100).toFixed(1)}%</strong></span>
+                <input className="lab-slider" type="range" min="0.9" max="0.995" step="0.005" value={rkParams.confidence} onChange={(e) => setRkParams({ ...rkParams, confidence: Number(e.target.value) })} style={{ width: '100%' }} />
               </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                Horizon (days): <strong>{rkParams.horizon_days}</strong>
-                <input type="range" min="1" max="30" step="1" value={rkParams.horizon_days} onChange={(e) => setRkParams({ ...rkParams, horizon_days: Number(e.target.value) })} style={{ width: '100%' }} />
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Horizon (days)</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{rkParams.horizon_days}</strong></span>
+                <input className="lab-slider" type="range" min="1" max="30" step="1" value={rkParams.horizon_days} onChange={(e) => setRkParams({ ...rkParams, horizon_days: Number(e.target.value) })} style={{ width: '100%' }} />
               </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                 Portfolio Notional ($)
                 <input type="number" className="lab-select" value={rkParams.portfolio_value} onChange={(e) => setRkParams({ ...rkParams, portfolio_value: Math.max(1000, Number(e.target.value) || 1000000) })} />
               </label>
             </div>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runRiskLab, runRiskInBrowser, setRkData, rkParams, 'risk')}>
-                {busy ? 'Simulating…' : 'Run Stress & Tail Risk Analysis'}
-              </button>
-              <label className="lab-btn lab-btn-secondary" style={{ fontSize: '0.68rem', cursor: 'pointer' }}>
-                Upload Returns/Price CSV
-                <input type="file" accept=".csv" hidden onChange={(e) => handleCsvUpload(e.target.files?.[0], 'risk')} />
-              </label>
-              {renderRunMeta('risk')}
-            </div>
-          </div>
+            <button type="button" className="lab-btn lab-btn-primary" style={{ width: '100%' }} disabled={busy} onClick={() => execute(runRiskLab, runRiskInBrowser, setRkData, rkParams, 'risk')}>
+              {busy ? 'Simulating…' : 'Run Stress & Tail Risk Analysis'}
+            </button>
+            <label className="lab-btn lab-btn-secondary" style={{ width: '100%', fontSize: '0.66rem', cursor: 'pointer' }}>
+              Upload Returns/Price CSV
+              <input type="file" accept=".csv" hidden onChange={(e) => handleCsvUpload(e.target.files?.[0], 'risk')} />
+            </label>
+            {renderRunMeta('risk')}
+          </aside>
+          <div className="fin-mod-canvas">
+          <SolverProvenanceBanner
+            title={`Module #8 · Risk Management (VaR / CVaR) Provenance · ${rkData.scenario?.name || ''}`}
+            data={rkData}
+            params={rkParams}
+            lastRunInfo={lastRunInfo.risk}
+          />
 
           <div className="lab-kpi-grid">
             <MetricKpiCard label={`${(rkData.confidence * 100).toFixed(1)}% VaR (Fat-Tail)`} value={`$${rkData.metrics.selected_var.toLocaleString()}`} subtext={`Gaussian VaR: $${rkData.metrics.selected_var_gauss.toLocaleString()}`} highlight="amber" />
@@ -1060,7 +1059,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                   xNum: b.mid,
                   value: b.prob,
                   highlight: b.is_tail,
-                  color: '#38bdf8',
+                  color: '#0369a1',
                 };
               })}
             />
@@ -1071,8 +1070,8 @@ export default function TrackBMarketsTab({ session, onReportData }) {
               xLabel="Shock Step"
               yLabel="Portfolio Value ($)"
               areaFill
-              refLines={[{ y: rkData.portfolio_value, label: 'Start Notional', color: '#94a3b8' }]}
-              series={[{ label: 'Stressed Equity', color: '#f87171', points: rkData.shock_path.map((s) => ({ x: s.step, y: s.equity })), dots: true }]}
+              refLines={[{ y: rkData.portfolio_value, label: 'Start Notional', color: '#475569' }]}
+              series={[{ label: 'Stressed Equity', color: '#b91c1c', points: rkData.shock_path.map((s) => ({ x: s.step, y: s.equity })), dots: true }]}
             />
           </div>
           <RiskComparisonPanel
@@ -1080,37 +1079,35 @@ export default function TrackBMarketsTab({ session, onReportData }) {
             title={`Module #8 · Overlapping Loss Distribution: Classical MC vs. Quantum QAE (${(rkData.confidence * 100).toFixed(1)}% Conf · ${rkData.horizon_days}d)`}
             csvPrefix="risk_var_cvar"
           />
+          </div>
         </div>
       )}
 
       {/* ──────────────────── MODULE #9: CREDIT SCORING & LOAN PRICING ──────────────────── */}
       {moduleId === 'credit' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div className="lab-card">
+        <div className="fin-mod-grid">
+          <aside className="fin-mod-sidebar">
             <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
-              <span className="lab-card-title">#9 Credit Scoring, GCI Credit Risk (09) &amp; Loan-Book Pricing QUBO</span>
-              <div style={{ display: 'flex', gap: '5px', flexWrap: 'wrap' }}>
-                <ProvenanceBadge label={crData.scoring_data_provenance} />
-                <ProvenanceBadge label="QUANTUM (SIMULATED) · Statevector (noiseless)" />
-              </div>
+              <span className="lab-card-title">#9 Credit &amp; Loan Pricing</span>
+              <ProvenanceBadge label={crData.scoring_data_provenance} />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginBottom: '10px' }}>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Confidence α: <strong>{crParams.alpha}</strong><input type="range" min="0.01" max="0.20" step="0.01" value={crParams.alpha} onChange={(e) => setCrParams({ ...crParams, alpha: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>RWA Cap: <strong>{crParams.capital_cap}</strong><input type="range" min="5" max="15" step="0.5" value={crParams.capital_cap} onChange={(e) => setCrParams({ ...crParams, capital_cap: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>EL Budget: <strong>{crParams.el_budget}</strong><input type="range" min="0.2" max="1.2" step="0.05" value={crParams.el_budget} onChange={(e) => setCrParams({ ...crParams, el_budget: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Score Threshold: <strong>{crParams.threshold.toFixed(2)}</strong><input type="range" min="0.2" max="0.8" step="0.05" value={crParams.threshold} onChange={(e) => setCrParams({ ...crParams, threshold: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+            <div style={{ fontSize: '0.63rem', color: '#475569' }}>Qiskit 09 GCI · QSVM · Loan-Book QUBO</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Confidence α</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{crParams.alpha}</strong></span><input className="lab-slider" type="range" min="0.01" max="0.20" step="0.01" value={crParams.alpha} onChange={(e) => setCrParams({ ...crParams, alpha: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>RWA Cap</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{crParams.capital_cap}</strong></span><input className="lab-slider" type="range" min="5" max="15" step="0.5" value={crParams.capital_cap} onChange={(e) => setCrParams({ ...crParams, capital_cap: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>EL Budget</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{crParams.el_budget}</strong></span><input className="lab-slider" type="range" min="0.2" max="1.2" step="0.05" value={crParams.el_budget} onChange={(e) => setCrParams({ ...crParams, el_budget: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Score Threshold</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{crParams.threshold.toFixed(2)}</strong></span><input className="lab-slider" type="range" min="0.2" max="0.8" step="0.05" value={crParams.threshold} onChange={(e) => setCrParams({ ...crParams, threshold: Number(e.target.value) })} style={{ width: '100%' }} /></label>
             </div>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runCreditLab, runCreditInBrowser, setCrData, crParams, 'credit')}>
-                {busy ? 'Computing…' : 'Run GCI + QSVM + Loan QUBO'}
-              </button>
-              <label className="lab-btn lab-btn-secondary" style={{ fontSize: '0.68rem', cursor: 'pointer' }}>
-                Upload Borrower CSV
-                <input type="file" accept=".csv" hidden onChange={(e) => handleCsvUpload(e.target.files?.[0], 'credit')} />
-              </label>
-              {renderRunMeta('credit')}
-            </div>
-          </div>
+            <button type="button" className="lab-btn lab-btn-primary" style={{ width: '100%' }} disabled={busy} onClick={() => execute(runCreditLab, runCreditInBrowser, setCrData, crParams, 'credit')}>
+              {busy ? 'Computing…' : 'Run GCI + QSVM + Loan QUBO'}
+            </button>
+            <label className="lab-btn lab-btn-secondary" style={{ width: '100%', fontSize: '0.66rem', cursor: 'pointer' }}>
+              Upload Borrower CSV
+              <input type="file" accept=".csv" hidden onChange={(e) => handleCsvUpload(e.target.files?.[0], 'credit')} />
+            </label>
+            {renderRunMeta('credit')}
+          </aside>
+          <div className="fin-mod-canvas">
 
           <div className="lab-kpi-grid">
             <MetricKpiCard label="GCI Expected Loss (Lin / Exact)" value={`${crData.gci_credit_risk.expected_loss_linear_approx} / ${crData.gci_credit_risk.expected_loss_exact_gci}`} subtext={`Classical MC: ${crData.gci_credit_risk.expected_loss_mc}`} highlight="cyan" />
@@ -1131,7 +1128,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                 label: `L=${d.loss}`,
                 value: d.pdf_quantum_linear,
                 compare: d.pdf_exact_gci,
-                color: '#22d3ee',
+                color: '#1d4ed8',
                 compareColor: '#f59e0b',
               }))}
             />
@@ -1150,12 +1147,12 @@ export default function TrackBMarketsTab({ session, onReportData }) {
               }))}
             />
           </div>
-          <div className="lab-card" style={{ padding: '10px 14px', background: 'rgba(15,23,42,0.55)' }}>
-            <div style={{ fontSize: '0.68rem', color: '#94a3b8', marginBottom: '6px', fontWeight: 600 }}>
+          <div className="lab-card" style={{ padding: '10px 14px', background: '#f8fafc' }}>
+            <div style={{ fontSize: '0.68rem', color: '#475569', marginBottom: '6px', fontWeight: 600 }}>
               Gaussian Conditional Independence (GCI) Quantum State (Egger et al. 2019 · qiskit-finance 09):
             </div>
             <div
-              style={{ overflowX: 'auto', color: '#e2e8f0', textAlign: 'center', padding: '4px 0' }}
+              style={{ overflowX: 'auto', color: '#0f172a', textAlign: 'center', padding: '4px 0' }}
               dangerouslySetInnerHTML={{
                 __html: katex.renderToString(
                   '|\\Psi\\rangle = \\sum_{i=0}^{2^{n_z}-1} \\sqrt{p_z^i}\\,|z_i\\rangle \\bigotimes_{k=1}^{K} \\left(\\sqrt{1 - p_k(z_i)}\\,|0\\rangle + \\sqrt{p_k(z_i)}\\,|1\\rangle\\right)',
@@ -1184,7 +1181,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                   {crData.models.map((m) => (
                     <tr key={m.name}>
                       <td>{m.name}<div style={{ fontSize: '0.57rem', color: '#64748b' }}>{m.provenance}</div></td>
-                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#34d399', fontWeight: 700 }}>{m.roc_auc}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#047857', fontWeight: 700 }}>{m.roc_auc}</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{m.pr_auc}</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{m.accuracy}</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{m.f1}</td>
@@ -1207,29 +1204,31 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                   {crData.loan_book_qubo.top_qubo_states.map((r) => (
                     <tr key={r.bitstring}>
                       <td style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.64rem' }}>{r.selected.join(', ') || '∅'}</td>
-                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#22d3ee' }}>{r.net_margin}</td>
+                      <td style={{ fontFamily: 'var(--lab-font-mono)', color: '#1d4ed8' }}>{r.net_margin}</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{r.rwa}</td>
                       <td style={{ fontFamily: 'var(--lab-font-mono)' }}>{r.el}</td>
-                      <td style={{ color: r.feasible ? '#34d399' : '#f87171', fontWeight: 700 }}>{r.feasible ? 'YES' : 'NO'}</td>
+                      <td style={{ color: r.feasible ? '#047857' : '#b91c1c', fontWeight: 700 }}>{r.feasible ? 'YES' : 'NO'}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           </div>
+          </div>
         </div>
       )}
 
       {/* ──────────────────── MODULE #10: FRAUD DETECTION & AML ──────────────────── */}
       {moduleId === 'fraud' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-          <div className="lab-card">
+        <div className="fin-mod-grid">
+          <aside className="fin-mod-sidebar">
             <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
-              <span className="lab-card-title">#10 Fraud Detection &amp; Anti-Money Laundering (QSVM · VQC · PennyLane .h5)</span>
+              <span className="lab-card-title">#10 Fraud &amp; AML</span>
               <ProvenanceBadge label={frData.data_provenance} />
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '10px', marginBottom: '10px' }}>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
+            <div style={{ fontSize: '0.63rem', color: '#475569' }}>QSVM · VQC · PennyLane .h5</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                 Dataset Source (AML Graph or PennyLane .h5)
                 <select className="lab-select" value={frParams.dataset_source} onChange={(e) => setFrParams({ ...frParams, dataset_source: e.target.value })}>
                   <option value="aml_synthetic">AML Payment Graph (Synthetic)</option>
@@ -1239,18 +1238,17 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                   <option value="hyperplanes">PennyLane: hyperplanes.h5</option>
                 </select>
               </label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                Alert Threshold: <strong>{frParams.threshold.toFixed(2)}</strong>
-                <input type="range" min="0.2" max="0.8" step="0.05" value={frParams.threshold} onChange={(e) => setFrParams({ ...frParams, threshold: Number(e.target.value) })} style={{ width: '100%' }} />
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 }}>
+                <span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Alert Threshold</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{frParams.threshold.toFixed(2)}</strong></span>
+                <input className="lab-slider" type="range" min="0.2" max="0.8" step="0.05" value={frParams.threshold} onChange={(e) => setFrParams({ ...frParams, threshold: Number(e.target.value) })} style={{ width: '100%' }} />
               </label>
             </div>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runFraudAmlLab, runFraudAmlInBrowser, setFrData, frParams, 'fraud')}>
-                {busy ? 'Running QSVM & VQC…' : 'Run Fraud / AML Benchmark'}
-              </button>
-              {renderRunMeta('fraud')}
-            </div>
-          </div>
+            <button type="button" className="lab-btn lab-btn-primary" style={{ width: '100%' }} disabled={busy} onClick={() => execute(runFraudAmlLab, runFraudAmlInBrowser, setFrData, frParams, 'fraud')}>
+              {busy ? 'Running QSVM & VQC…' : 'Run Fraud / AML Benchmark'}
+            </button>
+            {renderRunMeta('fraud')}
+          </aside>
+          <div className="fin-mod-canvas">
           <div className="lab-kpi-grid">
             {frData.models.map((m) => (
               <MetricKpiCard key={m.name} label={`${m.name} ROC-AUC`} value={m.roc_auc.toFixed(3)} subtext={`PR-AUC ${m.pr_auc.toFixed(3)} · F1 ${m.f1.toFixed(2)}`} highlight={m.provenance.includes('QUANTUM') ? 'cyan' : 'emerald'} />
@@ -1266,34 +1264,35 @@ export default function TrackBMarketsTab({ session, onReportData }) {
               </table>
             </div>
           </div>
+          </div>
         </div>
       )}
 
       {/* ──────────────────── MODULE #11: ALGORITHMIC TRADING & EXECUTION ──────────────────── */}
       {moduleId === 'execution' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div className="fin-mod-grid">
+          <aside className="fin-mod-sidebar">
+            <div className="lab-card-header"><span className="lab-card-title">#11 Algo Execution</span><ProvenanceBadge label={exData.data_provenance} /></div>
+            <div style={{ fontSize: '0.63rem', color: '#475569' }}>QAOA vs. TWAP / VWAP / Almgren–Chriss</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Order Shares</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{exParams.total_shares}</strong></span><input className="lab-slider" type="range" min="50" max="500" step="25" value={exParams.total_shares} onChange={(e) => setExParams({ ...exParams, total_shares: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Risk Aversion λ</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{exParams.risk_aversion}</strong></span><input className="lab-slider" type="range" min="0.01" max="0.3" step="0.01" value={exParams.risk_aversion} onChange={(e) => setExParams({ ...exParams, risk_aversion: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Temp Impact η</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{exParams.temp_impact}</strong></span><input className="lab-slider" type="range" min="0.01" max="0.2" step="0.01" value={exParams.temp_impact} onChange={(e) => setExParams({ ...exParams, temp_impact: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Volatility σ</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{(exParams.volatility * 100).toFixed(0)}%</strong></span><input className="lab-slider" type="range" min="0.1" max="0.6" step="0.05" value={exParams.volatility} onChange={(e) => setExParams({ ...exParams, volatility: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+            </div>
+            <QaoaControlsBar value={exParams} onChange={setExParams} />
+            <button type="button" className="lab-btn lab-btn-primary" style={{ width: '100%' }} disabled={busy} onClick={() => execute(runAlgoExecutionLab, runAlgoExecutionInBrowser, setExData, exParams, 'execution')}>
+              {busy ? 'Optimizing…' : 'Optimize Execution Schedule'}
+            </button>
+            {renderRunMeta('execution')}
+          </aside>
+          <div className="fin-mod-canvas">
           <SolverProvenanceBanner
             title="Module #11 · Optimal Execution QUBO Provenance"
             data={exData}
             params={exParams}
             lastRunInfo={lastRunInfo.execution}
           />
-          <div className="lab-card">
-            <div className="lab-card-header"><span className="lab-card-title">#11 Algorithmic Trading &amp; Optimal Execution (QAOA vs. TWAP / VWAP / Almgren–Chriss)</span><ProvenanceBadge label={exData.data_provenance} /></div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px', marginBottom: '10px' }}>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Order Shares: <strong>{exParams.total_shares}</strong><input type="range" min="50" max="500" step="25" value={exParams.total_shares} onChange={(e) => setExParams({ ...exParams, total_shares: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Risk Aversion λ: <strong>{exParams.risk_aversion}</strong><input type="range" min="0.01" max="0.3" step="0.01" value={exParams.risk_aversion} onChange={(e) => setExParams({ ...exParams, risk_aversion: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Temp Impact η: <strong>{exParams.temp_impact}</strong><input type="range" min="0.01" max="0.2" step="0.01" value={exParams.temp_impact} onChange={(e) => setExParams({ ...exParams, temp_impact: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Volatility σ: <strong>{(exParams.volatility * 100).toFixed(0)}%</strong><input type="range" min="0.1" max="0.6" step="0.05" value={exParams.volatility} onChange={(e) => setExParams({ ...exParams, volatility: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-            </div>
-            <QaoaControlsBar value={exParams} onChange={setExParams} />
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runAlgoExecutionLab, runAlgoExecutionInBrowser, setExData, exParams, 'execution')}>
-                {busy ? 'Optimizing…' : 'Optimize Execution Schedule'}
-              </button>
-              {renderRunMeta('execution')}
-            </div>
-          </div>
           <div className="lab-kpi-grid">
             {exData.costs.map((c) => (
               <MetricKpiCard
@@ -1306,16 +1305,16 @@ export default function TrackBMarketsTab({ session, onReportData }) {
             ))}
           </div>
           {exData.qaoa?.optimizer_note && (
-            <div style={{ fontSize: '0.66rem', color: '#fcd34d', background: 'rgba(245,158,11,0.08)', border: '1px solid rgba(245,158,11,0.3)', borderRadius: '5px', padding: '6px 10px' }}>
+            <div style={{ fontSize: '0.66rem', color: '#92400e', background: '#fffbeb', border: '1px solid rgba(245,158,11,0.3)', borderRadius: '5px', padding: '6px 10px' }}>
               {exData.qaoa.optimizer_note}
             </div>
           )}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', gap: '1rem' }}>
             <MultiLineChart title="Trade Slice Schedules Across 5 Execution Slots" subtitle="Hover any time slot to compare TWAP / VWAP / Almgren–Chriss / QAOA shares" badge={exData.quantum_provenance} xLabel="Time Slot" yLabel="Shares Executed" series={[
-              { label: 'TWAP', color: '#60a5fa', dashed: true, points: exData.slices.map((s, i) => ({ x: i + 1, y: s.twap })), dots: true },
+              { label: 'TWAP', color: '#0284c7', dashed: true, points: exData.slices.map((s, i) => ({ x: i + 1, y: s.twap })), dots: true },
               { label: 'VWAP', color: '#f59e0b', dashed: true, points: exData.slices.map((s, i) => ({ x: i + 1, y: s.vwap })), dots: true },
-              { label: 'Almgren-Chriss', color: '#34d399', points: exData.slices.map((s, i) => ({ x: i + 1, y: s.almgren_chriss })), dots: true },
-              { label: 'QAOA Slicer', color: '#22d3ee', points: exData.slices.map((s, i) => ({ x: i + 1, y: s.qaoa })), dots: true },
+              { label: 'Almgren-Chriss', color: '#047857', points: exData.slices.map((s, i) => ({ x: i + 1, y: s.almgren_chriss })), dots: true },
+              { label: 'QAOA Slicer', color: '#1d4ed8', points: exData.slices.map((s, i) => ({ x: i + 1, y: s.qaoa })), dots: true },
             ]} />
             {exData.qaoa?.convergence_trace?.length > 1 ? (
               <MultiLineChart
@@ -1325,7 +1324,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                 xLabel="Iteration"
                 yLabel="Best Cost ⟨H_C⟩"
                 areaFill
-                series={[{ label: 'Best Cost ⟨H_C⟩', color: '#22d3ee', dots: true, points: exData.qaoa.convergence_trace.map((v, i) => ({ x: i + 1, y: v })) }]}
+                series={[{ label: 'Best Cost ⟨H_C⟩', color: '#1d4ed8', dots: true, points: exData.qaoa.convergence_trace.map((v, i) => ({ x: i + 1, y: v })) }]}
               />
             ) : null}
           </div>
@@ -1354,17 +1353,17 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                         <td style={{ fontFamily: 'var(--lab-font-mono)', fontSize: '0.63rem' }}>{s.slices.join(', ')}</td>
                         <td>{s.temp}</td>
                         <td>{s.var_risk}</td>
-                        <td style={{ color: '#22d3ee', fontWeight: 700 }}>{s.total}</td>
+                        <td style={{ color: '#1d4ed8', fontWeight: 700 }}>{s.total}</td>
                         <td>{(s.probability * 100).toFixed(1)}%</td>
                         <td style={{ color: s.is_optimal ? '#34d399' : '#94a3b8', fontWeight: 700 }}>{s.is_optimal ? 'YES' : '—'}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
-                <div style={{ marginTop: '8px', display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.64rem', fontFamily: 'var(--lab-font-mono)', color: '#cbd5e1', background: 'rgba(15,23,42,0.65)', padding: '6px 9px', borderRadius: '4px' }}>
+                <div style={{ marginTop: '8px', display: 'flex', gap: '8px', flexWrap: 'wrap', fontSize: '0.64rem', fontFamily: 'var(--lab-font-mono)', color: '#334155', background: 'rgba(15,23,42,0.65)', padding: '6px 9px', borderRadius: '4px' }}>
                   <span><strong>γ:</strong> [{(exData.qaoa?.gammas || []).map((v) => Number(v).toFixed(3)).join(', ')}]</span>
                   <span><strong>β:</strong> [{(exData.qaoa?.betas || []).map((v) => Number(v).toFixed(3)).join(', ')}]</span>
-                  {exData.qaoa?.energy_scale !== undefined && <span style={{ color: '#94a3b8' }}>scale: {exData.qaoa.energy_scale}</span>}
+                  {exData.qaoa?.energy_scale !== undefined && <span style={{ color: '#475569' }}>scale: {exData.qaoa.energy_scale}</span>}
                 </div>
               </div>
             </div>
@@ -1379,40 +1378,42 @@ export default function TrackBMarketsTab({ session, onReportData }) {
             />
           )}
           <QuboProblemInspector data={exData} moduleId="execution" defaultOpen />
+          </div>
         </div>
       )}
 
       {/* ──────────────────── MODULE #12: FORECASTING & MARKET REGIMES ──────────────────── */}
       {moduleId === 'forecasting' && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+        <div className="fin-mod-grid">
+          <aside className="fin-mod-sidebar">
+            <div className="lab-card-header"><span className="lab-card-title">#12 Forecasting &amp; Regimes</span><ProvenanceBadge label={fcData.data_provenance} /></div>
+            <div style={{ fontSize: '0.63rem', color: '#475569' }}>QUBO FS + 3Q qGAN Stress</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '9px' }}>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Select k Features</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{fcParams.k_features}</strong></span><input className="lab-slider" type="range" min="1" max="5" step="1" value={fcParams.k_features} onChange={(e) => setFcParams({ ...fcParams, k_features: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+              <label style={{ fontSize: '0.66rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px' }}><span style={{ display: 'flex', justifyContent: 'space-between' }}><span>Redundancy Weight</span><strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{fcParams.redundancy_w.toFixed(1)}</strong></span><input className="lab-slider" type="range" min="0" max="1.5" step="0.1" value={fcParams.redundancy_w} onChange={(e) => setFcParams({ ...fcParams, redundancy_w: Number(e.target.value) })} style={{ width: '100%' }} /></label>
+            </div>
+            <button type="button" className="lab-btn lab-btn-primary" style={{ width: '100%' }} disabled={busy} onClick={() => execute(runForecastingRegimesLab, runForecastingRegimesInBrowser, setFcData, fcParams, 'forecasting')}>
+              {busy ? 'Running…' : 'Run Feature Selection & qGAN Stress'}
+            </button>
+            {renderRunMeta('forecasting')}
+          </aside>
+          <div className="fin-mod-canvas">
           <SolverProvenanceBanner
             title="Module #12 · Forecasting & Market Regimes Provenance"
             data={fcData}
             params={fcParams}
             lastRunInfo={lastRunInfo.forecasting}
           />
-          <div className="lab-card">
-            <div className="lab-card-header"><span className="lab-card-title">#12 Financial Forecasting &amp; Market Regime Detection (QUBO FS + 3Q qGAN Stress)</span><ProvenanceBadge label={fcData.data_provenance} /></div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px', marginBottom: '10px' }}>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Select k Features: <strong>{fcParams.k_features}</strong><input type="range" min="1" max="5" step="1" value={fcParams.k_features} onChange={(e) => setFcParams({ ...fcParams, k_features: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-              <label style={{ fontSize: '0.66rem', color: '#94a3b8' }}>Redundancy Weight: <strong>{fcParams.redundancy_w.toFixed(1)}</strong><input type="range" min="0" max="1.5" step="0.1" value={fcParams.redundancy_w} onChange={(e) => setFcParams({ ...fcParams, redundancy_w: Number(e.target.value) })} style={{ width: '100%' }} /></label>
-            </div>
-            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-              <button type="button" className="lab-btn lab-btn-primary" disabled={busy} onClick={() => execute(runForecastingRegimesLab, runForecastingRegimesInBrowser, setFcData, fcParams, 'forecasting')}>
-                {busy ? 'Running…' : 'Run Feature Selection & qGAN Stress'}
-              </button>
-              {renderRunMeta('forecasting')}
-            </div>
-          </div>
           <div className="lab-kpi-grid">
             <MetricKpiCard label="QUBO Selected Indicators" value={fcData.qubo_selected.join(', ')} subtext={`MI - λ·Red Score: ${fcData.qubo_score}`} highlight="cyan" />
             <MetricKpiCard label="Classical Top-k MI" value={fcData.classical_mi_selected.join(', ')} subtext="Ignores correlation redundancy" highlight="amber" />
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: '1rem' }}>
-            <BarDistributionChart title="3-Qubit Trained qGAN Synthetic Distribution (Qiskit 10)" badge={fcData.quantum_provenance} xLabel="Return Bin" yLabel="Probability" primaryLabel="qGAN Prob" bars={fcData.qgan_distribution.map((d) => ({ label: `B${d.bin}`, value: d.qgan_prob, color: '#22d3ee' }))} />
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '12px' }}>
+            <BarDistributionChart title="3-Qubit Trained qGAN Synthetic Distribution (Qiskit 10)" badge={fcData.quantum_provenance} xLabel="Return Bin" yLabel="Probability" primaryLabel="qGAN Prob" bars={fcData.qgan_distribution.map((d) => ({ label: `B${d.bin}`, value: d.qgan_prob, color: '#1d4ed8' }))} />
             <MultiLineChart title="Market Regime Return Timeline (Calm vs. Stress)" badge={fcData.data_provenance} xLabel="Period" yLabel="Return (%)" refLines={[{ y: 0, label: '0%', color: '#64748b' }]} series={[{ label: 'Return %', color: '#f59e0b', points: fcData.regime_timeline.map((r) => ({ x: r.t, y: r.ret_pct })), dots: true }]} />
           </div>
           <GenerativeBenchmarkPanel fcData={fcData} />
+          </div>
         </div>
       )}
     </div>

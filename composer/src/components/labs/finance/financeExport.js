@@ -1,39 +1,39 @@
 // ---------------------------------------------------------------------------
-// Strict Theme Tokens (Absolute Black / Ocean Blue / Cyan / Brushed Silver)
+// Chemistry-Lab-Matched Light Theme Tokens (#ffffff / #f8fafc / #1d4ed8)
 // ZERO PURPLE / VIOLET ACCENTS
 // ---------------------------------------------------------------------------
 
 export const FINANCE_THEME = {
-  bgBlack: '#000000',
-  bgCard: '#080a0f',
-  bgCardElevated: '#0c1018',
-  bgPlot: '#05070b',
-  border: 'rgba(148, 163, 184, 0.22)',
-  borderStrong: 'rgba(148, 163, 184, 0.36)',
-  borderCyan: 'rgba(34, 211, 238, 0.42)',
-  silver: '#e2e8f0',
-  silverMid: '#cbd5e1',
-  silverMuted: '#94a3b8',
+  bgBlack: '#ffffff',
+  bgCard: '#ffffff',
+  bgCardElevated: '#f8fafc',
+  bgPlot: '#f8fafc',
+  border: '#d8e0ea',
+  borderStrong: '#b8c4d4',
+  borderCyan: '#93c5fd',
+  silver: '#0f172a',
+  silverMid: '#1e293b',
+  silverMuted: '#475569',
   silverDim: '#64748b',
-  cyan: '#22d3ee',
-  cyanLight: '#67e8f9',
+  cyan: '#1d4ed8',
+  cyanLight: '#0369a1',
   ocean: '#0284c7',
-  oceanBright: '#38bdf8',
-  oceanDeep: '#0c4a6e',
-  oceanMid: '#0369a1',
-  emerald: '#34d399',
-  amber: '#fbbf24',
-  red: '#f87171',
+  oceanBright: '#0369a1',
+  oceanDeep: '#eff6ff',
+  oceanMid: '#1e40af',
+  emerald: '#047857',
+  amber: '#b45309',
+  red: '#b91c1c',
   fontMono: "var(--lab-font-mono, 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace)",
 };
 
 export const FINANCE_SERIES_PALETTE = [
-  '#22d3ee', // electric cyan
-  '#38bdf8', // bright ocean blue
-  '#cbd5e1', // brushed silver
-  '#0284c7', // dark ocean blue
-  '#34d399', // emerald
-  '#fbbf24', // amber
+  '#1d4ed8', // royal blue (Chem Lab primary)
+  '#0369a1', // deep sky blue
+  '#475569', // slate-600
+  '#0284c7', // ocean blue
+  '#047857', // emerald-700
+  '#b45309', // amber-700
 ];
 
 // ---------------------------------------------------------------------------

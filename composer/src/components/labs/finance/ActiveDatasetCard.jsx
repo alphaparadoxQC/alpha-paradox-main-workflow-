@@ -20,19 +20,19 @@ export default function ActiveDatasetCard({
 
   const cellColor = (v) => {
     const c = Math.max(-1, Math.min(1, Number(v) || 0));
-    if (c >= 0.7) return 'rgba(34, 211, 238, 0.42)';
-    if (c >= 0.3) return 'rgba(2, 132, 199, 0.32)';
-    if (c <= -0.15) return 'rgba(16, 185, 129, 0.28)';
-    return 'rgba(148, 163, 184, 0.12)';
+    if (c >= 0.7) return '#bfdbfe';
+    if (c >= 0.3) return '#e0f2fe';
+    if (c <= -0.15) return '#d1fae5';
+    return '#f1f5f9';
   };
 
   return (
     <div
       style={{
-        background: 'linear-gradient(180deg, #06101b 0%, #05080f 100%)',
-        border: '1px solid rgba(34, 211, 238, 0.42)',
-        borderLeft: '3px solid #22d3ee',
-        borderRadius: '7px',
+        background: '#eff6ff',
+        border: '1px solid #93c5fd',
+        borderLeft: '3px solid #1d4ed8',
+        borderRadius: '5px',
         padding: '10px 13px',
         display: 'flex',
         flexDirection: 'column',
@@ -49,18 +49,18 @@ export default function ActiveDatasetCard({
               fontSize: '0.57rem',
               fontWeight: 700,
               fontFamily: FINANCE_THEME.fontMono,
-              background: 'rgba(34, 211, 238, 0.15)',
-              border: '1px solid rgba(34, 211, 238, 0.5)',
-              color: FINANCE_THEME.cyanLight,
+              background: '#ffffff',
+              border: '1px solid #93c5fd',
+              color: '#1d4ed8',
               whiteSpace: 'nowrap',
             }}
           >
             CUSTOM DATASET ACTIVE
           </span>
-          <strong style={{ fontSize: '0.78rem', color: '#f8fafc', fontFamily: FINANCE_THEME.fontMono }}>
+          <strong style={{ fontSize: '0.78rem', color: '#0f172a', fontFamily: FINANCE_THEME.fontMono }}>
             {source.fileName || source.name}
           </strong>
-          <span style={{ fontSize: '0.60rem', fontFamily: FINANCE_THEME.fontMono, color: FINANCE_THEME.silverMuted }}>
+          <span style={{ fontSize: '0.60rem', fontFamily: FINANCE_THEME.fontMono, color: '#475569' }}>
             #{source.hash}
           </span>
         </div>
@@ -74,9 +74,9 @@ export default function ActiveDatasetCard({
               fontSize: '0.61rem',
               fontWeight: 600,
               fontFamily: FINANCE_THEME.fontMono,
-              color: schemaOpen ? FINANCE_THEME.cyanLight : FINANCE_THEME.silverMid,
-              background: schemaOpen ? 'rgba(12, 74, 110, 0.38)' : '#04060a',
-              border: `1px solid ${schemaOpen ? FINANCE_THEME.cyan : FINANCE_THEME.borderStrong}`,
+              color: schemaOpen ? '#1d4ed8' : '#334155',
+              background: schemaOpen ? '#dbeafe' : '#ffffff',
+              border: `1px solid ${schemaOpen ? '#1d4ed8' : '#cbd5e1'}`,
               borderRadius: '4px',
               cursor: 'pointer',
               whiteSpace: 'nowrap',
@@ -92,9 +92,9 @@ export default function ActiveDatasetCard({
               fontSize: '0.61rem',
               fontWeight: 700,
               fontFamily: FINANCE_THEME.fontMono,
-              color: '#fca5a5',
-              background: 'rgba(239, 68, 68, 0.12)',
-              border: '1px solid rgba(248, 113, 113, 0.45)',
+              color: '#b91c1c',
+              background: '#fef2f2',
+              border: '1px solid #fecaca',
               borderRadius: '4px',
               cursor: 'pointer',
               whiteSpace: 'nowrap',
@@ -116,9 +116,9 @@ export default function ActiveDatasetCard({
           <div
             key={item.k}
             style={{
-              background: '#030509',
-              border: `1px solid ${FINANCE_THEME.border}`,
-              borderRadius: '5px',
+              background: '#ffffff',
+              border: '1px solid #d8e0ea',
+              borderRadius: '4px',
               padding: '6px 9px',
               minWidth: 0,
             }}
@@ -170,9 +170,9 @@ export default function ActiveDatasetCard({
                     fontWeight: 700,
                     cursor: disabled ? 'not-allowed' : 'pointer',
                     opacity: disabled ? 0.45 : 1,
-                    background: active ? 'rgba(34, 211, 238, 0.2)' : '#04060a',
-                    border: `1px solid ${active ? FINANCE_THEME.cyan : FINANCE_THEME.border}`,
-                    color: active ? '#f8fafc' : FINANCE_THEME.silverMuted,
+                    background: active ? '#eff6ff' : '#ffffff',
+                    border: `1px solid ${active ? '#1d4ed8' : '#cbd5e1'}`,
+                    color: active ? '#1d4ed8' : '#475569',
                   }}
                 >
                   {active ? '✓ ' : ''}{a.id}
@@ -187,9 +187,9 @@ export default function ActiveDatasetCard({
       {schemaOpen && (
         <div
           style={{
-            background: '#030509',
-            border: `1px solid ${FINANCE_THEME.border}`,
-            borderRadius: '6px',
+            background: '#ffffff',
+            border: '1px solid #d8e0ea',
+            borderRadius: '5px',
             padding: '10px 12px',
             display: 'flex',
             flexDirection: 'column',
@@ -197,12 +197,12 @@ export default function ActiveDatasetCard({
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-            <div style={{ fontSize: '0.64rem', color: FINANCE_THEME.silverMid, fontFamily: FINANCE_THEME.fontMono }}>
+            <div style={{ fontSize: '0.64rem', color: '#334155', fontFamily: FINANCE_THEME.fontMono }}>
               Missing values: <strong>{source.filledCells}</strong> forward-filled · <strong>{source.droppedRows}</strong> row(s) dropped · Freq: <strong>{source.annFactor === 12 ? 'Monthly' : source.annFactor === 52 ? 'Weekly' : 'Daily'} (×{source.annFactor})</strong>
             </div>
             {onChangeMissingStrategy && (
               <div style={{ display: 'flex', gap: '5px', alignItems: 'center', fontSize: '0.60rem', fontFamily: FINANCE_THEME.fontMono }}>
-                <span style={{ color: FINANCE_THEME.silverDim }}>Missing Strategy:</span>
+                <span style={{ color: '#64748b' }}>Missing Strategy:</span>
                 {['ffill', 'drop'].map((strat) => (
                   <button
                     key={strat}
@@ -213,9 +213,9 @@ export default function ActiveDatasetCard({
                       borderRadius: '3px',
                       fontWeight: 700,
                       cursor: 'pointer',
-                      background: source.missingStrategy === strat ? 'rgba(34, 211, 238, 0.2)' : '#080c14',
-                      border: `1px solid ${source.missingStrategy === strat ? FINANCE_THEME.cyan : FINANCE_THEME.border}`,
-                      color: source.missingStrategy === strat ? '#f8fafc' : FINANCE_THEME.silverMuted,
+                      background: source.missingStrategy === strat ? '#eff6ff' : '#ffffff',
+                      border: `1px solid ${source.missingStrategy === strat ? '#1d4ed8' : '#cbd5e1'}`,
+                      color: source.missingStrategy === strat ? '#1d4ed8' : '#475569',
                     }}
                   >
                     {strat === 'ffill' ? 'Forward-Fill' : 'Drop Rows'}
@@ -291,7 +291,7 @@ export default function ActiveDatasetCard({
                             borderRadius: '3px',
                             textAlign: 'center',
                             background: cellColor(v),
-                            color: '#f8fafc',
+                            color: '#0f172a',
                             minWidth: '46px',
                           }}
                         >

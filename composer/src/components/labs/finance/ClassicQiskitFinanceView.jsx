@@ -387,8 +387,8 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
     }
   ];
 
-  return (
- <div className="lab-page-container">
+  const content = (
+ <>
  {!embedded && (
  <LabHeader
         domain="Quantitative Finance"
@@ -401,21 +401,21 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  )}
 
 {embedded && (
-  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', padding: '8px 12px', marginBottom: '10px', background: '#0a0d12', border: '1px solid #1e2633', borderRadius: '6px' }}>
-    <div style={{ fontSize: '0.73rem', color: '#e2e8f0', fontWeight: 700 }}>
+  <div className="fin-embedded-classic-bar" style={{ marginBottom: '12px' }}>
+    <div style={{ fontSize: '0.73rem', color: '#0f172a', fontWeight: 700 }}>
       Preserved Classic Qiskit Finance Studio — Pillar A (Portfolio), Mode B (QAE Options, Greeks, Credit Risk &amp; Exotics), Mode C (MLQAE Risk)
     </div>
     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center', fontSize: '0.60rem', fontFamily: 'var(--lab-font-mono)' }}>
-      <span style={{ padding: '2px 7px', borderRadius: '10px', background: 'rgba(59,130,246,0.14)', border: '1px solid rgba(59,130,246,0.42)', color: '#93c5fd', fontWeight: 700 }}>CLASSICAL</span>
-      <span style={{ padding: '2px 7px', borderRadius: '10px', background: 'rgba(34,211,238,0.14)', border: '1px solid rgba(34,211,238,0.45)', color: '#67e8f9', fontWeight: 700 }}>QUANTUM (SIMULATED) · Statevector / Shot-based</span>
-      <span style={{ padding: '2px 7px', borderRadius: '10px', background: 'rgba(245,158,11,0.14)', border: '1px solid rgba(245,158,11,0.45)', color: '#fbbf24', fontWeight: 700 }}>BROWSER FALLBACK (OFFLINE)</span>
+      <span style={{ padding: '2px 7px', borderRadius: '10px', background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', fontWeight: 700 }}>CLASSICAL</span>
+      <span style={{ padding: '2px 7px', borderRadius: '10px', background: '#eff6ff', border: '1px solid #93c5fd', color: '#1d4ed8', fontWeight: 700 }}>QUANTUM (SIMULATED) · Statevector / Shot-based</span>
+      <span style={{ padding: '2px 7px', borderRadius: '10px', background: '#fffbeb', border: '1px solid #fcd34d', color: '#b45309', fontWeight: 700 }}>BROWSER FALLBACK (OFFLINE)</span>
       <button type="button" className="lab-btn lab-btn-secondary" style={{ fontSize: '0.64rem', padding: '4px 10px' }} onClick={() => setDrawerOpen((v) => !v)}>
         {drawerOpen ? 'Hide Classic Guide' : 'Classic Guided Lab'}
       </button>
     </div>
   </div>
 )}
- <div className={`lab-workbench ${drawerOpen ? 'drawer-open': ''}`}>
+ <div className={`lab-workbench ${embedded ? 'fin-classic-workbench' : ''} ${drawerOpen ? 'drawer-open': ''}`}>
         {/* Left Config Panel */}
  <aside className="lab-config-panel">
  <div>
@@ -481,9 +481,9 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
        fontWeight: 700,
        fontFamily: 'var(--lab-font-mono)',
        cursor: 'pointer',
-       color: '#67e8f9',
-       background: 'rgba(12, 74, 110, 0.25)',
-       border: '1px solid rgba(56, 189, 248, 0.42)',
+       color: '#1d4ed8',
+       background: '#eff6ff',
+       border: '1px solid #93c5fd',
      }}
    >
      Upload CSV / JSON
@@ -500,9 +500,9 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
          fontWeight: 700,
          fontFamily: 'var(--lab-font-mono)',
          cursor: 'pointer',
-         color: '#fca5a5',
-         background: 'rgba(239, 68, 68, 0.12)',
-         border: '1px solid rgba(248, 113, 113, 0.42)',
+         color: '#b91c1c',
+         background: '#fef2f2',
+         border: '1px solid #fecaca',
        }}
      >
        Reset
@@ -510,7 +510,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
    )}
  </div>
  {uploadError && (
-   <div style={{ fontSize: '0.64rem', color: '#fbbf24', marginBottom: '6px' }}>{uploadError}</div>
+   <div style={{ fontSize: '0.64rem', color: '#b45309', marginBottom: '6px' }}>{uploadError}</div>
  )}
  <div style={{ fontSize: '0.68rem', color: 'var(--lab-text-muted)'}}>
                   {currentDataset.description}
@@ -536,8 +536,8 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                           justifyContent: 'space-between',
                           gap: '6px',
                           padding: '5px 8px',
-                          background: isSelected ? 'rgba(12, 74, 110, 0.22)': 'var(--lab-bg-input)',
-                          border: `1px solid ${isSelected ? '#22d3ee': 'var(--lab-border)'}`,
+                          background: isSelected ? '#eff6ff': 'var(--lab-bg-input)',
+                          border: `1px solid ${isSelected ? '#1d4ed8': 'var(--lab-border)'}`,
                           borderRadius: '4px',
                           cursor: 'pointer',
                           fontSize: '0.70rem'
@@ -545,7 +545,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                       >
  <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
    <div style={{ display: 'flex', alignItems: 'center', gap: '5px', flexWrap: 'wrap' }}>
-     <span style={{ fontWeight: '700', color: isSelected ? '#67e8f9': 'var(--lab-text-primary)', fontFamily: 'var(--lab-font-mono)' }}>
+     <span style={{ fontWeight: '700', color: isSelected ? '#1d4ed8': 'var(--lab-text-primary)', fontFamily: 'var(--lab-font-mono)' }}>
        {asset.id}
      </span>
      <AssetClassBadge asset={asset} />
@@ -874,7 +874,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  </div>
 
               {/* Sub-Tabs Navigation */}
- <div style={{ display: 'flex', gap: '8px', marginBottom: '1.25rem', borderBottom: '1px solid var(--lab-border)', paddingBottom: '8px'}}>
+ <div className="fin-subtabs">
  <button
                   className={`lab-toggle-btn ${portfolioSubTab === 'overview'? 'active': ''}`}
                   onClick={() =>setPortfolioSubTab('overview')}
@@ -909,7 +909,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
 
               {/* Sub-Tab 1: Overview (Frontier & Allocation) */}
               {portfolioSubTab === 'overview'&& (
- <div style={{ display: 'grid', gridTemplateColumns: '1.3fr 1fr', gap: '1.25rem'}}>
+ <div className="fin-classic-split-grid">
                   {/* Markowitz Efficient Frontier Plot */}
                   <div className="lab-card" style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                     <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '8px' }}>
@@ -918,9 +918,9 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                         <span style={{
                           fontSize: '0.66rem',
                           fontFamily: 'var(--lab-font-mono)',
-                          color: '#f4f4f5',
-                          background: 'rgba(255, 255, 255, 0.06)',
-                          border: '1px solid rgba(255, 255, 255, 0.22)',
+                          color: '#0f172a',
+                          background: '#eff6ff',
+                          border: '1px solid #93c5fd',
                           borderRadius: '4px',
                           padding: '1px 6px'
                         }}>
@@ -950,7 +950,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                     <div
                       ref={frontierContainerRef}
                       style={{
-                        background: '#000000',
+                        background: '#f8fafc',
                         border: '1px solid rgba(148, 163, 184, 0.12)',
                         borderRadius: '6px',
                         position: 'relative',
@@ -1040,12 +1040,12 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
 
                         // Build inspectable targets list for crosshair hover tooltip
                         const inspectablePts = [
-                          ...(frontierData.scatterPoints || []).map(p => ({ ...p, kind: 'Feasible Portfolio', color: '#38bdf8' })),
-                          ...curvePts.map(p => ({ ...p, kind: 'Efficient Frontier', color: '#00E5FF' })),
-                          ...(showAssetNodes ? (frontierData.assetPoints || []).map(p => ({ ...p, kind: `Asset (${p.id})`, color: '#94a3b8' })) : []),
+                          ...(frontierData.scatterPoints || []).map(p => ({ ...p, kind: 'Feasible Portfolio', color: '#0369a1' })),
+                          ...curvePts.map(p => ({ ...p, kind: 'Efficient Frontier', color: '#1d4ed8' })),
+                          ...(showAssetNodes ? (frontierData.assetPoints || []).map(p => ({ ...p, kind: `Asset (${p.id})`, color: '#475569' })) : []),
                           ...(frontierData.tangencyPoint ? [{ ...frontierData.tangencyPoint, kind: 'Max-Sharpe Tangency', color: '#f59e0b' }] : []),
-                          ...(frontierData.gmvPoint ? [{ ...frontierData.gmvPoint, kind: 'Min-Variance (GMV)', color: '#60a5fa' }] : []),
-                          ...(Number.isFinite(exactVol) ? [{ volatility: exactVol, expectedReturn: exactRet, sharpeRatio: exactSharpe, kind: 'Classical Exact Optimum', color: '#cbd5e1' }] : []),
+                          ...(frontierData.gmvPoint ? [{ ...frontierData.gmvPoint, kind: 'Min-Variance (GMV)', color: '#0284c7' }] : []),
+                          ...(Number.isFinite(exactVol) ? [{ volatility: exactVol, expectedReturn: exactRet, sharpeRatio: exactSharpe, kind: 'Classical Exact Optimum', color: '#334155' }] : []),
                           { volatility: portfolioResult.volatility, expectedReturn: portfolioResult.expectedReturn, sharpeRatio: portfolioResult.sharpeRatio, kind: 'QAOA Discrete Solution', color: '#10b981' }
                         ];
 
@@ -1185,8 +1185,8 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                               {/* Smooth Continuous Markowitz Efficient Frontier */}
                               {frontierPathD && (
                                 <>
-                                  <path d={frontierPathD} fill="none" stroke="rgba(0, 229, 255, 0.25)" strokeWidth="5.5" strokeLinecap="round" />
-                                  <path d={frontierPathD} fill="none" stroke="#00E5FF" strokeWidth="2.4" strokeLinecap="round" />
+                                  <path d={frontierPathD} fill="none" stroke="rgba(29, 78, 216, 0.2)" strokeWidth="5.5" strokeLinecap="round" />
+                                  <path d={frontierPathD} fill="none" stroke="#1d4ed8" strokeWidth="2.4" strokeLinecap="round" />
                                 </>
                               )}
 
@@ -1203,7 +1203,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                                       width="6"
                                       height="6"
                                       transform={`rotate(45 ${ax} ${ay})`}
-                                      fill="#0f172a"
+                                      fill="#ffffff"
                                       stroke="#94a3b8"
                                       strokeWidth="1.4"
                                     />
@@ -1227,8 +1227,8 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                                   cx={toX(frontierData.gmvPoint.volatility)}
                                   cy={toY(frontierData.gmvPoint.expectedReturn)}
                                   r="4.2"
-                                  fill="#60a5fa"
-                                  stroke="#0f172a"
+                                  fill="#0284c7"
+                                  stroke="#ffffff"
                                   strokeWidth="1.5"
                                 />
                               )}
@@ -1263,7 +1263,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                                   width="8"
                                   height="8"
                                   rx="1.5"
-                                  fill="#cbd5e1"
+                                  fill="#334155"
                                   stroke="#ffffff"
                                   strokeWidth="1.4"
                                 />
@@ -1278,7 +1278,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                                     width="122"
                                     height="19"
                                     rx="4"
-                                    fill="rgba(0, 0, 0, 0.92)"
+                                    fill="#ffffff"
                                     stroke="rgba(16, 185, 129, 0.55)"
                                     strokeWidth="1"
                                   />
@@ -1286,7 +1286,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                                     x="61"
                                     y="12.5"
                                     textAnchor="middle"
-                                    fill="#34d399"
+                                    fill="#047857"
                                     fontSize="9.5"
                                     fontWeight="600"
                                     fontFamily="JetBrains Mono, monospace"
@@ -1316,14 +1316,14 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                           top: '10px',
                           left: '58px',
                           pointerEvents: 'none',
-                          background: 'rgba(0, 0, 0, 0.94)',
+                          background: 'rgba(255, 255, 255, 0.98)',
                           border: `1px solid ${hoveredFrontierPt.color || 'rgba(0, 229, 255, 0.4)'}`,
                           borderRadius: '6px',
                           padding: '6px 10px',
                           fontSize: '0.68rem',
                           fontFamily: 'var(--lab-font-mono)',
-                          color: '#e2e8f0',
-                          boxShadow: '0 6px 18px rgba(0, 0, 0, 0.55)'
+                          color: '#0f172a',
+                          boxShadow: '0 6px 18px rgba(15, 23, 42, 0.14)'
                         }}>
                           <div style={{ color: hoveredFrontierPt.color, fontWeight: 700, marginBottom: '2px' }}>
                             {hoveredFrontierPt.kind}
@@ -1352,10 +1352,10 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                         <span style={{ width: '7px', height: '7px', borderRadius: '50%', background: '#22d3ee', display: 'inline-block' }} />
                         Feasible Cloud
                       </span>
-                      <span style={{ color: '#00E5FF' }}>― Efficient Frontier</span>
+                      <span style={{ color: '#1d4ed8' }}>― Efficient Frontier</span>
                       {showCalLine && <span style={{ color: '#f59e0b' }}>┄ CAL / Max-Sharpe</span>}
-                      <span style={{ color: '#60a5fa' }}>● GMV</span>
-                      <span style={{ color: '#cbd5e1' }}>■ Classical Exact</span>
+                      <span style={{ color: '#0284c7' }}>● GMV</span>
+                      <span style={{ color: '#334155' }}>■ Classical Exact</span>
                       <span style={{ color: 'var(--lab-emerald)' }}>● QAOA Discrete</span>
                     </div>
                   </div>
@@ -1395,8 +1395,8 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
        fontSize: '0.59rem',
        fontWeight: 600,
        fontFamily: 'var(--lab-font-mono)',
-       color: '#cbd5e1',
-       background: '#05070b',
+       color: '#334155',
+       background: '#ffffff',
        border: '1px solid rgba(148,163,184,0.3)',
        borderRadius: '4px',
        cursor: 'pointer',
@@ -1424,7 +1424,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
                         >
  <div style={{ minWidth: 0 }}>
  <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-   <span style={{ fontWeight: '700', color: '#22d3ee', fontSize: '0.78rem', fontFamily: 'var(--lab-font-mono)' }}>
+   <span style={{ fontWeight: '700', color: '#1d4ed8', fontSize: '0.78rem', fontFamily: 'var(--lab-font-mono)' }}>
      {asset.id}
    </span>
    <AssetClassBadge asset={asset} />
@@ -1561,7 +1561,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
 
               {/* Sub-Tab 3: QUBO & Ising Hamiltonian */}
               {portfolioSubTab === 'ising'&& (
- <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '1.25rem'}}>
+ <div className="fin-classic-split-grid">
                   {/* Pauli-Z Cost Hamiltonian Table */}
  <div className="lab-card">
  <div className="lab-card-header" style={{ flexWrap: 'wrap', gap: '6px' }}>
@@ -1585,7 +1585,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  <tbody>
                           {isingData.pauliStrings.map((term) =>(
  <tr key={term.pauli}>
- <td style={{ fontFamily: 'var(--lab-font-mono)', color: term.pauli.includes('Z', 2) ? '#38bdf8' : '#22d3ee', fontWeight: '600'}}>
+ <td style={{ fontFamily: 'var(--lab-font-mono)', color: term.pauli.includes('Z', 2) ? '#0369a1' : '#1d4ed8', fontWeight: '600'}}>
                                 {term.pauli}
  </td>
  <td style={{ fontFamily: 'var(--lab-font-mono)'}}>
@@ -1768,7 +1768,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  </div>
 
               {/* Payoff Histogram & QAE Convergence Log-Log Chart Grid */}
- <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1.25rem'}}>
+ <div className="fin-classic-even-grid">
                 {/* Payoff Distribution Histogram */}
  <div className="lab-card">
  <div className="lab-card-header">
@@ -1780,7 +1780,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  </span>
  </div>
 
- <div style={{ display: 'flex', alignItems: 'flex-end', gap: '4px', height: '170px', background: '#000000', padding: '10px', borderRadius: '4px'}}>
+ <div style={{ display: 'flex', alignItems: 'flex-end', gap: '4px', height: '170px', background: '#f8fafc', padding: '10px', borderRadius: '4px'}}>
                     {optionsData.histogram.map((bin, idx) =>(
  <div
                         key={idx}
@@ -1843,7 +1843,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  </div>
 
               {/* Quantum Greeks & Credit Risk Simulation Grid */}
- <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.2fr', gap: '1.25rem', marginTop: '1.25rem'}}>
+ <div className="fin-classic-split-grid">
                 {/* Quantum Greeks Card */}
  <div className="lab-card">
  <div className="lab-card-header">
@@ -1953,7 +1953,7 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
  </div>
 
               {/* Grover Powers & Likelihood Maximization Grid */}
- <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '1.25rem'}}>
+ <div className="fin-classic-split-grid">
                 {/* Grover Powers Table */}
  <div className="lab-card">
  <div className="lab-card-header">
@@ -2066,6 +2066,12 @@ export default function ClassicQiskitFinanceView({ session, embedded = true }) {
       )}
 
  {!embedded && <UnifiedNavbar session={session} />}
- </div>
+ </>
+  );
+
+  return embedded ? (
+    <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>{content}</div>
+  ) : (
+    <div className="lab-page-container finance-ide-root">{content}</div>
   );
 }

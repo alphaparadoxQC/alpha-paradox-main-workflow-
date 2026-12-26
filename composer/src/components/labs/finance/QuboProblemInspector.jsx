@@ -92,10 +92,11 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
   return (
     <div
       style={{
-        background: FINANCE_THEME.bgCard,
-        border: `1px solid ${hasWarnings ? 'rgba(245, 158, 11, 0.42)' : FINANCE_THEME.borderStrong}`,
-        borderRadius: '8px',
+        background: '#ffffff',
+        border: `1px solid ${hasWarnings ? '#fcd34d' : '#d8e0ea'}`,
+        borderRadius: '5px',
         overflow: 'hidden',
+        boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
       }}
     >
       {/* Collapsible Drawer Header */}
@@ -104,9 +105,9 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
         onClick={() => setOpen((v) => !v)}
         style={{
           width: '100%',
-          background: 'linear-gradient(90deg, #05080e 0%, #09101a 100%)',
+          background: '#f8fafc',
           border: 'none',
-          borderBottom: open ? `1px solid ${FINANCE_THEME.border}` : 'none',
+          borderBottom: open ? '1px solid #d8e0ea' : 'none',
           padding: '10px 14px',
           display: 'flex',
           justifyContent: 'space-between',
@@ -159,9 +160,9 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
               fontWeight: 700,
               padding: '2px 8px',
               borderRadius: '10px',
-              background: hasWarnings ? 'rgba(245, 158, 11, 0.14)' : 'rgba(16, 185, 129, 0.14)',
-              border: `1px solid ${hasWarnings ? 'rgba(245, 158, 11, 0.45)' : 'rgba(16, 185, 129, 0.45)'}`,
-              color: hasWarnings ? FINANCE_THEME.amber : FINANCE_THEME.emerald,
+              background: hasWarnings ? '#fffbeb' : '#ecfdf5',
+              border: `1px solid ${hasWarnings ? '#fcd34d' : '#a7f3d0'}`,
+              color: hasWarnings ? '#b45309' : '#047857',
             }}
           >
             {hasWarnings ? `⚠ ${warnings.length} Infeasible Sample${warnings.length > 1 ? 's' : ''}` : '✓ No Warnings'}
@@ -178,23 +179,23 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
           {hasWarnings && (
             <div
               style={{
-                background: 'rgba(245, 158, 11, 0.09)',
-                border: '1px solid rgba(245, 158, 11, 0.42)',
-                borderLeft: `3px solid ${FINANCE_THEME.amber}`,
-                borderRadius: '6px',
+                background: '#fffbeb',
+                border: '1px solid #fcd34d',
+                borderLeft: '3px solid #b45309',
+                borderRadius: '5px',
                 padding: '8px 12px',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '4px',
               }}
             >
-              <div style={{ fontSize: '0.68rem', fontWeight: 700, color: FINANCE_THEME.amber }}>
+              <div style={{ fontSize: '0.68rem', fontWeight: 700, color: '#b45309' }}>
                 ⚠ Constraint Violation Warning — {warnings.length} sampled candidate bitstring(s) violated hard problem constraints
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.61rem', fontFamily: FINANCE_THEME.fontMono, color: FINANCE_THEME.silverMid }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', fontSize: '0.61rem', fontFamily: FINANCE_THEME.fontMono, color: '#334155' }}>
                 {warnings.slice(0, 4).map((w) => (
                   <div key={w.bitstring}>
-                    <span style={{ color: '#f87171' }}>[{w.bitstring}]</span> ({w.occurrences} occ · E={w.energy.toFixed(2)}): {w.reason}
+                    <span style={{ color: '#b91c1c', fontWeight: 700 }}>[{w.bitstring}]</span> ({w.occurrences} occ · E={w.energy.toFixed(2)}): {w.reason}
                   </div>
                 ))}
                 {warnings.length > 4 && (
@@ -219,8 +220,8 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
                 position: 'relative',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
-                <span style={{ fontSize: '0.73rem', fontWeight: 700, color: FINANCE_THEME.silver }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', paddingBottom: '7px', borderBottom: '1px solid #d8e0ea' }}>
+                <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#0f172a' }}>
                   Source — QUBO Force-Directed Graph
                 </span>
                 <DownloadCsvButton
@@ -236,7 +237,7 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
               </div>
 
               <div style={{ position: 'relative' }}>
-                <svg viewBox={`0 0 ${gW} ${gH}`} style={{ width: '100%', height: `${gH}px`, display: 'block', background: '#030509', borderRadius: '5px' }}>
+                <svg viewBox={`0 0 ${gW} ${gH}`} style={{ width: '100%', height: `${gH}px`, display: 'block', background: '#ffffff', borderRadius: '5px', border: '1px solid #e2e8f0' }}>
                   {/* Constraint coupling edges */}
                   {edges.map((e, i) => {
                     const p1 = positions[e.from];
@@ -245,10 +246,10 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
                     const active = hoverNode === e.from || hoverNode === e.to;
                     const bothSelected = nodes[e.from].solution === 1 && nodes[e.to].solution === 1;
                     const strokeColor = e.weight < 0
-                      ? '#38bdf8' // negative coupling encourages same selection (ocean blue)
+                      ? '#0284c7'
                       : bothSelected
-                        ? '#f87171' // positive penalty coupling between two selected vars (red)
-                        : '#cbd5e1'; // neutral constraint edge (silver)
+                        ? '#b91c1c'
+                        : '#94a3b8';
                     return (
                       <line
                         key={i}
@@ -269,7 +270,7 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
                     if (!p) return null;
                     const isSelected = node.solution === 1;
                     const isH = hoverNode === i;
-                    const ringColor = node.bias > 0.05 ? '#fbbf24' : node.bias < -0.05 ? '#38bdf8' : '#94a3b8';
+                    const ringColor = node.bias > 0.05 ? '#b45309' : node.bias < -0.05 ? '#0369a1' : '#64748b';
                     return (
                       <g
                         key={node.id}
@@ -277,12 +278,12 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
                         onMouseLeave={() => setHoverNode(null)}
                         style={{ cursor: 'pointer' }}
                       >
-                        {isH && <circle cx={p.x} cy={p.y} r="24" fill="rgba(34, 211, 238, 0.16)" />}
+                        {isH && <circle cx={p.x} cy={p.y} r="24" fill="rgba(29, 78, 216, 0.14)" />}
                         <circle
                           cx={p.x}
                           cy={p.y}
                           r={isH ? 19 : 16}
-                          fill="#05070b"
+                          fill="#ffffff"
                           stroke={ringColor}
                           strokeWidth={isH ? 3 : 2.3}
                         />
@@ -290,15 +291,15 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
                           cx={p.x}
                           cy={p.y}
                           r={isH ? 11.5 : 9.5}
-                          fill={isSelected ? FINANCE_THEME.cyan : '#0f172a'}
-                          stroke={isSelected ? '#e0f2fe' : '#475569'}
+                          fill={isSelected ? '#1d4ed8' : '#e2e8f0'}
+                          stroke={isSelected ? '#1e40af' : '#94a3b8'}
                           strokeWidth="1.2"
                         />
                         <text
                           x={p.x}
                           y={p.y + 3.5}
                           textAnchor="middle"
-                          fill={isSelected ? '#041018' : FINANCE_THEME.silverMuted}
+                          fill={isSelected ? '#ffffff' : '#334155'}
                           fontSize="9"
                           fontWeight="800"
                           fontFamily="ui-monospace, Menlo, monospace"
@@ -309,7 +310,7 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
                           x={p.x}
                           y={p.y + 28}
                           textAnchor="middle"
-                          fill={isH ? '#ffffff' : FINANCE_THEME.silverMid}
+                          fill={isH ? '#1d4ed8' : '#0f172a'}
                           fontSize="9.2"
                           fontWeight="700"
                           fontFamily="ui-monospace, Menlo, monospace"
@@ -327,13 +328,14 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
                       position: 'absolute',
                       bottom: '8px',
                       left: '8px',
-                      background: 'rgba(5, 7, 11, 0.96)',
-                      border: `1px solid ${FINANCE_THEME.borderCyan}`,
+                      background: 'rgba(255, 255, 255, 0.98)',
+                      border: '1px solid #93c5fd',
                       borderRadius: '5px',
                       padding: '6px 9px',
                       fontSize: '0.60rem',
                       fontFamily: FINANCE_THEME.fontMono,
-                      color: FINANCE_THEME.silver,
+                      color: '#0f172a',
+                      boxShadow: '0 6px 16px rgba(15, 23, 42, 0.12)',
                       lineHeight: 1.5,
                     }}
                   >
@@ -366,8 +368,8 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
                 gap: '8px',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
-                <span style={{ fontSize: '0.73rem', fontWeight: 700, color: FINANCE_THEME.silver }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px', paddingBottom: '7px', borderBottom: '1px solid #d8e0ea' }}>
+                <span style={{ fontSize: '0.73rem', fontWeight: 700, color: '#0f172a' }}>
                   Source — Samples · Energy Histogram
                 </span>
                 <DownloadCsvButton
@@ -380,7 +382,7 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
               </div>
 
               <div style={{ position: 'relative' }}>
-                <svg viewBox={`0 0 ${hW} ${hH}`} style={{ width: '100%', height: `${hH}px`, display: 'block', background: '#030509', borderRadius: '5px' }}>
+                <svg viewBox={`0 0 ${hW} ${hH}`} style={{ width: '100%', height: `${hH}px`, display: 'block', background: '#ffffff', borderRadius: '5px', border: '1px solid #e2e8f0' }}>
                   {/* Horizontal gridlines */}
                   {[0, 0.25, 0.5, 0.75, 1].map((t) => {
                     const occVal = maxOcc * t;
@@ -444,7 +446,7 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
                               r={isH ? 4.3 : 3.6}
                               fill={colColor}
                               fillOpacity={d === nDots - 1 ? 1 : 0.85}
-                              stroke="#030509"
+                              stroke="#ffffff"
                               strokeWidth="0.8"
                             />
                           );
@@ -474,13 +476,14 @@ export default function QuboProblemInspector({ data, moduleId, defaultOpen = fal
                       position: 'absolute',
                       top: '8px',
                       right: '8px',
-                      background: 'rgba(5, 7, 11, 0.96)',
-                      border: `1px solid ${samples[hoverSample].feasible ? FINANCE_THEME.borderCyan : 'rgba(248,113,113,0.55)'}`,
+                      background: 'rgba(255, 255, 255, 0.98)',
+                      border: `1px solid ${samples[hoverSample].feasible ? '#93c5fd' : '#fecaca'}`,
                       borderRadius: '5px',
                       padding: '6px 9px',
                       fontSize: '0.60rem',
                       fontFamily: FINANCE_THEME.fontMono,
-                      color: FINANCE_THEME.silver,
+                      color: '#0f172a',
+                      boxShadow: '0 6px 16px rgba(15, 23, 42, 0.12)',
                       lineHeight: 1.45,
                     }}
                   >

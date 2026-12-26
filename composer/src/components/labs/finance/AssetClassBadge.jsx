@@ -2,14 +2,14 @@ import React, { useState } from 'react';
 import { FINANCE_THEME } from './financeExport';
 
 const CLASS_STYLES = {
-  Equity: { bg: 'rgba(2, 132, 199, 0.16)', border: 'rgba(56, 189, 248, 0.42)', color: '#7dd3fc' },
-  'Global Equity': { bg: 'rgba(34, 211, 238, 0.14)', border: 'rgba(34, 211, 238, 0.46)', color: '#67e8f9' },
-  'Fixed Income': { bg: 'rgba(148, 163, 184, 0.14)', border: 'rgba(203, 213, 225, 0.42)', color: '#e2e8f0' },
-  Commodity: { bg: 'rgba(245, 158, 11, 0.14)', border: 'rgba(251, 191, 36, 0.45)', color: '#fcd34d' },
-  FX: { bg: 'rgba(16, 185, 129, 0.14)', border: 'rgba(52, 211, 153, 0.42)', color: '#6ee7b7' },
-  Cash: { bg: 'rgba(100, 116, 139, 0.18)', border: 'rgba(148, 163, 184, 0.46)', color: '#cbd5e1' },
-  'Digital Asset': { bg: 'rgba(3, 105, 161, 0.24)', border: 'rgba(56, 189, 248, 0.5)', color: '#bae6fd' },
-  'Real Estate': { bg: 'rgba(15, 118, 110, 0.2)', border: 'rgba(45, 212, 191, 0.45)', color: '#99f6e4' },
+  Equity: { bg: '#eff6ff', border: '#93c5fd', color: '#1d4ed8' },
+  'Global Equity': { bg: '#e0f2fe', border: '#7dd3fc', color: '#0369a1' },
+  'Fixed Income': { bg: '#f1f5f9', border: '#cbd5e1', color: '#334155' },
+  Commodity: { bg: '#fffbeb', border: '#fcd34d', color: '#b45309' },
+  FX: { bg: '#ecfdf5', border: '#a7f3d0', color: '#047857' },
+  Cash: { bg: '#f8fafc', border: '#cbd5e1', color: '#475569' },
+  'Digital Asset': { bg: '#eff6ff', border: '#60a5fa', color: '#1e40af' },
+  'Real Estate': { bg: '#f0fdfa', border: '#5eead4', color: '#0f766e' },
 };
 
 function resolveAssetClass(asset) {
@@ -30,9 +30,9 @@ function resolveAssetClass(asset) {
 export default function AssetClassBadge({ label, asset }) {
   const cls = label || resolveAssetClass(asset);
   const st = CLASS_STYLES[cls] || {
-    bg: 'rgba(148, 163, 184, 0.12)',
-    border: 'rgba(148, 163, 184, 0.34)',
-    color: '#cbd5e1',
+    bg: '#f1f5f9',
+    border: '#cbd5e1',
+    color: '#334155',
   };
   return (
     <span
@@ -79,9 +79,9 @@ export function DiversificationTooltip() {
           fontSize: '0.58rem',
           fontFamily: FINANCE_THEME.fontMono,
           fontWeight: 700,
-          color: FINANCE_THEME.cyanLight,
-          background: 'rgba(12, 74, 110, 0.25)',
-          border: '1px solid rgba(56, 189, 248, 0.4)',
+          color: '#1d4ed8',
+          background: '#eff6ff',
+          border: '1px solid #93c5fd',
           cursor: 'pointer',
           whiteSpace: 'nowrap',
         }}
@@ -98,22 +98,22 @@ export function DiversificationTooltip() {
             width: '295px',
             maxWidth: '82vw',
             zIndex: 40,
-            background: '#05080f',
-            border: `1px solid ${FINANCE_THEME.borderCyan}`,
+            background: '#ffffff',
+            border: '1px solid #93c5fd',
             borderRadius: '6px',
             padding: '10px 12px',
-            boxShadow: '0 10px 28px rgba(0, 0, 0, 0.78)',
+            boxShadow: '0 10px 28px rgba(15, 23, 42, 0.14)',
             fontSize: '0.65rem',
             lineHeight: 1.48,
-            color: FINANCE_THEME.silverMid,
+            color: '#334155',
             textAlign: 'left',
           }}
         >
-          <div style={{ color: FINANCE_THEME.cyan, fontWeight: 700, marginBottom: '4px', fontFamily: FINANCE_THEME.fontMono, fontSize: '0.62rem' }}>
+          <div style={{ color: '#1d4ed8', fontWeight: 700, marginBottom: '4px', fontFamily: FINANCE_THEME.fontMono, fontSize: '0.62rem' }}>
             CROSS-ASSET DIVERSIFICATION
           </div>
           Holding only tech stocks exposes you to high pairwise correlation (+0.6 to +0.75): when one falls, all fall together.
-          Mixing <strong style={{ color: '#e2e8f0' }}>Bonds</strong>, <strong style={{ color: '#fcd34d' }}>Gold</strong>, <strong style={{ color: '#6ee7b7' }}>USD/INR FX</strong>, and <strong style={{ color: '#cbd5e1' }}>Cash</strong> (low or negative correlation −0.30 to +0.08) cancels out covariance terms 2wᵢwⱼσᵢⱼ in portfolio variance wᵀΣw — cutting risk without sacrificing return per unit of risk (Sharpe ratio).
+          Mixing <strong style={{ color: '#0f172a' }}>Bonds</strong>, <strong style={{ color: '#b45309' }}>Gold</strong>, <strong style={{ color: '#047857' }}>USD/INR FX</strong>, and <strong style={{ color: '#475569' }}>Cash</strong> (low or negative correlation −0.30 to +0.08) cancels out covariance terms 2wᵢwⱼσᵢⱼ in portfolio variance wᵀΣw — cutting risk without sacrificing return per unit of risk (Sharpe ratio).
         </div>
       )}
     </span>

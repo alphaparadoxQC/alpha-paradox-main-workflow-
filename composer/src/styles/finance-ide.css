@@ -1,0 +1,820 @@
+/* Alpha Paradox — Professional Light-Theme Quantitative Finance Workbench */
+/* Mirrors Chemistry Lab (.chem-ide-root) exact palette, spacing & hierarchy. */
+/* Strictly scoped to .finance-ide-root so other platform routes remain unchanged. */
+/* ZERO PURPLE / VIOLET. */
+
+.finance-ide-root {
+  --fin-bg: #ffffff;
+  --fin-surface: #f8fafc;
+  --fin-sub: #f1f5f9;
+  --fin-elev: #e2e8f0;
+  --fin-border: #d8e0ea;
+  --fin-border-hi: #b8c4d4;
+  --fin-border-accent: #93c5fd;
+  --fin-text: #0f172a;
+  --fin-text-hi: #0f172a;
+  --fin-silver: #1e293b;
+  --fin-muted: #475569;
+  --fin-dim: #64748b;
+  --fin-accent: #1d4ed8;
+  --fin-accent-soft: #eff6ff;
+  --fin-cyan: #0369a1;
+  --fin-ocean: #0284c7;
+  --fin-ocean-hi: #0369a1;
+  --fin-emerald: #047857;
+  --fin-emerald-soft: #ecfdf5;
+  --fin-emerald-border: #a7f3d0;
+  --fin-amber: #b45309;
+  --fin-amber-soft: #fffbeb;
+  --fin-amber-border: #fcd34d;
+  --fin-red: #b91c1c;
+  --fin-red-soft: #fef2f2;
+  --fin-red-border: #fecaca;
+  --fin-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', ui-monospace, monospace;
+
+  /* Remap shared lab CSS variables locally to light theme */
+  --lab-bg-black: #ffffff;
+  --lab-bg-panel: #f8fafc;
+  --lab-bg-subpanel: #f1f5f9;
+  --lab-bg-input: #ffffff;
+  --lab-border: #d8e0ea;
+  --lab-border-highlight: #b8c4d4;
+  --lab-cyan: #1d4ed8;
+  --lab-cyan-glow: rgba(29, 78, 216, 0.25);
+  --lab-emerald: #047857;
+  --lab-emerald-glow: rgba(4, 120, 87, 0.25);
+  --lab-amber: #b45309;
+  --lab-red: #b91c1c;
+  --lab-text-primary: #0f172a;
+  --lab-text-secondary: #475569;
+  --lab-text-muted: #64748b;
+  --lab-font-mono: 'JetBrains Mono', 'SF Mono', 'Fira Code', ui-monospace, monospace;
+
+  background: #ffffff;
+  color: #0f172a;
+  color-scheme: light;
+  overflow-x: hidden;
+  max-width: 100vw;
+  box-sizing: border-box;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+.finance-ide-root *,
+.finance-ide-root *::before,
+.finance-ide-root *::after {
+  box-sizing: border-box;
+}
+
+/* ── Unified Light LabHeader (exact mirror of .chem-ide-root .lab-header) ── */
+.finance-ide-root .lab-header {
+  height: 44px;
+  min-height: 44px;
+  background: #ffffff;
+  border-bottom: 1px solid var(--fin-border);
+  color: #0f172a;
+  padding: 0 12px;
+}
+
+.finance-ide-root .lab-back-btn,
+.finance-ide-root .lab-action-btn {
+  height: 26px;
+  padding: 0 9px;
+  font-size: 11px;
+  font-weight: 500;
+  background: #ffffff;
+  border: 1px solid var(--fin-border);
+  color: #334155;
+  border-radius: 4px;
+}
+
+.finance-ide-root .lab-back-btn:hover,
+.finance-ide-root .lab-action-btn:hover {
+  background: #f1f5f9;
+  border-color: var(--fin-border-hi);
+  color: #0f172a;
+}
+
+.finance-ide-root .lab-action-btn.primary {
+  background: var(--fin-accent);
+  border-color: var(--fin-accent);
+  color: #ffffff;
+  font-weight: 600;
+}
+
+.finance-ide-root .lab-action-btn.primary:hover {
+  background: #1e40af;
+  border-color: #1e40af;
+  color: #ffffff;
+}
+
+.finance-ide-root .lab-title-badge {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.finance-ide-root .lab-title-badge span[style*='var(--lab-text-secondary)'] {
+  color: #64748b !important;
+}
+
+.finance-ide-root .lab-status-pill {
+  font-size: 9.5px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  color: #047857;
+}
+
+.finance-ide-root .lab-header-right > div[title*='credit'] {
+  background: #f8fafc !important;
+  border-color: var(--fin-border) !important;
+  height: 26px !important;
+}
+
+.finance-ide-root .lab-header-right > div[title*='credit'] span:first-child {
+  color: #0f172a !important;
+}
+
+.finance-ide-root .lab-header-right > div[style*='position: relative'] > div {
+  background: #ffffff !important;
+  border-color: var(--fin-border) !important;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14) !important;
+}
+
+.finance-ide-root button[title='Switch Platform Access Mode'] {
+  background: #f8fafc !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #1e293b !important;
+}
+
+.finance-ide-root button[title='Switch Platform Access Mode'] span:first-child {
+  background: #2563eb !important;
+}
+
+.finance-ide-root button[title='Switch Platform Access Mode']:hover {
+  background: #eff6ff !important;
+  border-color: #93c5fd !important;
+}
+
+.finance-ide-root .lab-action-btn[title*='Composer'] {
+  color: #1d4ed8 !important;
+  border-color: #93c5fd !important;
+  background: #eff6ff !important;
+}
+
+/* ── Outer Page Container ── */
+.fin-ide-shell {
+  padding: 0 0 2.5rem;
+  width: 100%;
+  max-width: 1680px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  background: #ffffff;
+}
+
+.fin-ide-body {
+  padding: 12px 14px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  background: #ffffff;
+}
+
+/* ── Chemistry-Lab-style Suite Track Bar ── */
+.fin-ide-suite-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  padding: 10px 14px 8px;
+  background: #f8fafc;
+  border-bottom: 1px solid var(--fin-border);
+}
+
+.fin-ide-suite-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #0f172a;
+  letter-spacing: 0.005em;
+}
+
+.fin-ide-suite-sub {
+  font-size: 0.68rem;
+  color: #475569;
+  margin-top: 2px;
+}
+
+.fin-ide-suite-meta {
+  font-size: 0.59rem;
+  color: #475569;
+  border: 1px solid var(--fin-border);
+  border-radius: 4px;
+  padding: 2px 8px;
+  background: #ffffff;
+  font-family: var(--fin-mono);
+  white-space: nowrap;
+}
+
+.fin-ide-suitebar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 4px 12px 0;
+  background: #f8fafc;
+  border-bottom: 1px solid var(--fin-border);
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.fin-ide-suitetab {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 6px 12px 7px;
+  border-radius: 4px 4px 0 0;
+  border: 1px solid transparent;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.fin-ide-suitetab:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.fin-ide-suitetab.active {
+  background: #ffffff;
+  border-color: var(--fin-border);
+  border-bottom: 2px solid var(--fin-accent);
+  color: #0f172a;
+  margin-bottom: -1px;
+}
+
+.fin-ide-suitetab-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.fin-ide-suitetab-title {
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.fin-ide-suitetab-badge {
+  font-size: 0.54rem;
+  font-weight: 700;
+  font-family: var(--fin-mono);
+  letter-spacing: 0.03em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+}
+
+.fin-ide-suitetab-sub {
+  font-size: 0.60rem;
+  color: #64748b;
+  margin-top: 1px;
+  line-height: 1.2;
+}
+
+.fin-ide-suitetab.active .fin-ide-suitetab-sub {
+  color: #475569;
+}
+
+/* ── Track Module Strip (underline tabs + right-aligned actions) ── */
+.fin-ide-modulebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: #f8fafc;
+  border: 1px solid var(--fin-border);
+  border-radius: 5px;
+  padding: 0 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.fin-ide-moduletabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+  min-width: 0;
+  flex: 1 1 540px;
+}
+
+.fin-ide-moduletab {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 7px 11px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: #475569;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  text-align: left;
+  transition: color 0.12s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.fin-ide-moduletab:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.fin-ide-moduletab.active {
+  color: #1d4ed8;
+  border-bottom-color: var(--fin-accent);
+  background: #ffffff;
+}
+
+.fin-ide-moduletab-title {
+  font-size: 0.70rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.fin-ide-moduletab.active .fin-ide-moduletab-title {
+  color: #1d4ed8;
+}
+
+.fin-ide-moduletab-sub {
+  font-size: 0.57rem;
+  color: #64748b;
+  line-height: 1.2;
+  margin-top: 1px;
+}
+
+.fin-ide-module-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 0 6px 10px;
+  border-left: 1px solid var(--fin-border);
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+/* ── Unified 2-Column Workbench Grid (sticky scrolling sidebar + canvas) ── */
+.fin-mod-grid {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  min-width: 0;
+}
+
+.fin-mod-sidebar {
+  position: sticky;
+  top: 10px;
+  max-height: calc(100vh - 108px);
+  overflow-y: auto;
+  overflow-x: hidden;
+  background: #f8fafc;
+  border: 1px solid var(--fin-border);
+  border-radius: 5px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  min-width: 0;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.fin-mod-canvas {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.fin-mod-sidebar::-webkit-scrollbar,
+.finance-ide-root .lab-config-panel::-webkit-scrollbar,
+.fin-ide-moduletabs::-webkit-scrollbar,
+.fin-ide-suitebar::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.fin-mod-sidebar::-webkit-scrollbar-thumb,
+.finance-ide-root .lab-config-panel::-webkit-scrollbar-thumb,
+.fin-ide-moduletabs::-webkit-scrollbar-thumb,
+.fin-ide-suitebar::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.fin-mod-sidebar::-webkit-scrollbar-track,
+.finance-ide-root .lab-config-panel::-webkit-scrollbar-track,
+.fin-ide-moduletabs::-webkit-scrollbar-track,
+.fin-ide-suitebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Override Classic Studio embedded double-scroll into light 2-column grid */
+.finance-ide-root .lab-workbench.fin-classic-workbench {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 12px;
+  height: auto;
+  overflow: visible;
+  align-items: start;
+}
+
+.finance-ide-root .lab-workbench.fin-classic-workbench.drawer-open {
+  grid-template-columns: 280px minmax(0, 1fr) 310px;
+}
+
+.finance-ide-root .lab-workbench.fin-classic-workbench .lab-config-panel {
+  position: sticky;
+  top: 10px;
+  max-height: calc(100vh - 108px);
+  overflow-y: auto;
+  background: #f8fafc;
+  border: 1px solid var(--fin-border);
+  border-radius: 5px;
+  padding: 13px;
+  gap: 12px;
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+.finance-ide-root .lab-workbench.fin-classic-workbench .lab-center-workspace {
+  background: #ffffff;
+  padding: 0;
+  overflow: visible;
+  gap: 12px;
+}
+
+/* ── Unified Card, Header, KPI, Sub-Tab & Button Styling ── */
+.finance-ide-root .lab-card {
+  background: #ffffff;
+  border: 1px solid var(--fin-border);
+  border-radius: 5px;
+  padding: 13px 15px;
+  gap: 10px;
+  min-width: 0;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.finance-ide-root .lab-card-header,
+.fin-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  border-bottom: 1px solid var(--fin-border);
+  padding-bottom: 8px;
+  margin-bottom: 2px;
+  min-width: 0;
+}
+
+.finance-ide-root .lab-card-title,
+.fin-card-title {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.005em;
+  color: #0f172a;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.fin-card-subtitle {
+  font-size: 0.62rem;
+  color: #475569;
+  margin-top: 2px;
+  line-height: 1.35;
+}
+
+.fin-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.finance-ide-root .lab-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+  min-width: 0;
+}
+
+.finance-ide-root .lab-kpi-box {
+  background: #ffffff;
+  border: 1px solid var(--fin-border);
+  border-top: 2px solid var(--fin-accent);
+  border-radius: 5px;
+  padding: 10px 12px;
+  gap: 3px;
+  min-width: 0;
+}
+
+.finance-ide-root .lab-kpi-label {
+  font-size: 0.60rem;
+  font-weight: 600;
+  font-family: var(--fin-mono);
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.finance-ide-root .lab-kpi-value {
+  font-size: 1.06rem;
+  font-weight: 700;
+  font-family: var(--fin-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.015em;
+  color: #0f172a;
+  line-height: 1.25;
+}
+
+.finance-ide-root .lab-kpi-value.cyan { color: #1d4ed8; }
+.finance-ide-root .lab-kpi-value.emerald { color: #047857; }
+.finance-ide-root .lab-kpi-value.amber { color: #b45309; }
+.finance-ide-root .lab-kpi-value.red { color: #b91c1c; }
+
+/* Buttons (Chem Lab royal blue primary, crisp white secondary) */
+.finance-ide-root .lab-btn-primary {
+  background: #1d4ed8;
+  border: 1px solid #1d4ed8;
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 11.5px;
+  border-radius: 4px;
+  padding: 7px 12px;
+}
+
+.finance-ide-root .lab-btn-primary:hover:not(:disabled) {
+  background: #1e40af;
+  border-color: #1e40af;
+}
+
+.finance-ide-root .lab-btn-secondary {
+  background: #ffffff;
+  border: 1px solid var(--fin-border);
+  color: #1e293b;
+  font-weight: 500;
+  font-size: 11px;
+  border-radius: 4px;
+}
+
+.finance-ide-root .lab-btn-secondary:hover:not(:disabled) {
+  background: #f1f5f9;
+  border-color: var(--fin-border-hi);
+  color: #0f172a;
+}
+
+/* Toggle groups & sub-tabs */
+.finance-ide-root .lab-toggle-group {
+  background: #e2e8f0;
+  border: 1px solid var(--fin-border);
+  border-radius: 4px;
+  padding: 2px;
+}
+
+.finance-ide-root .lab-toggle-btn {
+  background: transparent;
+  color: #475569;
+  border: 1px solid transparent;
+  font-weight: 600;
+}
+
+.finance-ide-root .lab-toggle-btn:hover {
+  color: #0f172a;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.finance-ide-root .lab-toggle-btn.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+  font-weight: 700;
+}
+
+.finance-ide-root .fin-subtabs {
+  display: flex;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border-bottom: 1px solid var(--fin-border);
+  padding-bottom: 0;
+  min-width: 0;
+}
+
+.finance-ide-root .fin-subtabs .lab-toggle-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 4px 4px 0 0;
+  padding: 7px 12px;
+  background: transparent;
+  color: #475569;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.finance-ide-root .fin-subtabs .lab-toggle-btn:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.finance-ide-root .fin-subtabs .lab-toggle-btn.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-bottom: 2px solid #1d4ed8;
+}
+
+.finance-ide-root .lab-section-title {
+  color: #475569;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.finance-ide-root .lab-label {
+  color: #334155;
+  font-size: 0.74rem;
+}
+
+.finance-ide-root .lab-select,
+.finance-ide-root .lab-input {
+  background: #ffffff;
+  border: 1px solid var(--fin-border);
+  color: #0f172a;
+  border-radius: 4px;
+}
+
+.finance-ide-root .lab-select:focus,
+.finance-ide-root .lab-input:focus {
+  border-color: #1d4ed8;
+  box-shadow: 0 0 0 2px rgba(29, 78, 216, 0.12);
+}
+
+.finance-ide-root .lab-slider,
+.finance-ide-root input[type='range'] {
+  accent-color: #1d4ed8;
+}
+
+.finance-ide-root .lab-slider {
+  background: #cbd5e1;
+}
+
+.finance-ide-root .lab-slider::-webkit-slider-thumb,
+.finance-ide-root .lab-slider::-moz-range-thumb {
+  background: #1d4ed8;
+  box-shadow: 0 1px 4px rgba(29, 78, 216, 0.35);
+}
+
+/* ── Tables with tabular-nums & crisp overflow wrapping ── */
+.fin-table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid var(--fin-border);
+  border-radius: 5px;
+  background: #ffffff;
+}
+
+.finance-ide-root .lab-table {
+  font-size: 0.72rem;
+  font-variant-numeric: tabular-nums;
+  width: 100%;
+  border-collapse: collapse;
+  background: #ffffff;
+}
+
+.finance-ide-root .lab-table th {
+  font-size: 0.61rem;
+  letter-spacing: 0.04em;
+  color: #475569;
+  border-bottom: 1px solid var(--fin-border);
+  background: #f8fafc;
+  white-space: nowrap;
+  padding: 7px 10px;
+}
+
+.finance-ide-root .lab-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid #eef2f6;
+  color: #0f172a;
+  font-variant-numeric: tabular-nums;
+}
+
+.finance-ide-root .lab-table tr:hover td {
+  background: #f8fafc;
+}
+
+.finance-ide-root .lab-table tr:last-child td {
+  border-bottom: none;
+}
+
+/* ── Embedded Classic Studio Banner ── */
+.finance-ide-root .fin-embedded-classic-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 14px;
+  background: #f8fafc;
+  border: 1px solid var(--fin-border);
+  border-radius: 5px;
+}
+
+/* ── KaTeX Manual Side Panel (Light) ── */
+.fin-katex-drawer {
+  position: fixed;
+  top: 44px;
+  right: 0;
+  bottom: 52px;
+  width: min(390px, 92vw);
+  background: #ffffff;
+  border-left: 1px solid var(--fin-border-hi);
+  padding: 14px;
+  overflow-y: auto;
+  z-index: 60;
+  box-shadow: -12px 0 32px rgba(15, 23, 42, 0.14);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  color: #0f172a;
+}
+
+.finance-ide-root .lab-guided-drawer {
+  background: #f8fafc;
+  border-left: 1px solid var(--fin-border);
+  color: #0f172a;
+}
+
+/* ── Light-theme SVG chart grid & text safety ── */
+.finance-ide-root svg text {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Responsive Breakpoints (1280px–1440px laptop & widescreen) ── */
+@media (max-width: 1180px) {
+  .fin-mod-grid,
+  .finance-ide-root .lab-workbench.fin-classic-workbench,
+  .finance-ide-root .lab-workbench.fin-classic-workbench.drawer-open {
+    grid-template-columns: 1fr;
+  }
+
+  .fin-mod-sidebar,
+  .finance-ide-root .lab-workbench.fin-classic-workbench .lab-config-panel {
+    position: static;
+    max-height: none;
+  }
+}
+
+.fin-classic-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.fin-classic-even-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 1120px) {
+  .fin-classic-split-grid,
+  .fin-classic-even-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* Sidebar-compact QaoaControlsBar stacking */
+.fin-mod-sidebar .fin-qaoa-bar {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 8px;
+}

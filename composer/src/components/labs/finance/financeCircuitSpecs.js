@@ -29,11 +29,11 @@ export function buildDerivativesCircuitViews(dvData) {
           { name: 'H', targets: [0], controls: [] },
           { name: 'H', targets: [1], controls: [] },
           { name: 'H', targets: [2], controls: [] },
-          { name: 'R', targets: [3], controls: [], param: `${tStr},π/2`, color: '#0284c7', stroke: '#38bdf8', wide: true },
-          { name: 'Q¹', targets: [3], controls: [0], wide: true, color: '#0c4a6e', stroke: '#38bdf8', textColor: '#f8fafc' },
-          { name: 'Q²', targets: [3], controls: [1], wide: true, color: '#0c4a6e', stroke: '#38bdf8', textColor: '#f8fafc' },
-          { name: 'Q⁴', targets: [3], controls: [2], wide: true, color: '#0c4a6e', stroke: '#38bdf8', textColor: '#f8fafc' },
-          { name: 'IQFT†', targets: [0, 1, 2], controls: [], wide: true, color: '#0369a1', stroke: '#7dd3fc', textColor: '#f8fafc' },
+          { name: 'R', targets: [3], controls: [], param: `${tStr},π/2`, color: '#0284c7', stroke: '#0284c7', wide: true },
+          { name: 'Q¹', targets: [3], controls: [0], wide: true, color: '#e0f2fe', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: 'Q²', targets: [3], controls: [1], wide: true, color: '#e0f2fe', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: 'Q⁴', targets: [3], controls: [2], wide: true, color: '#e0f2fe', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: 'IQFT†', targets: [0, 1, 2], controls: [], wide: true, color: '#bae6fd', stroke: '#7dd3fc', textColor: '#0f172a' },
         ],
       },
       {
@@ -89,8 +89,8 @@ export function buildDerivativesCircuitViews(dvData) {
         label: 'Expected Payoff (P(X) + F)',
         wireLabels: ['q_0', 'q_1', 'q_2', 'q_3', 'q_4', 'q_5', 'q_6'],
         gates: [
-          { name: 'P(X)', targets: [0, 1, 2], controls: [], wide: true, color: '#0f172a', stroke: '#38bdf8', textColor: '#e2e8f0' },
-          { name: 'F', targets: [0, 1, 2, 3, 4, 5, 6], controls: [], wide: true, color: '#172554', stroke: '#60a5fa', textColor: '#f8fafc' },
+          { name: 'P(X)', targets: [0, 1, 2], controls: [], wide: true, color: '#f8fafc', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: 'F', targets: [0, 1, 2, 3, 4, 5, 6], controls: [], wide: true, color: '#eff6ff', stroke: '#60a5fa', textColor: '#0f172a' },
         ],
       },
       {
@@ -98,8 +98,8 @@ export function buildDerivativesCircuitViews(dvData) {
         label: 'Delta Circuit (P(X) + ECD)',
         wireLabels: ['q_0', 'q_1', 'q_2', 'q_3', 'q_4', 'q_5'],
         gates: [
-          { name: 'P(X)', targets: [0, 1, 2], controls: [], wide: true, color: '#0f172a', stroke: '#38bdf8', textColor: '#e2e8f0' },
-          { name: 'ECD', targets: [0, 1, 2, 3, 4, 5], controls: [], wide: true, color: '#082f49', stroke: '#38bdf8', textColor: '#f8fafc' },
+          { name: 'P(X)', targets: [0, 1, 2], controls: [], wide: true, color: '#f8fafc', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: 'ECD', targets: [0, 1, 2, 3, 4, 5], controls: [], wide: true, color: '#dbeafe', stroke: '#0284c7', textColor: '#0f172a' },
         ],
       },
       {
@@ -107,7 +107,7 @@ export function buildDerivativesCircuitViews(dvData) {
         label: 'Decomposed Comparator (cmp)',
         wireLabels: ['state_0', 'state_1', 'state_2', 'state_3', 'work_0', 'work_1'],
         gates: [
-          { name: 'cmp', targets: [0, 1, 2, 3, 4, 5], controls: [], wide: true, color: '#064e3b', stroke: '#34d399', textColor: '#f8fafc' },
+          { name: 'cmp', targets: [0, 1, 2, 3, 4, 5], controls: [], wide: true, color: '#ecfdf5', stroke: '#047857', textColor: '#065f46' },
         ],
       },
     ];
@@ -120,9 +120,9 @@ export function buildDerivativesCircuitViews(dvData) {
         label: ins === 'bull_spread' ? 'Bull Spread (P(X) + 2-Cmp F)' : 'Put Payoff (P(X) + F)',
         wireLabels: ['q_0', 'q_1', 'q_2', 'q_3', 'q_4', 'q_5', 'q_6'],
         gates: [
-          { name: 'P(X)', targets: [0, 1, 2], controls: [], wide: true, color: '#0f172a', stroke: '#38bdf8', textColor: '#e2e8f0' },
-          { name: ins === 'bull_spread' ? 'cmp₁,₂' : 'cmp', targets: [0, 1, 2, 3, 4], controls: [], wide: true, color: '#064e3b', stroke: '#34d399', textColor: '#f8fafc' },
-          { name: 'F', targets: [0, 1, 2, 3, 4, 5, 6], controls: [], wide: true, color: '#172554', stroke: '#60a5fa', textColor: '#f8fafc' },
+          { name: 'P(X)', targets: [0, 1, 2], controls: [], wide: true, color: '#f8fafc', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: ins === 'bull_spread' ? 'cmp₁,₂' : 'cmp', targets: [0, 1, 2, 3, 4], controls: [], wide: true, color: '#ecfdf5', stroke: '#047857', textColor: '#065f46' },
+          { name: 'F', targets: [0, 1, 2, 3, 4, 5, 6], controls: [], wide: true, color: '#eff6ff', stroke: '#60a5fa', textColor: '#0f172a' },
         ],
       },
     ];
@@ -135,9 +135,9 @@ export function buildDerivativesCircuitViews(dvData) {
         label: 'Basket Circuit (P(X) + WeightedAdder + F)',
         wireLabels: ['S₁₀', 'S₁₁', 'S₂₀', 'S₂₁', 'sum₀', 'sum₁', 'sum₂', 'obj'],
         gates: [
-          { name: 'P(X)', targets: [0, 1, 2, 3], controls: [], wide: true, color: '#0f172a', stroke: '#38bdf8', textColor: '#e2e8f0' },
-          { name: 'Adder', targets: [0, 1, 2, 3, 4, 5, 6], controls: [], wide: true, color: '#082f49', stroke: '#38bdf8', textColor: '#f8fafc' },
-          { name: 'F', targets: [4, 5, 6, 7], controls: [], wide: true, color: '#172554', stroke: '#60a5fa', textColor: '#f8fafc' },
+          { name: 'P(X)', targets: [0, 1, 2, 3], controls: [], wide: true, color: '#f8fafc', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: 'Adder', targets: [0, 1, 2, 3, 4, 5, 6], controls: [], wide: true, color: '#dbeafe', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: 'F', targets: [4, 5, 6, 7], controls: [], wide: true, color: '#eff6ff', stroke: '#60a5fa', textColor: '#0f172a' },
         ],
       },
     ];
@@ -151,17 +151,17 @@ export function buildDerivativesCircuitViews(dvData) {
         wireLabels: ['state_0', 'state_1', 'state_2', 'state_3', 'obj', 'cond_0', 'cond_1', 'cond_2', 'sum_0', 'sum_1', 'sum_2', 'work_0', 'work_1', 'work_2'],
         maxColsPerRow: 10,
         gates: [
-          { name: 'P(X)', targets: [0, 1, 2, 3], controls: [], wide: true, color: '#0f172a', stroke: '#38bdf8', textColor: '#e2e8f0' },
-          { name: 'cmp', targets: [0, 1, 5, 11], controls: [], wide: true, color: '#064e3b', stroke: '#34d399', textColor: '#f8fafc' },
-          { name: 'cmp', targets: [2, 3, 6, 11], controls: [], wide: true, color: '#064e3b', stroke: '#34d399', textColor: '#f8fafc' },
+          { name: 'P(X)', targets: [0, 1, 2, 3], controls: [], wide: true, color: '#f8fafc', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: 'cmp', targets: [0, 1, 5, 11], controls: [], wide: true, color: '#ecfdf5', stroke: '#047857', textColor: '#065f46' },
+          { name: 'cmp', targets: [2, 3, 6, 11], controls: [], wide: true, color: '#ecfdf5', stroke: '#047857', textColor: '#065f46' },
           { name: 'X', targets: [7], controls: [5, 6], color: '#3b82f6', stroke: '#60a5fa', textColor: '#0b1120' },
-          { name: 'c_adder', targets: [0, 1, 2, 3, 7, 8, 9, 10, 11, 12, 13], controls: [], wide: true, color: '#1e1b4b', stroke: '#818cf8', textColor: '#f8fafc' },
-          { name: 'F', targets: [4, 8, 9, 10, 11, 12, 13], controls: [], wide: true, color: '#172554', stroke: '#60a5fa', textColor: '#f8fafc' },
-          { name: 'c_adder†', targets: [0, 1, 2, 3, 7, 8, 9, 10, 11, 12, 13], controls: [], wide: true, color: '#1e1b4b', stroke: '#818cf8', textColor: '#f8fafc' },
+          { name: 'c_adder', targets: [0, 1, 2, 3, 7, 8, 9, 10, 11, 12, 13], controls: [], wide: true, color: '#1e1b4b', stroke: '#818cf8', textColor: '#0f172a' },
+          { name: 'F', targets: [4, 8, 9, 10, 11, 12, 13], controls: [], wide: true, color: '#eff6ff', stroke: '#60a5fa', textColor: '#0f172a' },
+          { name: 'c_adder†', targets: [0, 1, 2, 3, 7, 8, 9, 10, 11, 12, 13], controls: [], wide: true, color: '#1e1b4b', stroke: '#818cf8', textColor: '#0f172a' },
           { name: 'BARRIER', targets: [], controls: [] },
           { name: 'X', targets: [7], controls: [5, 6], color: '#3b82f6', stroke: '#60a5fa', textColor: '#0b1120' },
-          { name: 'cmp†', targets: [2, 3, 6, 11], controls: [], wide: true, color: '#064e3b', stroke: '#34d399', textColor: '#f8fafc' },
-          { name: 'cmp†', targets: [0, 1, 5, 11], controls: [], wide: true, color: '#064e3b', stroke: '#34d399', textColor: '#f8fafc' },
+          { name: 'cmp†', targets: [2, 3, 6, 11], controls: [], wide: true, color: '#ecfdf5', stroke: '#047857', textColor: '#065f46' },
+          { name: 'cmp†', targets: [0, 1, 5, 11], controls: [], wide: true, color: '#ecfdf5', stroke: '#047857', textColor: '#065f46' },
         ],
       },
       {
@@ -169,10 +169,10 @@ export function buildDerivativesCircuitViews(dvData) {
         label: 'Compact View',
         wireLabels: ['S₁₀', 'S₁₁', 'S₂₀', 'S₂₁', 'ko₁', 'ko₂', 'sum', 'obj'],
         gates: [
-          { name: 'P(S₁,₂)', targets: [0, 1, 2, 3], controls: [], wide: true, color: '#0f172a', stroke: '#38bdf8', textColor: '#e2e8f0' },
-          { name: 'KO≤B', targets: [0, 1, 4], controls: [], wide: true, color: '#7f1d1d', stroke: '#f87171', textColor: '#fef2f2' },
-          { name: 'KO≤B', targets: [2, 3, 5], controls: [], wide: true, color: '#7f1d1d', stroke: '#f87171', textColor: '#fef2f2' },
-          { name: 'F', targets: [4, 5, 6, 7], controls: [], wide: true, color: '#172554', stroke: '#60a5fa', textColor: '#f8fafc' },
+          { name: 'P(S₁,₂)', targets: [0, 1, 2, 3], controls: [], wide: true, color: '#f8fafc', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: 'KO≤B', targets: [0, 1, 4], controls: [], wide: true, color: '#fef2f2', stroke: '#b91c1c', textColor: '#991b1b' },
+          { name: 'KO≤B', targets: [2, 3, 5], controls: [], wide: true, color: '#fef2f2', stroke: '#b91c1c', textColor: '#991b1b' },
+          { name: 'F', targets: [4, 5, 6, 7], controls: [], wide: true, color: '#eff6ff', stroke: '#60a5fa', textColor: '#0f172a' },
         ],
       },
     ];
@@ -185,8 +185,8 @@ export function buildDerivativesCircuitViews(dvData) {
         label: 'Full Circuit (P(X) + F)',
         wireLabels: ['q_0', 'q_1', 'q_2', 'q_3', 'q_4'],
         gates: [
-          { name: 'P(X)', targets: [0, 1, 2, 3], controls: [], wide: true, color: '#0f172a', stroke: '#38bdf8', textColor: '#e2e8f0' },
-          { name: 'F', targets: [0, 1, 2, 3, 4], controls: [], wide: true, color: '#172554', stroke: '#60a5fa', textColor: '#f8fafc' },
+          { name: 'P(X)', targets: [0, 1, 2, 3], controls: [], wide: true, color: '#f8fafc', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: 'F', targets: [0, 1, 2, 3, 4], controls: [], wide: true, color: '#eff6ff', stroke: '#60a5fa', textColor: '#0f172a' },
         ],
       },
       {
@@ -194,7 +194,7 @@ export function buildDerivativesCircuitViews(dvData) {
         label: 'Objective Only (F)',
         wireLabels: ['q_0', 'q_1', 'q_2', 'q_3', 'q_4'],
         gates: [
-          { name: 'F', targets: [0, 1, 2, 3, 4], controls: [], wide: true, color: '#172554', stroke: '#60a5fa', textColor: '#f8fafc' },
+          { name: 'F', targets: [0, 1, 2, 3, 4], controls: [], wide: true, color: '#eff6ff', stroke: '#60a5fa', textColor: '#0f172a' },
         ],
       },
     ];
@@ -207,8 +207,8 @@ export function buildDerivativesCircuitViews(dvData) {
         label: 'qGAN Generator + Payoff F',
         wireLabels: ['q_0', 'q_1', 'q_2', 'cmp', 'obj'],
         gates: [
-          { name: 'G(θ)', targets: [0, 1, 2], controls: [], wide: true, color: '#082f49', stroke: '#38bdf8', textColor: '#f8fafc' },
-          { name: 'F', targets: [0, 1, 2, 3, 4], controls: [], wide: true, color: '#172554', stroke: '#60a5fa', textColor: '#f8fafc' },
+          { name: 'G(θ)', targets: [0, 1, 2], controls: [], wide: true, color: '#dbeafe', stroke: '#0284c7', textColor: '#0f172a' },
+          { name: 'F', targets: [0, 1, 2, 3, 4], controls: [], wide: true, color: '#eff6ff', stroke: '#60a5fa', textColor: '#0f172a' },
         ],
       },
     ];
@@ -235,7 +235,7 @@ export function buildGciCircuitViews(gci) {
       id: 'gci_u',
       label: 'Uncertainty Block u = GCI (P(X))',
       wireLabels: Array.from({ length: nZ + K }, (_, i) => `q_${i}`),
-      gates: [{ name: 'P(X)', targets: Array.from({ length: nZ + K }, (_, i) => i), controls: [], wide: true, color: '#0f172a', stroke: '#38bdf8', textColor: '#e2e8f0' }],
+      gates: [{ name: 'P(X)', targets: Array.from({ length: nZ + K }, (_, i) => i), controls: [], wide: true, color: '#f8fafc', stroke: '#0284c7', textColor: '#0f172a' }],
     },
     { id: 'gci_block', label: 'Decomposed (H + Ry + CRY)', wireLabels, gates },
   ];
@@ -262,18 +262,18 @@ export function buildQaoaLayerViews(qaoaMeta, nQubits = 5, wirePrefix = 'q') {
       targets: allTargets,
       controls: [],
       wide: true,
-      color: '#172554',
-      stroke: '#38bdf8',
-      textColor: '#f8fafc',
+      color: '#eff6ff',
+      stroke: '#0284c7',
+      textColor: '#0f172a',
     });
     gates.push({
       name: `U_B(${bStr})`,
       targets: allTargets,
       controls: [],
       wide: true,
-      color: '#082f49',
-      stroke: '#38bdf8',
-      textColor: '#f8fafc',
+      color: '#dbeafe',
+      stroke: '#0284c7',
+      textColor: '#0f172a',
     });
     gates.push({ name: 'BARRIER', targets: [], controls: [] });
   }

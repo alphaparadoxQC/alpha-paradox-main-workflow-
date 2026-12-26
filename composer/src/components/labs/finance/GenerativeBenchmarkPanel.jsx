@@ -7,14 +7,25 @@ import {
 import DownloadCsvButton from './DownloadCsvButton';
 
 const CARD = {
-  background: FINANCE_THEME.bgCard,
-  border: `1px solid ${FINANCE_THEME.border}`,
-  borderRadius: '8px',
-  padding: '12px 14px',
+  background: '#ffffff',
+  border: '1px solid #d8e0ea',
+  borderRadius: '5px',
+  padding: '13px 15px',
   display: 'flex',
   flexDirection: 'column',
-  gap: '9px',
+  gap: '10px',
   minWidth: 0,
+  boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
+};
+
+const CARD_HDR = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'flex-start',
+  gap: '8px',
+  flexWrap: 'wrap',
+  paddingBottom: '8px',
+  borderBottom: '1px solid #d8e0ea',
 };
 
 export default function GenerativeBenchmarkPanel({ fcData }) {
@@ -87,7 +98,7 @@ export default function GenerativeBenchmarkPanel({ fcData }) {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 480px), 1fr))', gap: '1rem' }}>
         {/* 1. Marginal Distribution Distance (MMD², log scale, shorter is better) */}
         <div style={CARD}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
+          <div style={CARD_HDR}>
             <div>
               <div style={{ fontSize: '0.76rem', fontWeight: 700, color: FINANCE_THEME.silver }}>
                 Marginal Distribution Distance (MMD²)
@@ -130,7 +141,7 @@ export default function GenerativeBenchmarkPanel({ fcData }) {
 
         {/* 2. Sample Quality (Fidelity & Coverage grouped bars) */}
         <div style={CARD}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px' }}>
+          <div style={CARD_HDR}>
             <div>
               <div style={{ fontSize: '0.76rem', fontWeight: 700, color: FINANCE_THEME.silver }}>
                 Sample Quality (Fidelity &amp; Coverage)
@@ -162,21 +173,21 @@ export default function GenerativeBenchmarkPanel({ fcData }) {
                     <div style={{ width: `${m.fidelity * 100}%`, height: '100%', background: m.color, borderRadius: '2px' }} />
                   </div>
                   <div style={{ height: '9px', background: 'rgba(148,163,184,0.08)', borderRadius: '2px', overflow: 'hidden' }}>
-                    <div style={{ width: `${m.coverage * 100}%`, height: '100%', background: '#cbd5e1', opacity: 0.72, borderRadius: '2px' }} />
+                    <div style={{ width: `${m.coverage * 100}%`, height: '100%', background: '#64748b', opacity: 0.72, borderRadius: '2px' }} />
                   </div>
                 </div>
               </div>
             ))}
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.59rem', fontFamily: FINANCE_THEME.fontMono, color: FINANCE_THEME.silverDim, borderTop: `1px solid rgba(148,163,184,0.15)`, paddingTop: '6px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.59rem', fontFamily: FINANCE_THEME.fontMono, color: FINANCE_THEME.silverDim, borderTop: `1px solid rgba(148,163,184,0.22)`, paddingTop: '6px' }}>
               <span><span style={{ color: FINANCE_THEME.cyan }}>■</span> Fidelity (model color)</span>
-              <span><span style={{ color: '#cbd5e1' }}>■</span> Coverage (silver)</span>
+              <span><span style={{ color: '#64748b' }}>■</span> Coverage (slate)</span>
             </div>
           </div>
         </div>
 
         {/* 3. Autocorrelation vs. Lag (Volatility Clustering) */}
         <div style={CARD}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px', flexWrap: 'wrap' }}>
+          <div style={CARD_HDR}>
             <div>
               <div style={{ fontSize: '0.76rem', fontWeight: 700, color: FINANCE_THEME.silver }}>
                 Autocorrelation vs. Lag
@@ -209,7 +220,7 @@ export default function GenerativeBenchmarkPanel({ fcData }) {
             {[0, 3, 6, 9, 12].map((l) => (
               <text key={l} x={ax(l)} y={acfH - 18} textAnchor="middle" fill={FINANCE_THEME.silverDim} fontSize="9" fontFamily="ui-monospace, Menlo, monospace">{l}</text>
             ))}
-            <path d={buildAcfPath('empirical')} fill="none" stroke="#e2e8f0" strokeWidth="2.1" strokeDasharray="5 3" />
+            <path d={buildAcfPath('empirical')} fill="none" stroke="#0f172a" strokeWidth="2.1" strokeDasharray="5 3" />
             <path d={buildAcfPath('quantum')} fill="none" stroke={FINANCE_THEME.cyan} strokeWidth="2.2" />
             <path d={buildAcfPath('hmm')} fill="none" stroke={FINANCE_THEME.oceanBright} strokeWidth="1.9" />
             <path d={buildAcfPath('gaussian')} fill="none" stroke={FINANCE_THEME.silverDim} strokeWidth="1.6" />
@@ -218,7 +229,7 @@ export default function GenerativeBenchmarkPanel({ fcData }) {
           </svg>
 
           <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', fontSize: '0.58rem', fontFamily: FINANCE_THEME.fontMono, color: FINANCE_THEME.silverMuted }}>
-            <span><span style={{ color: '#e2e8f0' }}>╌</span> Empirical</span>
+            <span><span style={{ color: '#0f172a' }}>╌</span> Empirical</span>
             <span><span style={{ color: FINANCE_THEME.cyan }}>━</span> Quantum qGAN</span>
             <span><span style={{ color: FINANCE_THEME.oceanBright }}>━</span> Classical HMM</span>
             <span><span style={{ color: FINANCE_THEME.silverDim }}>━</span> Joint Gaussian</span>
@@ -227,7 +238,7 @@ export default function GenerativeBenchmarkPanel({ fcData }) {
 
         {/* 4. Training Convergence (Loss vs. Epoch) */}
         <div style={CARD}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '6px', flexWrap: 'wrap' }}>
+          <div style={CARD_HDR}>
             <div>
               <div style={{ fontSize: '0.76rem', fontWeight: 700, color: FINANCE_THEME.silver }}>
                 Training Convergence (Loss vs. Epoch)

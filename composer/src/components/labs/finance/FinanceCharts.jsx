@@ -124,26 +124,48 @@ function sampleColormap(t, cmap = 'viridis') {
 }
 
 const CARD_STYLE = {
-  background: 'linear-gradient(180deg, #080a0f 0%, #05070b 100%)',
-  border: '1px solid rgba(148, 163, 184, 0.24)',
-  borderRadius: '8px',
-  padding: '12px 14px',
-  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.03)',
+  background: '#ffffff',
+  border: '1px solid #d8e0ea',
+  borderRadius: '6px',
+  padding: '14px 16px',
+  boxShadow: '0 1px 2px rgba(15, 23, 42, 0.03)',
   position: 'relative',
   minWidth: 0,
+};
+
+const CHART_HEADER_STYLE = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'flex-start',
+  marginBottom: '10px',
+  paddingBottom: '8px',
+  borderBottom: '1px solid #d8e0ea',
+  flexWrap: 'wrap',
+  gap: '6px 12px',
+  minWidth: 0,
+};
+
+const CHART_ACTIONS_STYLE = {
+  display: 'flex',
+  gap: '8px',
+  alignItems: 'center',
+  flexWrap: 'wrap',
+  justifyContent: 'flex-end',
+  marginLeft: 'auto',
+  flexShrink: 0,
 };
 
 const TOOLTIP_STYLE = {
   position: 'absolute',
   pointerEvents: 'none',
-  background: 'rgba(9, 13, 20, 0.96)',
-  border: '1px solid rgba(56, 189, 248, 0.45)',
+  background: 'rgba(255, 255, 255, 0.98)',
+  border: '1px solid #93c5fd',
   borderRadius: '6px',
   padding: '6px 9px',
   fontSize: '0.67rem',
   fontFamily: 'var(--lab-font-mono, monospace)',
-  color: '#e2e8f0',
-  boxShadow: '0 8px 24px rgba(0,0,0,0.55)',
+  color: '#0f172a',
+  boxShadow: '0 8px 24px rgba(15, 23, 42, 0.14)',
   zIndex: 12,
   whiteSpace: 'nowrap',
 };
@@ -273,17 +295,17 @@ export function MultiLineChart({
 
   return (
     <div style={CARD_STYLE}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+      <div style={CHART_HEADER_STYLE}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#f1f5f9', letterSpacing: '0.01em' }}>{title}</span>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a', letterSpacing: '0.01em' }}>{title}</span>
             {badge && <ProvenanceBadge label={badge} />}
           </div>
-          {subtitle && <span style={{ fontSize: '0.64rem', color: '#94a3b8' }}>{subtitle}</span>}
+          {subtitle && <span style={{ fontSize: '0.64rem', color: '#475569' }}>{subtitle}</span>}
         </div>
-        <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', fontSize: '0.64rem', alignItems: 'center' }}>
+        <div style={{ ...CHART_ACTIONS_STYLE, fontSize: '0.64rem' }}>
           {series.map((s) => (
-            <span key={s.label} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#cbd5e1' }}>
+            <span key={s.label} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#334155' }}>
               <svg width="16" height="8" aria-hidden="true">
                 <line x1="0" y1="4" x2="16" y2="4" stroke={s.color} strokeWidth={s.width || 2} strokeDasharray={s.dashed ? '4 2' : undefined} />
                 {s.dots && <circle cx="8" cy="4" r="2.2" fill={s.color} />}
@@ -306,7 +328,7 @@ export function MultiLineChart({
           width={w}
           height={h}
           viewBox={`0 0 ${w} ${h}`}
-          style={{ width: '100%', height: `${h}px`, display: 'block', background: '#0c1118', borderRadius: '6px' }}
+          style={{ width: '100%', height: `${h}px`, display: 'block', background: '#f8fafc', borderRadius: '6px' }}
           onMouseMove={handleMove}
           onMouseLeave={() => setHover(null)}
         >
@@ -327,7 +349,7 @@ export function MultiLineChart({
             const lbl = yDecimals !== null ? raw.toFixed(yDecimals) : fmtTick(raw);
             return (
               <g key={`y-${tVal}`}>
-                <line x1={pad.l} y1={py} x2={w - pad.r} y2={py} stroke="rgba(148,163,184,0.14)" strokeWidth="1" />
+                <line x1={pad.l} y1={py} x2={w - pad.r} y2={py} stroke="rgba(15,23,42,0.08)" strokeWidth="1" />
                 <line x1={pad.l - 4} y1={py} x2={pad.l} y2={py} stroke="#64748b" strokeWidth="1" />
                 <text x={pad.l - 8} y={py + 3.5} fill="#94a3b8" fontSize="10" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace" textAnchor="end">
                   {lbl}
@@ -421,7 +443,7 @@ export function MultiLineChart({
               <g key={s.label}>
                 <path d={d} fill="none" stroke={s.color} strokeWidth={s.width || 2.1} strokeLinejoin="round" strokeLinecap="round" strokeDasharray={s.dashed ? '6 3.5' : undefined} />
                 {s.dots && s.points.map((p, i) => (
-                  <circle key={i} cx={mx(p.x)} cy={my(p.y)} r="3.2" fill={s.color} stroke="#0c1118" strokeWidth="1" />
+                  <circle key={i} cx={mx(p.x)} cy={my(p.y)} r="3.2" fill={s.color} stroke="#ffffff" strokeWidth="1" />
                 ))}
               </g>
             );
@@ -438,8 +460,8 @@ export function MultiLineChart({
           )}
 
           {/* Axis Labels */}
-          <text x={pad.l + innerW / 2} y={h - 6} fill="#cbd5e1" fontSize="11" fontWeight="500" textAnchor="middle">{xLabel}</text>
-          <text x={15} y={pad.t + innerH / 2} fill="#cbd5e1" fontSize="11" fontWeight="500" textAnchor="middle" transform={`rotate(-90 15 ${pad.t + innerH / 2})`}>{yLabel}</text>
+          <text x={pad.l + innerW / 2} y={h - 6} fill="#334155" fontSize="11" fontWeight="500" textAnchor="middle">{xLabel}</text>
+          <text x={15} y={pad.t + innerH / 2} fill="#334155" fontSize="11" fontWeight="500" textAnchor="middle" transform={`rotate(-90 15 ${pad.t + innerH / 2})`}>{yLabel}</text>
         </svg>
 
         {hover && (
@@ -451,8 +473,8 @@ export function MultiLineChart({
               top: `${Math.max(8, Math.min(h - 90, hover.yPx - 12))}px`,
             }}
           >
-            <div style={{ color: '#94a3b8', marginBottom: '3px', borderBottom: '1px solid rgba(148,163,184,0.2)', paddingBottom: '2px' }}>
-              {xLabel || 'x'}: <strong style={{ color: '#f8fafc' }}>{fmtTooltip(hover.xVal)}</strong>
+            <div style={{ color: '#475569', marginBottom: '3px', borderBottom: '1px solid rgba(148,163,184,0.2)', paddingBottom: '2px' }}>
+              {xLabel || 'x'}: <strong style={{ color: '#0f172a' }}>{fmtTooltip(hover.xVal)}</strong>
             </div>
             {hover.rows.map((r) => (
               <div key={r.label} style={{ display: 'flex', justifyContent: 'space-between', gap: '10px', lineHeight: 1.45 }}>
@@ -523,15 +545,15 @@ export function BarDistributionChart({
 
   return (
     <div style={CARD_STYLE}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', flexWrap: 'wrap', gap: '6px' }}>
+      <div style={CHART_HEADER_STYLE}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#f1f5f9' }}>{title}</span>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a' }}>{title}</span>
             {badge && <ProvenanceBadge label={badge} />}
           </div>
-          {subtitle && <span style={{ fontSize: '0.64rem', color: '#94a3b8' }}>{subtitle}</span>}
+          {subtitle && <span style={{ fontSize: '0.64rem', color: '#475569' }}>{subtitle}</span>}
         </div>
-        <div style={{ display: 'flex', gap: '10px', fontSize: '0.64rem', color: '#cbd5e1', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ ...CHART_ACTIONS_STYLE, fontSize: '0.64rem', color: '#334155' }}>
           {primaryLabel && <span><span style={{ color: bars[0]?.color || '#38bdf8' }}>■</span> {primaryLabel}</span>}
           {hasCompare && compareLabel && <span><span style={{ color: bars[0]?.compareColor || '#f59e0b' }}>■</span> {compareLabel}</span>}
           <DownloadCsvButton
@@ -547,13 +569,13 @@ export function BarDistributionChart({
       </div>
 
       <div ref={boxRef} style={{ position: 'relative', width: '100%' }}>
-        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: `${h}px`, display: 'block', background: '#0c1118', borderRadius: '6px' }}>
+        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: `${h}px`, display: 'block', background: '#f8fafc', borderRadius: '6px' }}>
           {yTicks.map((tv) => {
             const py = pad.t + innerH - (tv / maxY) * innerH;
             if (py < pad.t - 2) return null;
             return (
               <g key={tv}>
-                <line x1={pad.l} y1={py} x2={w - pad.r} y2={py} stroke="rgba(148,163,184,0.14)" strokeWidth="1" />
+                <line x1={pad.l} y1={py} x2={w - pad.r} y2={py} stroke="rgba(15,23,42,0.08)" strokeWidth="1" />
                 <line x1={pad.l - 4} y1={py} x2={pad.l} y2={py} stroke="#64748b" strokeWidth="1" />
                 <text x={pad.l - 8} y={py + 3.5} fill="#94a3b8" fontSize="10" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace" textAnchor="end">
                   {fmtTick(tv)}
@@ -589,7 +611,7 @@ export function BarDistributionChart({
                   fill={fill1}
                   rx="2"
                   opacity={isHover ? 1 : 0.88}
-                  stroke={isHover ? '#e2e8f0' : 'none'}
+                  stroke={isHover ? '#0f172a' : 'none'}
                   strokeWidth="1"
                 />
                 {b.compare !== undefined && (
@@ -601,7 +623,7 @@ export function BarDistributionChart({
                     fill={fill2}
                     rx="2"
                     opacity={isHover ? 1 : 0.82}
-                    stroke={isHover ? '#e2e8f0' : 'none'}
+                    stroke={isHover ? '#0f172a' : 'none'}
                     strokeWidth="1"
                   />
                 )}
@@ -609,7 +631,7 @@ export function BarDistributionChart({
                   <text
                     x={slotX + bw / 2}
                     y={pad.t + innerH + (shouldRotate ? 10 : 16)}
-                    fill={isHover ? '#f8fafc' : '#94a3b8'}
+                    fill={isHover ? '#0f172a' : '#475569'}
                     fontSize="9.5"
                     fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
                     textAnchor={shouldRotate ? 'end' : 'middle'}
@@ -636,7 +658,7 @@ export function BarDistributionChart({
                 <line x1={px} y1={pad.t} x2={px} y2={pad.t + innerH} stroke={col} strokeWidth="1.8" strokeDasharray="5 3" />
                 {m.label && (
                   <g>
-                    <rect x={Math.min(w - pad.r - 68, Math.max(pad.l + 2, px + 3))} y={pad.t + 3 + idx * 16} width="64" height="14" rx="3" fill="rgba(9,13,20,0.9)" stroke={col} strokeWidth="0.7" />
+                    <rect x={Math.min(w - pad.r - 68, Math.max(pad.l + 2, px + 3))} y={pad.t + 3 + idx * 16} width="64" height="14" rx="3" fill="#ffffff" stroke={col} strokeWidth="0.7" />
                     <text x={Math.min(w - pad.r - 36, Math.max(pad.l + 34, px + 35))} y={pad.t + 13 + idx * 16} fill={col} fontSize="8.8" fontFamily="ui-monospace, monospace" textAnchor="middle" fontWeight="700">
                       {m.label}
                     </text>
@@ -646,8 +668,8 @@ export function BarDistributionChart({
             );
           })}
 
-          <text x={pad.l + innerW / 2} y={h - 6} fill="#cbd5e1" fontSize="11" fontWeight="500" textAnchor="middle">{xLabel}</text>
-          <text x={15} y={pad.t + innerH / 2} fill="#cbd5e1" fontSize="11" fontWeight="500" textAnchor="middle" transform={`rotate(-90 15 ${pad.t + innerH / 2})`}>{yLabel}</text>
+          <text x={pad.l + innerW / 2} y={h - 6} fill="#334155" fontSize="11" fontWeight="500" textAnchor="middle">{xLabel}</text>
+          <text x={15} y={pad.t + innerH / 2} fill="#334155" fontSize="11" fontWeight="500" textAnchor="middle" transform={`rotate(-90 15 ${pad.t + innerH / 2})`}>{yLabel}</text>
         </svg>
 
         {hovered && hoverIdx !== null && (
@@ -659,7 +681,7 @@ export function BarDistributionChart({
               top: '12px',
             }}
           >
-            <div style={{ color: '#94a3b8', marginBottom: '2px' }}>{xLabel || 'Bin'}: <strong style={{ color: '#f8fafc' }}>{hovered.label}</strong></div>
+            <div style={{ color: '#475569', marginBottom: '2px' }}>{xLabel || 'Bin'}: <strong style={{ color: '#0f172a' }}>{hovered.label}</strong></div>
             <div style={{ color: hovered.highlight ? '#f87171' : hovered.color || '#38bdf8' }}>
               {primaryLabel || yLabel || 'Value'}: <strong>{fmtTooltip(hovered.value)}</strong>
             </div>
@@ -699,17 +721,17 @@ export function MatrixHeatmap({
 
   return (
     <div style={CARD_STYLE}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', gap: '6px', flexWrap: 'wrap' }}>
+      <div style={CHART_HEADER_STYLE}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#f1f5f9' }}>{title}</span>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a' }}>{title}</span>
             {badge && <ProvenanceBadge label={badge} />}
           </div>
-          {subtitle && <span style={{ fontSize: '0.64rem', color: '#94a3b8' }}>{subtitle}</span>}
+          {subtitle && <span style={{ fontSize: '0.64rem', color: '#475569' }}>{subtitle}</span>}
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={CHART_ACTIONS_STYLE}>
           {hoverCell && (
-            <span style={{ fontSize: '0.66rem', fontFamily: 'var(--lab-font-mono, monospace)', color: '#67e8f9', background: 'rgba(34,211,238,0.12)', padding: '2px 7px', borderRadius: '4px', border: '1px solid rgba(34,211,238,0.35)' }}>
+            <span style={{ fontSize: '0.66rem', fontFamily: 'var(--lab-font-mono, monospace)', color: '#1d4ed8', background: '#eff6ff', padding: '2px 7px', borderRadius: '4px', border: '1px solid #93c5fd' }}>
               ({rowLabels[hoverCell.i]}, {colLabels[hoverCell.j]}) = {fmtTooltip(matrix[hoverCell.i][hoverCell.j])}
             </span>
           )}
@@ -724,19 +746,19 @@ export function MatrixHeatmap({
       </div>
 
       <div style={{ display: 'flex', gap: '12px', alignItems: 'stretch', overflowX: 'auto' }}>
-        <table style={{ flex: 1, borderCollapse: 'separate', borderSpacing: '2px', fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono, monospace)', background: '#0c1118', padding: '6px', borderRadius: '6px' }}>
+        <table style={{ flex: 1, borderCollapse: 'separate', borderSpacing: '2px', fontSize: '0.68rem', fontFamily: 'var(--lab-font-mono, monospace)', background: '#f8fafc', padding: '6px', borderRadius: '6px' }}>
           <thead>
             <tr>
               <th style={{ padding: '4px 6px' }} />
               {colLabels.map((c) => (
-                <th key={c} style={{ padding: '4px 6px', color: '#cbd5e1', fontWeight: 600, fontSize: '0.66rem', textAlign: 'center' }}>{c}</th>
+                <th key={c} style={{ padding: '4px 6px', color: '#334155', fontWeight: 600, fontSize: '0.66rem', textAlign: 'center' }}>{c}</th>
               ))}
             </tr>
           </thead>
           <tbody>
             {matrix.map((row, i) => (
               <tr key={i}>
-                <td style={{ padding: '4px 6px', color: '#cbd5e1', fontWeight: 600, fontSize: '0.66rem', whiteSpace: 'nowrap', textAlign: 'right' }}>{rowLabels[i]}</td>
+                <td style={{ padding: '4px 6px', color: '#334155', fontWeight: 600, fontSize: '0.66rem', whiteSpace: 'nowrap', textAlign: 'right' }}>{rowLabels[i]}</td>
                 {row.map((v, j) => {
                   const t = (v - minV) / span;
                   const bg = sampleColormap(t, colormap);
@@ -754,7 +776,7 @@ export function MatrixHeatmap({
                         color: isLight ? '#0f172a' : '#f8fafc',
                         borderRadius: '3px',
                         fontWeight: 700,
-                        outline: isH ? '2px solid #f8fafc' : 'none',
+                        outline: isH ? '2px solid #0f172a' : 'none',
                         cursor: 'crosshair',
                         minWidth: '48px',
                       }}
@@ -771,7 +793,7 @@ export function MatrixHeatmap({
         {/* Vertical colorbar */}
         <div style={{ display: 'flex', gap: '5px', alignItems: 'stretch', padding: '18px 0 8px' }}>
           <div style={{ width: '12px', borderRadius: '3px', background: `linear-gradient(to bottom, ${cbGrad})`, border: '1px solid rgba(148,163,184,0.35)' }} />
-          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', fontSize: '0.60rem', fontFamily: 'var(--lab-font-mono, monospace)', color: '#94a3b8' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between', fontSize: '0.60rem', fontFamily: 'var(--lab-font-mono, monospace)', color: '#475569' }}>
             <span>{fmtTick(maxV)}</span>
             <span>{fmtTick((minV + maxV) * 0.5)}</span>
             <span>{fmtTick(minV)}</span>
@@ -817,17 +839,17 @@ export function ClusterGraphSvg({ title, subtitle = null, nodes = [], edges = []
 
   return (
     <div style={CARD_STYLE}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', gap: '6px', flexWrap: 'wrap' }}>
+      <div style={CHART_HEADER_STYLE}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#f1f5f9' }}>{title}</span>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a' }}>{title}</span>
             {badge && <ProvenanceBadge label={badge} />}
           </div>
-          {subtitle && <span style={{ fontSize: '0.64rem', color: '#94a3b8' }}>{subtitle}</span>}
+          {subtitle && <span style={{ fontSize: '0.64rem', color: '#475569' }}>{subtitle}</span>}
         </div>
-        <div style={{ display: 'flex', gap: '10px', fontSize: '0.62rem', color: '#cbd5e1', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ ...CHART_ACTIONS_STYLE, fontSize: '0.62rem', color: '#334155' }}>
           <span><span style={{ color: '#ef4444' }}>★</span> Rep</span>
-          <span><span style={{ color: '#38bdf8' }}>●</span> Asset</span>
+          <span><span style={{ color: '#1d4ed8' }}>●</span> Asset</span>
           <span><span style={{ color: '#22c55e' }}>―</span> Similarity edge</span>
           <DownloadCsvButton
             onClick={() => {
@@ -843,13 +865,13 @@ export function ClusterGraphSvg({ title, subtitle = null, nodes = [], edges = []
       </div>
 
       <div ref={boxRef} style={{ position: 'relative', width: '100%' }}>
-        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: `${h}px`, display: 'block', background: '#0c1118', borderRadius: '6px' }}>
+        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: `${h}px`, display: 'block', background: '#f8fafc', borderRadius: '6px' }}>
           {yTicks.map((tv) => {
             const cy = py(tv);
             if (cy < pad.t || cy > pad.t + innerH) return null;
             return (
               <g key={`gy-${tv}`}>
-                <line x1={pad.l} y1={cy} x2={w - pad.r} y2={cy} stroke="rgba(148,163,184,0.14)" />
+                <line x1={pad.l} y1={cy} x2={w - pad.r} y2={cy} stroke="rgba(15,23,42,0.08)" />
                 <text x={pad.l - 7} y={cy + 3.5} fill="#94a3b8" fontSize="9.5" fontFamily="ui-monospace, monospace" textAnchor="end">{tv.toFixed(1)}</text>
               </g>
             );
@@ -859,7 +881,7 @@ export function ClusterGraphSvg({ title, subtitle = null, nodes = [], edges = []
             if (cx < pad.l || cx > w - pad.r) return null;
             return (
               <g key={`gx-${tv}`}>
-                <line x1={cx} y1={pad.t} x2={cx} y2={pad.t + innerH} stroke="rgba(148,163,184,0.12)" />
+                <line x1={cx} y1={pad.t} x2={cx} y2={pad.t + innerH} stroke="rgba(15,23,42,0.08)" />
                 <text x={cx} y={pad.t + innerH + 15} fill="#94a3b8" fontSize="9.5" fontFamily="ui-monospace, monospace" textAnchor="middle">{tv.toFixed(1)}</text>
               </g>
             );
@@ -894,11 +916,11 @@ export function ClusterGraphSvg({ title, subtitle = null, nodes = [], edges = []
                 onMouseLeave={() => setHoverNode(null)}
                 style={{ cursor: 'pointer' }}
               >
-                <circle cx={cx} cy={cy} r={isH ? 13 : 10} fill="#38bdf8" stroke="#0c1118" strokeWidth="2" opacity="0.92" />
+                <circle cx={cx} cy={cy} r={isH ? 13 : 10} fill="#38bdf8" stroke="#ffffff" strokeWidth="2" opacity="0.92" />
                 {n.is_representative && (
                   <path d={starPath(cx, cy, isH ? 11 : 8.5, isH ? 4.8 : 3.8)} fill="#ef4444" stroke="#fff" strokeWidth="0.9" />
                 )}
-                <text x={cx + 12} y={cy + (nodes.length <= 2 ? 4 : dy * 0.35)} fill={n.is_representative ? '#fca5a5' : '#e2e8f0'} fontSize="9.8" fontFamily="ui-monospace, monospace" fontWeight="700">
+                <text x={cx + 12} y={cy + (nodes.length <= 2 ? 4 : dy * 0.35)} fill={n.is_representative ? '#b91c1c' : '#0f172a'} fontSize="9.8" fontFamily="ui-monospace, monospace" fontWeight="700">
                   {n.id}{n.index !== undefined ? ` (${n.index})` : ` (${idx})`}
                 </text>
               </g>
@@ -911,11 +933,11 @@ export function ClusterGraphSvg({ title, subtitle = null, nodes = [], edges = []
 
         {hoverNode && (
           <div style={{ ...TOOLTIP_STYLE, right: '10px', top: '10px' }}>
-            <div style={{ color: '#f8fafc', fontWeight: 700 }}>{hoverNode.id}</div>
-            <div style={{ color: hoverNode.is_representative ? '#fca5a5' : '#67e8f9' }}>
+            <div style={{ color: '#0f172a', fontWeight: 700 }}>{hoverNode.id}</div>
+            <div style={{ color: hoverNode.is_representative ? '#b91c1c' : '#1d4ed8' }}>
               {hoverNode.is_representative ? '★ Cluster Representative' : `● Assigned → ${hoverNode.cluster_rep || 'Rep'}`}
             </div>
-            <div style={{ color: '#94a3b8' }}>({hoverNode.x.toFixed(2)}, {hoverNode.y.toFixed(2)})</div>
+            <div style={{ color: '#475569' }}>({hoverNode.x.toFixed(2)}, {hoverNode.y.toFixed(2)})</div>
           </div>
         )}
       </div>
@@ -929,10 +951,10 @@ export function ClusterGraphSvg({ title, subtitle = null, nodes = [], edges = []
 
 function gateColor(name) {
   const n = name.toLowerCase();
-  if (n === 'h' || n === 'x' || n === 'cx' || n === 'cnot') return { bg: '#3b82f6', border: '#60a5fa', text: '#0b1120' };
-  if (n === 'cz' || n === 'measure' || n === 'm') return { bg: '#0d9488', border: '#2dd4bf', text: '#041016' };
-  if (['ry', 'rz', 'rx', 'r', 'p', 'cp', 's', 'sdg', 't', 'cry'].includes(n)) return { bg: '#0284c7', border: '#38bdf8', text: '#f8fafc' };
-  return { bg: '#1e293b', border: '#64748b', text: '#f1f5f9' };
+  if (n === 'h' || n === 'x' || n === 'cx' || n === 'cnot') return { bg: '#dbeafe', border: '#3b82f6', text: '#1e3a8a' };
+  if (n === 'cz' || n === 'measure' || n === 'm') return { bg: '#ccfbf1', border: '#0d9488', text: '#134e4a' };
+  if (['ry', 'rz', 'rx', 'r', 'p', 'cp', 's', 'sdg', 't', 'cry'].includes(n)) return { bg: '#e0f2fe', border: '#0284c7', text: '#0c4a6e' };
+  return { bg: '#f1f5f9', border: '#94a3b8', text: '#0f172a' };
 }
 
 function parseQasmGates(qasm) {
@@ -1019,13 +1041,13 @@ function CircuitRows({ wireLabels, gates, maxColsPerRow = 18 }) {
         const rowBarriers = barriers.filter((bc) => bc >= cStart && bc < cEnd);
 
         return (
-          <svg key={rIdx} width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} style={{ display: 'block', background: '#0c1118', borderRadius: '6px', border: '1px solid rgba(51,65,85,0.4)' }}>
+          <svg key={rIdx} width={svgW} height={svgH} viewBox={`0 0 ${svgW} ${svgH}`} style={{ display: 'block', background: '#f8fafc', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
             {/* Wires & labels */}
             {wireLabels.map((lbl, q) => {
               const cy = 18 + q * rowH + rowH / 2 - 8;
               return (
                 <g key={lbl}>
-                  <text x={labelW - 10} y={cy + 4} fill="#cbd5e1" fontSize="11" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace" textAnchor="end" fontWeight="600">
+                  <text x={labelW - 10} y={cy + 4} fill="#334155" fontSize="11" fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace" textAnchor="end" fontWeight="600">
                     {lbl}
                   </text>
                   <line x1={labelW} y1={cy} x2={svgW - 14} y2={cy} stroke="#475569" strokeWidth="1.6" />
@@ -1065,8 +1087,8 @@ function CircuitRows({ wireLabels, gates, maxColsPerRow = 18 }) {
                   <g key={gi} onMouseEnter={() => setHoverGate(g)} onMouseLeave={() => setHoverGate(null)} style={{ cursor: 'pointer' }}>
                     {cqs.length > 0 && <line x1={cx} y1={yMin} x2={cx} y2={yMax} stroke={style.border} strokeWidth="1.8" />}
                     {cqs.map((cq) => <circle key={cq} cx={cx} cy={yOf(cq)} r="4.2" fill={style.border} />)}
-                    <rect x={cx - bW / 2} y={yTop} width={bW} height={bH} rx="5" fill={g.color || '#172554'} stroke={g.stroke || '#38bdf8'} strokeWidth="1.5" />
-                    <text x={cx} y={yTop + bH / 2 + 4} fill={g.textColor || '#f1f5f9'} fontSize="11" fontFamily="ui-monospace, monospace" textAnchor="middle" fontWeight="700">
+                    <rect x={cx - bW / 2} y={yTop} width={bW} height={bH} rx="5" fill={g.color || '#eff6ff'} stroke={g.stroke || '#1d4ed8'} strokeWidth="1.5" />
+                    <text x={cx} y={yTop + bH / 2 + 4} fill={g.textColor || '#0f172a'} fontSize="11" fontFamily="ui-monospace, monospace" textAnchor="middle" fontWeight="700">
                       {g.name}
                     </text>
                     {tqs.map((tq, k) => (
@@ -1084,7 +1106,7 @@ function CircuitRows({ wireLabels, gates, maxColsPerRow = 18 }) {
                   <g key={gi} onMouseEnter={() => setHoverGate(g)} onMouseLeave={() => setHoverGate(null)} style={{ cursor: 'pointer' }}>
                     <line x1={cx} y1={yMin} x2={cx} y2={yMax} stroke="#60a5fa" strokeWidth="1.8" />
                     {cqs.map((cq) => <circle key={cq} cx={cx} cy={yOf(cq)} r="4.5" fill="#60a5fa" />)}
-                    <circle cx={cx} cy={ty} r="10.5" fill="#0c1118" stroke="#60a5fa" strokeWidth="2" />
+                    <circle cx={cx} cy={ty} r="10.5" fill="#ffffff" stroke="#60a5fa" strokeWidth="2" />
                     <line x1={cx - 6} y1={ty} x2={cx + 6} y2={ty} stroke="#60a5fa" strokeWidth="2" />
                     <line x1={cx} y1={ty - 6} x2={cx} y2={ty + 6} stroke="#60a5fa" strokeWidth="2" />
                   </g>
@@ -1102,9 +1124,9 @@ function CircuitRows({ wireLabels, gates, maxColsPerRow = 18 }) {
               if (g.name === 'M') {
                 return (
                   <g key={gi} onMouseEnter={() => setHoverGate(g)} onMouseLeave={() => setHoverGate(null)} style={{ cursor: 'pointer' }}>
-                    <rect x={cx - 14} y={ty - 13} width="28" height="26" rx="4" fill="#1e293b" stroke="#94a3b8" strokeWidth="1.3" />
-                    <path d={`M ${cx - 8} ${ty + 5} A 8 8 0 0 1 ${cx + 8} ${ty + 5}`} fill="none" stroke="#e2e8f0" strokeWidth="1.4" />
-                    <line x1={cx} y1={ty + 6} x2={cx + 6} y2={ty - 6} stroke="#34d399" strokeWidth="1.6" />
+                    <rect x={cx - 14} y={ty - 13} width="28" height="26" rx="4" fill="#f1f5f9" stroke="#64748b" strokeWidth="1.3" />
+                    <path d={`M ${cx - 8} ${ty + 5} A 8 8 0 0 1 ${cx + 8} ${ty + 5}`} fill="none" stroke="#0f172a" strokeWidth="1.4" />
+                    <line x1={cx} y1={ty + 6} x2={cx + 6} y2={ty - 6} stroke="#047857" strokeWidth="1.6" />
                   </g>
                 );
               }
@@ -1130,8 +1152,8 @@ function CircuitRows({ wireLabels, gates, maxColsPerRow = 18 }) {
         );
       })}
       {hoverGate && (
-        <div style={{ fontSize: '0.64rem', fontFamily: 'ui-monospace, monospace', color: '#94a3b8' }}>
-          Gate: <strong style={{ color: '#e2e8f0' }}>{hoverGate.name}</strong>{hoverGate.param ? `(${hoverGate.param})` : ''} · target: [{hoverGate.targets.join(',')}] {hoverGate.controls?.length ? `· ctrl: [${hoverGate.controls.join(',')}]` : ''}
+        <div style={{ fontSize: '0.64rem', fontFamily: 'ui-monospace, monospace', color: '#475569' }}>
+          Gate: <strong style={{ color: '#0f172a' }}>{hoverGate.name}</strong>{hoverGate.param ? `(${hoverGate.param})` : ''} · target: [{hoverGate.targets.join(',')}] {hoverGate.controls?.length ? `· ctrl: [${hoverGate.controls.join(',')}]` : ''}
         </div>
       )}
     </div>
@@ -1160,15 +1182,15 @@ export function QuantumCircuitSvg({ title, subtitle = null, badge = null, qasm =
 
   return (
     <div style={CARD_STYLE}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap', gap: '8px' }}>
+      <div style={CHART_HEADER_STYLE}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#f1f5f9' }}>{title}</span>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a' }}>{title}</span>
             {badge && <ProvenanceBadge label={badge} />}
           </div>
-          {subtitle && <span style={{ fontSize: '0.64rem', color: '#94a3b8' }}>{subtitle}</span>}
+          {subtitle && <span style={{ fontSize: '0.64rem', color: '#475569' }}>{subtitle}</span>}
         </div>
-        <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', alignItems: 'center' }}>
+        <div style={CHART_ACTIONS_STYLE}>
           {allViews.length > 1 && allViews.map((v) => (
             <button
               key={v.id}
@@ -1190,11 +1212,11 @@ export function QuantumCircuitSvg({ title, subtitle = null, badge = null, qasm =
         </div>
       </div>
       <CircuitRows wireLabels={current.wireLabels} gates={current.gates} maxColsPerRow={current.maxColsPerRow || 18} />
-      <div style={{ marginTop: '6px', display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '0.60rem', color: '#94a3b8', fontFamily: 'ui-monospace, monospace' }}>
+      <div style={{ marginTop: '6px', display: 'flex', gap: '12px', flexWrap: 'wrap', fontSize: '0.60rem', color: '#475569', fontFamily: 'ui-monospace, monospace' }}>
         <span><span style={{ color: '#60a5fa' }}>■</span> H / CNOT</span>
-        <span><span style={{ color: '#38bdf8' }}>■</span> Ry / Rz / P / S†</span>
+        <span><span style={{ color: '#1d4ed8' }}>■</span> Ry / Rz / P / S†</span>
         <span><span style={{ color: '#2dd4bf' }}>■</span> CZ</span>
-        <span><span style={{ color: '#38bdf8' }}>■</span> Oracle / Unitary Block</span>
+        <span><span style={{ color: '#1d4ed8' }}>■</span> Oracle / Unitary Block</span>
         <span><span style={{ color: '#34d399' }}>◴</span> Measurement</span>
       </div>
     </div>
@@ -1274,17 +1296,17 @@ export function ContourPlotSvg({
 
   return (
     <div style={CARD_STYLE}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', gap: '6px', flexWrap: 'wrap' }}>
+      <div style={CHART_HEADER_STYLE}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#f1f5f9' }}>{title}</span>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a' }}>{title}</span>
             {badge && <ProvenanceBadge label={badge} />}
           </div>
-          {subtitle && <span style={{ fontSize: '0.64rem', color: '#94a3b8' }}>{subtitle}</span>}
+          {subtitle && <span style={{ fontSize: '0.64rem', color: '#475569' }}>{subtitle}</span>}
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={CHART_ACTIONS_STYLE}>
           {hover && (
-            <span style={{ fontSize: '0.65rem', fontFamily: 'ui-monospace, monospace', color: '#67e8f9', background: 'rgba(34,211,238,0.12)', padding: '2px 7px', borderRadius: '4px', border: '1px solid rgba(34,211,238,0.35)' }}>
+            <span style={{ fontSize: '0.65rem', fontFamily: 'ui-monospace, monospace', color: '#1d4ed8', background: '#eff6ff', padding: '2px 7px', borderRadius: '4px', border: '1px solid #93c5fd' }}>
               ({fmtTick(hover.x)}, {fmtTick(hover.y)}) → {fmtTooltip(hover.z)}
             </span>
           )}
@@ -1299,7 +1321,7 @@ export function ContourPlotSvg({
       </div>
 
       <div ref={boxRef} style={{ position: 'relative', width: '100%' }}>
-        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: `${h}px`, display: 'block', background: '#0c1118', borderRadius: '6px' }}>
+        <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: `${h}px`, display: 'block', background: '#f8fafc', borderRadius: '6px' }}>
           {/* Quantized filled contour cells (zMatrix[i][j] = value at xVals[i], yVals[j]) */}
           {nx > 0 && ny > 0 && zMatrix.map((row, i) =>
             row.map((val, j) => {
@@ -1314,7 +1336,7 @@ export function ContourPlotSvg({
                   width={cw + 0.6}
                   height={ch + 0.6}
                   fill={bandColor(val)}
-                  stroke={isH ? '#ffffff' : 'none'}
+                  stroke={isH ? '#0f172a' : 'none'}
                   strokeWidth={isH ? 1.5 : 0}
                   onMouseEnter={() => setHover({ i, j, x: xVals[i], y: yVals[j], z: val })}
                   onMouseLeave={() => setHover(null)}
@@ -1331,7 +1353,7 @@ export function ContourPlotSvg({
             return (
               <g key={`cx-${tv}`} style={{ pointerEvents: 'none' }}>
                 <line x1={px} y1={pad.t} x2={px} y2={pad.t + innerH} stroke="rgba(255,255,255,0.12)" strokeWidth="0.7" />
-                <text x={px} y={pad.t + innerH + 15} fill="#cbd5e1" fontSize="9.8" fontFamily="ui-monospace, monospace" textAnchor="middle">{fmtTick(tv)}</text>
+                <text x={px} y={pad.t + innerH + 15} fill="#334155" fontSize="9.8" fontFamily="ui-monospace, monospace" textAnchor="middle">{fmtTick(tv)}</text>
               </g>
             );
           })}
@@ -1341,7 +1363,7 @@ export function ContourPlotSvg({
             return (
               <g key={`cy-${tv}`} style={{ pointerEvents: 'none' }}>
                 <line x1={pad.l} y1={py} x2={pad.l + innerW} y2={py} stroke="rgba(255,255,255,0.12)" strokeWidth="0.7" />
-                <text x={pad.l - 7} y={py + 3.5} fill="#cbd5e1" fontSize="9.8" fontFamily="ui-monospace, monospace" textAnchor="end">{fmtTick(tv)}</text>
+                <text x={pad.l - 7} y={py + 3.5} fill="#334155" fontSize="9.8" fontFamily="ui-monospace, monospace" textAnchor="end">{fmtTick(tv)}</text>
               </g>
             );
           })}
@@ -1387,8 +1409,8 @@ export function ContourPlotSvg({
             );
           })}
 
-          <text x={pad.l + innerW / 2} y={h - 6} fill="#cbd5e1" fontSize="11" fontWeight="500" textAnchor="middle">{xLabel}</text>
-          <text x={15} y={pad.t + innerH / 2} fill="#cbd5e1" fontSize="11" fontWeight="500" textAnchor="middle" transform={`rotate(-90 15 ${pad.t + innerH / 2})`}>{yLabel}</text>
+          <text x={pad.l + innerW / 2} y={h - 6} fill="#334155" fontSize="11" fontWeight="500" textAnchor="middle">{xLabel}</text>
+          <text x={15} y={pad.t + innerH / 2} fill="#334155" fontSize="11" fontWeight="500" textAnchor="middle" transform={`rotate(-90 15 ${pad.t + innerH / 2})`}>{yLabel}</text>
         </svg>
       </div>
     </div>
@@ -1484,15 +1506,15 @@ export function Surface3DChart({
 
   return (
     <div style={CARD_STYLE}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px', gap: '6px', flexWrap: 'wrap' }}>
+      <div style={CHART_HEADER_STYLE}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#f1f5f9' }}>{title}</span>
+            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a' }}>{title}</span>
             {badge && <ProvenanceBadge label={badge} />}
           </div>
-          {subtitle && <span style={{ fontSize: '0.64rem', color: '#94a3b8' }}>{subtitle}</span>}
+          {subtitle && <span style={{ fontSize: '0.64rem', color: '#475569' }}>{subtitle}</span>}
         </div>
-        <div style={{ display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={CHART_ACTIONS_STYLE}>
           <button type="button" className="lab-btn lab-btn-secondary" style={{ fontSize: '0.60rem', padding: '2px 7px' }} onClick={() => setAngles({ az: -0.68, el: 0.48 })}>
             Reset 3D
           </button>
@@ -1511,7 +1533,7 @@ export function Surface3DChart({
           width={w}
           height={h}
           viewBox={`0 0 ${w} ${h}`}
-          style={{ width: '100%', height: `${h}px`, display: 'block', background: '#0c1118', borderRadius: '6px', cursor: 'grab', userSelect: 'none' }}
+          style={{ width: '100%', height: `${h}px`, display: 'block', background: '#f8fafc', borderRadius: '6px', cursor: 'grab', userSelect: 'none' }}
           onPointerDown={(e) => {
             dragRef.current = { x: e.clientX, y: e.clientY, az: angles.az, el: angles.el };
           }}
@@ -1534,8 +1556,8 @@ export function Surface3DChart({
             const b1 = project(-0.75, c, -0.35); const b2 = project(0.75, c, -0.35);
             return (
               <g key={t}>
-                <line x1={a1.sx} y1={a1.sy} x2={a2.sx} y2={a2.sy} stroke="rgba(148,163,184,0.16)" strokeWidth="0.9" />
-                <line x1={b1.sx} y1={b1.sy} x2={b2.sx} y2={b2.sy} stroke="rgba(148,163,184,0.16)" strokeWidth="0.9" />
+                <line x1={a1.sx} y1={a1.sy} x2={a2.sx} y2={a2.sy} stroke="rgba(15,23,42,0.10)" strokeWidth="0.9" />
+                <line x1={b1.sx} y1={b1.sy} x2={b2.sx} y2={b2.sy} stroke="rgba(15,23,42,0.10)" strokeWidth="0.9" />
               </g>
             );
           })}
@@ -1553,9 +1575,9 @@ export function Surface3DChart({
           ))}
 
           {/* Axis Labels */}
-          <text x={xLabelPos.sx} y={xLabelPos.sy} fill="#cbd5e1" fontSize="10" textAnchor="middle" fontWeight="600">{xLabel} [{fmtTick(xMin)}–{fmtTick(xMax)}]</text>
-          <text x={yLabelPos.sx} y={yLabelPos.sy} fill="#cbd5e1" fontSize="10" textAnchor="middle" fontWeight="600">{yLabel} [{fmtTick(yMin)}–{fmtTick(yMax)}]</text>
-          <text x={zLabelPos.sx + 36} y={zLabelPos.sy} fill="#cbd5e1" fontSize="9.5" textAnchor="middle" fontWeight="600" transform={`rotate(-90 ${zLabelPos.sx + 36} ${zLabelPos.sy})`}>{zLabel}</text>
+          <text x={xLabelPos.sx} y={xLabelPos.sy} fill="#334155" fontSize="10" textAnchor="middle" fontWeight="600">{xLabel} [{fmtTick(xMin)}–{fmtTick(xMax)}]</text>
+          <text x={yLabelPos.sx} y={yLabelPos.sy} fill="#334155" fontSize="10" textAnchor="middle" fontWeight="600">{yLabel} [{fmtTick(yMin)}–{fmtTick(yMax)}]</text>
+          <text x={zLabelPos.sx + 36} y={zLabelPos.sy} fill="#334155" fontSize="9.5" textAnchor="middle" fontWeight="600" transform={`rotate(-90 ${zLabelPos.sx + 36} ${zLabelPos.sy})`}>{zLabel}</text>
         </svg>
       </div>
     </div>

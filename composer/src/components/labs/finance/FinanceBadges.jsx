@@ -1,9 +1,7 @@
 import React from 'react';
 
 const baseStyle = {
-  display: 'inline-flex',
-  alignItems: 'center',
-  gap: '4px',
+  display: 'inline-block',
   fontSize: '0.60rem',
   fontWeight: 700,
   letterSpacing: '0.02em',
@@ -11,7 +9,11 @@ const baseStyle = {
   borderRadius: '10px',
   fontFamily: 'var(--lab-font-mono, monospace)',
   whiteSpace: 'nowrap',
+  overflow: 'hidden',
+  textOverflow: 'ellipsis',
+  maxWidth: '100%',
   lineHeight: 1.35,
+  verticalAlign: 'middle',
 };
 
 export function BackendBadge({ fallback }) {
@@ -19,9 +21,9 @@ export function BackendBadge({ fallback }) {
     <span
       style={{
         ...baseStyle,
-        background: fallback ? 'rgba(245,158,11,0.14)' : 'rgba(16,185,129,0.14)',
-        border: fallback ? '1px solid rgba(245,158,11,0.45)' : '1px solid rgba(16,185,129,0.45)',
-        color: fallback ? '#fbbf24' : '#34d399',
+        background: fallback ? '#fffbeb' : '#ecfdf5',
+        border: fallback ? '1px solid #fcd34d' : '1px solid #a7f3d0',
+        color: fallback ? '#b45309' : '#047857',
       }}
     >
       {fallback ? 'BROWSER FALLBACK (OFFLINE)' : 'FASTAPI SCIENTIFIC BACKEND'}
@@ -31,34 +33,34 @@ export function BackendBadge({ fallback }) {
 
 export function ProvenanceBadge({ label }) {
   const upper = String(label || 'CLASSICAL').toUpperCase();
-  let bg = 'rgba(148,163,184,0.14)';
-  let border = 'rgba(148,163,184,0.4)';
-  let color = '#cbd5e1';
+  let bg = '#f1f5f9';
+  let border = '#cbd5e1';
+  let color = '#334155';
 
   if (upper.includes('HARDWARE')) {
-    bg = 'rgba(2,132,199,0.22)';
-    border = 'rgba(56,189,248,0.58)';
-    color = '#7dd3fc';
+    bg = '#e0f2fe';
+    border = '#7dd3fc';
+    color = '#0369a1';
   } else if (upper.includes('QUANTUM')) {
-    bg = 'rgba(34,211,238,0.14)';
-    border = 'rgba(34,211,238,0.45)';
-    color = '#67e8f9';
+    bg = '#eff6ff';
+    border = '#93c5fd';
+    color = '#1d4ed8';
   } else if (upper.includes('SYNTHETIC')) {
-    bg = 'rgba(245,158,11,0.12)';
-    border = 'rgba(245,158,11,0.42)';
-    color = '#fcd34d';
+    bg = '#fffbeb';
+    border = '#fcd34d';
+    color = '#b45309';
   } else if (upper.includes('USER UPLOADED')) {
-    bg = 'rgba(16,185,129,0.14)';
-    border = 'rgba(16,185,129,0.45)';
-    color = '#6ee7b7';
+    bg = '#ecfdf5';
+    border = '#a7f3d0';
+    color = '#047857';
   } else if (upper.includes('CLASSICAL')) {
-    bg = 'rgba(59,130,246,0.14)';
-    border = 'rgba(59,130,246,0.42)';
-    color = '#93c5fd';
+    bg = '#eff6ff';
+    border = '#bfdbfe';
+    color = '#1e40af';
   }
 
   return (
-    <span style={{ ...baseStyle, background: bg, border: `1px solid ${border}`, color }}>
+    <span title={label} style={{ ...baseStyle, background: bg, border: `1px solid ${border}`, color }}>
       {label}
     </span>
   );

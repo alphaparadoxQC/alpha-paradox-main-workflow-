@@ -2,12 +2,26 @@ import React from 'react';
 
 export default function QaoaControlsBar({ value, onChange, allowWarmStart = false }) {
   const { qaoa_reps = 2, init_strategy = 'linear_ramp', optimizer = 'COBYLA', shots = 0 } = value;
-  const labelStyle = { fontSize: '0.64rem', color: '#94a3b8', display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 };
+  const labelStyle = { fontSize: '0.64rem', color: '#475569', display: 'flex', flexDirection: 'column', gap: '4px', minWidth: 0 };
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(185px, 1fr))', gap: '10px', marginBottom: '10px', padding: '10px', background: 'rgba(15,23,42,0.55)', border: '1px solid var(--lab-border)', borderRadius: '5px' }}>
+    <div
+      className="fin-qaoa-bar"
+      style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+        gap: '10px',
+        padding: '10px',
+        background: '#f1f5f9',
+        border: '1px solid #d8e0ea',
+        borderRadius: '5px',
+      }}
+    >
       <label style={labelStyle}>
-        <span>QAOA Depth p: <strong style={{ color: '#e2e8f0' }}>{qaoa_reps}</strong></span>
-        <input type="range" min="1" max="4" step="1" value={qaoa_reps} onChange={(e) => onChange({ ...value, qaoa_reps: Number(e.target.value) })} style={{ width: '100%' }} />
+        <span style={{ display: 'flex', justifyContent: 'space-between' }}>
+          <span>QAOA Depth p</span>
+          <strong style={{ color: '#1d4ed8', fontFamily: 'var(--lab-font-mono)' }}>{qaoa_reps}</strong>
+        </span>
+        <input className="lab-slider" type="range" min="1" max="4" step="1" value={qaoa_reps} onChange={(e) => onChange({ ...value, qaoa_reps: Number(e.target.value) })} style={{ width: '100%' }} />
       </label>
       <label style={labelStyle}>
         <span>Init Strategy</span>
