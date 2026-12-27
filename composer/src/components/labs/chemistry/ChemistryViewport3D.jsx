@@ -9,7 +9,7 @@ import {
 const CPK_PALETTE = {
   H: { base: '#e5e7eb', hi: '#ffffff', rim: '#64748b', outline: '#475569', text: '#0f172a', r: 11 },
   He: { base: '#cffafe', hi: '#ffffff', rim: '#0891b2', outline: '#0e7490', text: '#0f172a', r: 11.5 },
-  Li: { base: '#c4b5fd', hi: '#f5f3ff', rim: '#6d28d9', outline: '#5b21b6', text: '#ffffff', r: 15 },
+  Li: { base: '#cbd5e1', hi: '#f8fafc', rim: '#0284c7', outline: '#0369a1', text: '#0f172a', r: 15 },
   Be: { base: '#bef264', hi: '#f7fee7', rim: '#4d7c0f', outline: '#3f6212', text: '#0f172a', r: 14 },
   B: { base: '#fca5a5', hi: '#fef2f2', rim: '#b91c1c', outline: '#991b1b', text: '#0f172a', r: 14.5 },
   C: { base: '#4b5563', hi: '#9ca3af', rim: '#1f2937', outline: '#111827', text: '#ffffff', r: 16.5 },

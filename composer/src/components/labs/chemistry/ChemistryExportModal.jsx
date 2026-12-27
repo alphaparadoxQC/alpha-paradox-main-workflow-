@@ -13,7 +13,11 @@ export default function ChemistryExportModal({
   molecule,
   bondLength,
   workflowResult,
-  config = {}
+  config = {},
+  backendSimMeta = null,
+  orbitalsData = null,
+  activeQubits = null,
+  activeAtoms = null,
 }) {
   const [activeTab, setActiveTab] = useState('pennylane'); // 'pennylane'| 'qiskit'| 'fastapi'| 'weights'| 'notebook'
   const [copied, setCopied] = useState(false);
@@ -21,31 +25,64 @@ export default function ChemistryExportModal({
   if (!isOpen || !molecule) return null;
 
   const activeSpace = isolateActiveSpace(molecule, config);
-  const pennylaneCode = generatePyScfPythonScript(molecule, { ...config, bondLength });
-  const qiskitCode = generateQiskitNaturePythonScript(molecule, { ...config, bondLength });
-  const fastapiCode = generateFastApiChemistrySnippet(molecule, { ...config, bondLength });
-  const notebookObj = generateChemistryNotebookJson(molecule, { ...config, bondLength });
+  const resolvedBasis = backendSimMeta?.basis?.toUpperCase?.() || config.basisSet || config.basis || 'STO-3G';
+  const resolvedAtoms = Array.isArray(activeAtoms) && activeAtoms.length ? activeAtoms : (molecule.atoms || []);
+  const explicitHCount = resolvedAtoms.filter((a) => String(a.element || '').toUpperCase() === 'H').length;
+  const resolvedQubits = backendSimMeta?.num_qubits ?? activeQubits ?? activeSpace.activeQubits;
+  const resolvedCas = backendSimMeta?.cas_notation || activeSpace.casNotation;
+  const pennylaneCode = generatePyScfPythonScript(molecule, { ...config, basisSet: resolvedBasis, bondLength });
+  const qiskitCode = generateQiskitNaturePythonScript(molecule, { ...config, basisSet: resolvedBasis, bondLength });
+  const fastapiCode = generateFastApiChemistrySnippet(molecule, { ...config, basisSet: resolvedBasis, bondLength });
+  const notebookObj = generateChemistryNotebookJson(molecule, { ...config, basisSet: resolvedBasis, bondLength });
+
+  const groundEnergy = backendSimMeta?.total_energy ?? workflowResult?.energies?.vqeGround_Ha ?? molecule.fciGroundEnergy_Ha;
+  const hfEnergy = backendSimMeta?.hf_energy_ha ?? orbitalsData?.total_energy ?? workflowResult?.energies?.baselines?.hartreeFock_Ha ?? molecule.hfEnergy_Ha;
+  const corrMHa = (typeof groundEnergy === 'number' && typeof hfEnergy === 'number')
+    ? Number(((groundEnergy - hfEnergy) * 1000).toFixed(3))
+    : (workflowResult?.energies?.correlationEnergy_mHa ?? 0);
+  const dipoleDebye = orbitalsData?.dipole_debye?.total ?? backendSimMeta?.dipole_debye ?? workflowResult?.properties?.dipoleMoment_Debye ?? molecule.dipole_Debye;
+  const gapEv = orbitalsData?.homo_lumo_gap_ev ?? backendSimMeta?.homo_lumo_gap_ev ?? workflowResult?.properties?.homoLumoGap_eV ?? molecule.homoLumoGap_eV;
+  const safeId = String(molecule.id || molecule.formula || 'molecule').replace(/[^a-zA-Z0-9_-]/g, '_');
 
   const weightsObj = {
     molecule: molecule.name || molecule.formula,
     formula: molecule.formula,
     smiles: molecule.smiles || null,
     molecular_weight_g_mol: molecule.molWeight || null,
+    atom_count: resolvedAtoms.length,
+    explicit_hydrogens: explicitHCount,
+    electron_count: orbitalsData?.total_electrons ?? backendSimMeta?.total_electrons ?? activeSpace.totalElectrons,
+    charge: config.charge ?? molecule.charge ?? 0,
+    provenance: {
+      execution_path: backendSimMeta || (orbitalsData && !orbitalsData.browser_fallback) ? 'FASTAPI SCIENTIFIC BACKEND' : 'BROWSER FALLBACK (OFFLINE)',
+      solver_type: backendSimMeta?.provenance === 'QUANTUM_SIMULATED' ? 'QUANTUM (SIMULATED) · Statevector (noiseless)' : (backendSimMeta ? 'CLASSICAL (Exact ED)' : 'PRECOMPUTED / ESTIMATE'),
+      basis: resolvedBasis,
+      mapper: backendSimMeta?.mapper || config.fermionMapper || 'parity',
+    },
     equilibrium_bond_length_A: bondLength || molecule.eqBondLength,
-    active_space: activeSpace,
+    active_space: {
+      ...activeSpace,
+      casNotation: resolvedCas,
+      activeQubits: resolvedQubits,
+    },
     energies: {
-      ground_state_Ha: workflowResult?.energies?.vqeGround_Ha || molecule.fciGroundEnergy_Ha,
-      hartree_fock_Ha: workflowResult?.energies?.baselines?.hartreeFock_Ha || molecule.hfEnergy_Ha,
-      correlation_energy_mHa: workflowResult?.energies?.correlationEnergy_mHa || 20.0
+      ground_state_Ha: groundEnergy,
+      hartree_fock_Ha: hfEnergy,
+      exact_active_space_Ha: backendSimMeta?.exact_total_energy ?? null,
+      nuclear_repulsion_Ha: backendSimMeta?.nuclear_repulsion_energy ?? orbitalsData?.nuclear_repulsion_energy ?? molecule.nuclearRepulsion_Ha ?? null,
+      frozen_core_Ha: backendSimMeta?.frozen_core_energy ?? 0,
+      correlation_energy_mHa: corrMHa,
     },
     properties: {
-      dipole_Debye: workflowResult?.properties?.dipoleMoment_Debye || molecule.dipole_Debye,
-      homo_lumo_gap_eV: workflowResult?.properties?.homoLumoGap_eV || molecule.homoLumoGap_eV,
+      dipole_Debye: dipoleDebye,
+      homo_lumo_gap_eV: gapEv,
       p450_soft_spot: molecule.p450SoftSpotAtom || null,
       binding_affinity_kcal_mol: molecule.bindingAffinity_kcal_mol || null
     },
-    ansatz: config.ansatz || 'UCCSD',
-    converged_parameters_theta: [0.142, -0.089, 0.215, -0.043, 0.178, -0.112],
+    ansatz: backendSimMeta?.ansatz_name || config.ansatz || 'UCCSD',
+    optimizer: backendSimMeta?.optimizer_used || config.optimizer || 'SLSQP',
+    parameter_count: backendSimMeta?.parameter_count ?? null,
+    circuit_depth: backendSimMeta?.circuit_depth ?? null,
     generated_at: new Date().toISOString()
   };
   const weightsJson = JSON.stringify(weightsObj, null, 2);
@@ -67,11 +104,11 @@ export default function ChemistryExportModal({
 
   const handleDownload = () =>{
     const filenameMap = {
-      pennylane: `vqe_pennylane_${molecule.formula || 'molecule'}.py`,
-      qiskit: `vqe_qiskit_${molecule.formula || 'molecule'}.py`,
-      fastapi: `vqe_fastapi_${molecule.formula || 'molecule'}.py`,
-      weights: `chemistry_model_${molecule.formula || 'molecule'}.json`,
-      notebook: `quantum_chemistry_${molecule.formula || 'molecule'}.ipynb`
+      pennylane: `vqe_pennylane_${safeId}.py`,
+      qiskit: `vqe_qiskit_${safeId}.py`,
+      fastapi: `vqe_fastapi_${safeId}.py`,
+      weights: `chemistry_model_${safeId}.json`,
+      notebook: `quantum_chemistry_${safeId}.ipynb`
     };
     const mimeMap = {
       pennylane: 'text/x-python',
@@ -132,21 +169,24 @@ export default function ChemistryExportModal({
 <span>Export Quantum Chemistry Model — {molecule.name || molecule.formula}</span>
  </div>
  <div style={{ fontSize: '0.74rem', color: 'var(--lab-text-secondary)', marginTop: '2px'}}>
-              Formula: <b>{molecule.formula}</b> · Active Space: <b>{activeSpace.activeSpaceName}</b>({activeSpace.taperedQubits} Qubits) · Basis: <b>{config.basis || 'STO-3G'}</b>
+              Formula: <b>{molecule.formula}</b> · Atoms: <b>{resolvedAtoms.length}</b> ({explicitHCount} H) · Active Space: <b>{resolvedCas}</b> ({resolvedQubits} Qubits) · Basis: <b>{resolvedBasis}</b>
  </div>
  </div>
  <button
             onClick={onClose}
+            aria-label="Close export dialog"
             style={{
               background: 'transparent',
-              border: 'none',
-              color: 'var(--lab-text-muted)',
-              fontSize: '1.2rem',
+              border: '1px solid #334155',
+              borderRadius: '4px',
+              color: '#cbd5e1',
+              fontSize: '1rem',
+              lineHeight: 1,
               cursor: 'pointer',
-              padding: '4px 8px'
+              padding: '4px 9px'
             }}
           >
-            
+            ×
  </button>
  </div>
 
@@ -160,9 +200,9 @@ export default function ChemistryExportModal({
         }}>
           {[
             { id: 'pennylane', label: 'PySCF + PennyLane', icon: ''},
-            { id: 'qiskit', label: 'Qiskit Nature 0.7+', icon: ''},
+            { id: 'qiskit', label: 'Qiskit Nature 0.8.0', icon: ''},
             { id: 'fastapi', label: 'FastAPI REST API', icon: ''},
-            { id: 'weights', label: 'Model Weights (JSON)', icon: ''},
+            { id: 'weights', label: 'Model Report (JSON)', icon: ''},
             { id: 'notebook', label: 'Jupyter (.ipynb)', icon: ''}
           ].map(tab =>(
  <button

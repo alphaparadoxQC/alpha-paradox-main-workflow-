@@ -44,12 +44,12 @@ export function buildApiUrls(path) {
   const urls = [];
   if (savedUrl) urls.push(`${savedUrl.replace(/\/$/, '')}${path}`);
   if (envUrl) urls.push(`${envUrl.replace(/\/$/, '')}${path}`);
-  urls.push(path);
-  // Avoid mixed-content Safari "Load failed" errors on remote HTTPS static hosts unless localhost/http
+  // On localhost / http dev hosts, hit FastAPI directly first to avoid noisy 502s when Vite proxy is unreachable
   if (isLocalBrowserHost()) {
     urls.push(`http://127.0.0.1:8000${path}`);
     urls.push(`http://localhost:8000${path}`);
   }
+  urls.push(path);
   return [...new Set(urls)];
 }
 

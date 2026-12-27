@@ -666,6 +666,7 @@ textarea.chem-ide-input { height: auto; padding: 6px 8px; }
 }
 
 /* Light-theme overrides for embedded Chem-Bio Phases 1–4 track tabs */
+/* Keep .chem-flagship-root light styling explicit without overriding it. */
 .chem-ide-embedded-tracks {
   --lab-bg-black: #ffffff;
   --lab-bg-panel: #f8fafc;

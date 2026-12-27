@@ -13,6 +13,7 @@
     "@monaco-editor/react": "^4.7.0",
     "@supabase/supabase-js": "^2.112.4",
     "@xyflow/react": "^12.11.6",
+    "3dmol": "^2.5.5",
     "katex": "^0.18.4",
     "mathjs": "^15.2.0",
     "react": "^19.2.8",

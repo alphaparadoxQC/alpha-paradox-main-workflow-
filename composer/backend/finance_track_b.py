@@ -1994,6 +1994,97 @@ def _loan_book_qubo(seed: int = 42, capital_cap: float = 12.0, el_budget: float 
     }
 
 
+def _parse_borrower_csv(custom_csv: str) -> tuple[np.ndarray, np.ndarray, list[str], str, int, int]:
+    """Robustly parse a borrower credit-default CSV (handles IDs, strings, missing values, alt labels)."""
+    raw_df = pd.read_csv(io.StringIO(custom_csv), sep=None, engine="python")
+    if raw_df.shape[1] < 2 or len(raw_df) < 4:
+        raise ValueError("Borrower CSV needs at least 2 columns and 4 rows.")
+
+    col_lookup = {str(c).strip().lower(): c for c in raw_df.columns}
+    target_candidates = [
+        "default", "is_default", "defaulted", "bad_loan", "charged_off",
+        "loan_status", "target", "label", "status", "y",
+    ]
+    target_col = None
+    for cand in target_candidates:
+        if cand in col_lookup:
+            target_col = col_lookup[cand]
+            break
+
+    pos_words = {"1", "1.0", "true", "yes", "y", "default", "defaulted", "bad", "charged off", "charged_off", "late", "delinquent"}
+    neg_words = {"0", "0.0", "false", "no", "n", "paid", "fully paid", "fully_paid", "good", "current", "ok", "approved"}
+
+    def _to_binary_series(series: pd.Series) -> pd.Series:
+        out = []
+        for val in series:
+            if pd.isna(val):
+                out.append(np.nan)
+                continue
+            s = str(val).strip().lower()
+            if s in pos_words:
+                out.append(1.0)
+            elif s in neg_words:
+                out.append(0.0)
+            else:
+                try:
+                    num = float(s.replace("%", "").replace(",", ""))
+                    out.append(1.0 if num > 0 else 0.0)
+                except ValueError:
+                    out.append(np.nan)
+        return pd.Series(out, index=series.index, dtype=np.float64)
+
+    if target_col is None:
+        for col in reversed(list(raw_df.columns)):
+            uniq = raw_df[col].dropna().astype(str).str.strip().str.lower().unique()
+            if len(uniq) == 2:
+                target_col = col
+                break
+    if target_col is None:
+        target_col = raw_df.columns[-1]
+
+    y_ser = _to_binary_series(raw_df[target_col])
+    id_pattern = ("id", "name", "email", "phone", "date", "time", "uuid", "code", "account", "borrower")
+    feat_cols: list[str] = []
+    feat_df = pd.DataFrame(index=raw_df.index)
+    for col in raw_df.columns:
+        if col == target_col:
+            continue
+        cname = str(col).strip().lower()
+        if any(tok == cname or cname.endswith(f"_{tok}") or cname.startswith(f"{tok}_") for tok in id_pattern):
+            continue
+        cleaned = raw_df[col].astype(str).str.replace(r"[$,%\s]", "", regex=True)
+        num_col = pd.to_numeric(cleaned, errors="coerce")
+        valid_ratio = float(num_col.notna().mean())
+        if valid_ratio >= 0.5 and num_col.nunique(dropna=True) > 1:
+            feat_cols.append(str(col).strip())
+            feat_df[str(col).strip()] = num_col
+
+    if len(feat_cols) == 0:
+        raise ValueError(f"No numeric feature columns found in borrower CSV (target column: '{target_col}').")
+
+    # Prefer up to 4 features; keep existing order (first 4 real numeric features)
+    feat_cols = feat_cols[:4]
+    feat_df = feat_df[feat_cols]
+
+    valid_mask = y_ser.notna() & feat_df.notna().any(axis=1)
+    dropped_rows = int((~valid_mask).sum())
+    y_clean = y_ser[valid_mask].astype(int).to_numpy()
+    feat_clean = feat_df[valid_mask].copy()
+    filled_cells = int(feat_clean.isna().sum().sum())
+    for col in feat_cols:
+        med = float(feat_clean[col].median()) if feat_clean[col].notna().any() else 0.0
+        feat_clean[col] = feat_clean[col].fillna(med)
+
+    if len(y_clean) < 4:
+        raise ValueError(f"Only {len(y_clean)} usable borrower rows after cleaning (need ≥4).")
+    uniq_y = np.unique(y_clean)
+    if len(uniq_y) < 2:
+        raise ValueError(f"Target column '{target_col}' contains only class {int(uniq_y[0])}; need both 0 and 1.")
+
+    X_clean = feat_clean.to_numpy(dtype=np.float64)
+    return X_clean, y_clean, feat_cols, str(target_col).strip(), filled_cells, dropped_rows
+
+
 def run_credit_lab(
     threshold: float = 0.5,
     p_zeros: Optional[list[float]] = None,
@@ -2006,12 +2097,11 @@ def run_credit_lab(
     custom_csv: Optional[str] = None,
 ) -> dict[str, Any]:
     """Module #9: GCI Credit Risk (09) + QSVM Borrower Scoring + Loan-Book Pricing QUBO."""
+    dropped_rows = 0
+    filled_cells = 0
+    target_col = "default"
     if custom_csv and custom_csv.strip():
-        df = pd.read_csv(io.StringIO(custom_csv)).dropna()
-        target_col = "default" if "default" in df.columns else df.columns[-1]
-        y = (pd.to_numeric(df[target_col], errors="coerce").fillna(0) > 0).astype(int).to_numpy()
-        feat_cols = [c for c in df.columns if c != target_col][:4]
-        X = df[feat_cols].apply(pd.to_numeric, errors="coerce").fillna(0.0).to_numpy(dtype=np.float64)
+        X, y, feat_cols, target_col, filled_cells, dropped_rows = _parse_borrower_csv(custom_csv)
         scoring_prov = "USER UPLOADED CSV"
     else:
         df = _generate_synthetic_borrowers(n_samples=96, seed=seed)
@@ -2021,9 +2111,19 @@ def run_credit_lab(
         scoring_prov = "BENCHMARK SYNTHETIC"
 
     # Keep small balanced/stratified subset so ZZ-feature-map statevector Gram stays snappy (<150ms)
+    counts = np.bincount(y, minlength=2)
+    can_stratify = bool(len(y) >= 8 and counts.min() >= 2)
     if len(y) > 84:
-        X, _, y, _ = train_test_split(X, y, train_size=84, stratify=y, random_state=seed)
-    X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.30, stratify=y, random_state=seed)
+        X, _, y, _ = train_test_split(X, y, train_size=84, stratify=y if can_stratify else None, random_state=seed)
+        counts = np.bincount(y, minlength=2)
+        can_stratify = bool(len(y) >= 8 and counts.min() >= 2)
+    test_sz = 0.30 if len(y) >= 10 else max(2, int(round(0.30 * len(y))))
+    X_tr, X_te, y_tr, y_te = train_test_split(
+        X, y, test_size=test_sz, stratify=y if can_stratify and test_sz >= 2 else None, random_state=seed
+    )
+    # Ensure training set always contains both classes
+    if len(np.unique(y_tr)) < 2:
+        X_tr, X_te, y_tr, y_te = train_test_split(X, y, test_size=0.30, random_state=seed + 1)
     scaler = StandardScaler()
     X_tr_s = scaler.fit_transform(X_tr)
     X_te_s = scaler.transform(X_te)
@@ -2055,7 +2155,15 @@ def run_credit_lab(
         {"name": "Random Forest", "provenance": "CLASSICAL", **_metrics_pack(y_te, rf_probs, threshold)},
     ]
 
-    gci = _run_gci_model(n_z=2, z_max=2.0, p_zeros=p_zeros, rhos=rhos, lgd=lgd, alpha=alpha, seed=seed)
+    # When custom CSV is uploaded and p_zeros isn't explicitly passed, derive 2-bucket empirical PDs
+    eff_p_zeros = p_zeros
+    if custom_csv and custom_csv.strip() and not p_zeros:
+        def_rate = float(np.mean(y))
+        lo_pd = float(np.clip(def_rate * 0.72, 0.02, 0.80))
+        hi_pd = float(np.clip(def_rate * 1.28, 0.04, 0.90))
+        eff_p_zeros = [round(lo_pd, 3), round(hi_pd, 3)]
+
+    gci = _run_gci_model(n_z=2, z_max=2.0, p_zeros=eff_p_zeros, rhos=rhos, lgd=lgd, alpha=alpha, seed=seed)
     loan_qubo = _loan_book_qubo(seed=seed, capital_cap=capital_cap, el_budget=el_budget)
 
     return {
@@ -2064,7 +2172,15 @@ def run_credit_lab(
         "browser_fallback": False,
         "scoring_data_provenance": scoring_prov,
         "features": feat_cols,
-        "dataset_stats": {"n_train": int(len(y_tr)), "n_test": int(len(y_te)), "default_rate": round(float(np.mean(y)), 3)},
+        "dataset_stats": {
+            "n_rows": int(len(y)),
+            "n_train": int(len(y_tr)),
+            "n_test": int(len(y_te)),
+            "default_rate": round(float(np.mean(y)), 3),
+            "target_col": target_col,
+            "filled_cells": filled_cells,
+            "dropped_rows": dropped_rows,
+        },
         "threshold": threshold,
         "models": models,
         "gci_credit_risk": gci,

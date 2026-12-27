@@ -295,24 +295,15 @@ export function MultiLineChart({
 
   return (
     <div style={CARD_STYLE}>
-      <div style={CHART_HEADER_STYLE}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a', letterSpacing: '0.01em' }}>{title}</span>
-            {badge && <ProvenanceBadge label={badge} />}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '10px', paddingBottom: '8px', borderBottom: '1px solid #d8e0ea', minWidth: 0 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '10px', minWidth: 0 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '7px', flexWrap: 'wrap' }}>
+              <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#0f172a', letterSpacing: '0.01em' }}>{title}</span>
+              {badge && <ProvenanceBadge label={badge} />}
+            </div>
+            {subtitle && <span style={{ fontSize: '0.64rem', color: '#475569' }}>{subtitle}</span>}
           </div>
-          {subtitle && <span style={{ fontSize: '0.64rem', color: '#475569' }}>{subtitle}</span>}
-        </div>
-        <div style={{ ...CHART_ACTIONS_STYLE, fontSize: '0.64rem' }}>
-          {series.map((s) => (
-            <span key={s.label} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#334155' }}>
-              <svg width="16" height="8" aria-hidden="true">
-                <line x1="0" y1="4" x2="16" y2="4" stroke={s.color} strokeWidth={s.width || 2} strokeDasharray={s.dashed ? '4 2' : undefined} />
-                {s.dots && <circle cx="8" cy="4" r="2.2" fill={s.color} />}
-              </svg>
-              <span>{s.label}</span>
-            </span>
-          ))}
           <DownloadCsvButton
             onClick={() => {
               const headers = ['series', xLabel || 'x', yLabel || 'y'];
@@ -321,6 +312,19 @@ export function MultiLineChart({
             }}
           />
         </div>
+        {series.length > 0 && (
+          <div style={{ display: 'flex', gap: '6px 14px', flexWrap: 'wrap', fontSize: '0.63rem', alignItems: 'center' }}>
+            {series.map((s) => (
+              <span key={s.label} style={{ display: 'inline-flex', alignItems: 'center', gap: '4px', color: '#334155', whiteSpace: 'nowrap' }}>
+                <svg width="16" height="8" aria-hidden="true">
+                  <line x1="0" y1="4" x2="16" y2="4" stroke={s.color} strokeWidth={s.width || 2} strokeDasharray={s.dashed ? '4 2' : undefined} />
+                  {s.dots && <circle cx="8" cy="4" r="2.2" fill={s.color} />}
+                </svg>
+                <span>{s.label}</span>
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       <div ref={boxRef} style={{ position: 'relative', width: '100%' }}>

@@ -1,0 +1,514 @@
+{
+  "fe_porphyrin": {
+    "system_label": "Iron-Porphyrin (Fe 3d/4d Double-Shell \u00b7 43-dmet_cas.py)",
+    "basis": "cc-pVDZ (37 atoms)",
+    "n_atoms": 37,
+    "total_electrons": 186,
+    "total_orbitals": 321,
+    "active_electrons": 8,
+    "active_orbitals": 11,
+    "jw_qubits": 22,
+    "z2_qubits": 20,
+    "full_jw_qubits": 642,
+    "hilbert_determinants": 108900,
+    "spin_gap_kcal": 8.89,
+    "energies": [
+      {
+        "method": "ROHF (Single-Ref)",
+        "energy_ha": -2244.412,
+        "delta_vs_cas_mha": 417.11
+      },
+      {
+        "method": "UMP2 (Est. Pert.)",
+        "energy_ha": -2244.718,
+        "delta_vs_cas_mha": 111.11
+      },
+      {
+        "method": "DMET-CASSCF Triplet (S=1)",
+        "energy_ha": -2244.814939,
+        "delta_vs_cas_mha": 14.17
+      },
+      {
+        "method": "DMET-CASSCF Quintet (S=2)",
+        "energy_ha": -2244.829105,
+        "delta_vs_cas_mha": 0.0
+      }
+    ],
+    "orbitals": [
+      {
+        "idx": 1,
+        "label": "Fe 3d_z2",
+        "occupancy": 1.92,
+        "region": "active",
+        "energy_ev": -11.4
+      },
+      {
+        "idx": 2,
+        "label": "Fe 3d_xz",
+        "occupancy": 1.84,
+        "region": "active",
+        "energy_ev": -10.8
+      },
+      {
+        "idx": 3,
+        "label": "Fe 3d_yz",
+        "occupancy": 1.82,
+        "region": "active",
+        "energy_ev": -10.7
+      },
+      {
+        "idx": 4,
+        "label": "Fe 3d_xy",
+        "occupancy": 1.04,
+        "region": "active",
+        "energy_ev": -8.2
+      },
+      {
+        "idx": 5,
+        "label": "Fe 3d_x2-y2",
+        "occupancy": 1.01,
+        "region": "active",
+        "energy_ev": -7.8
+      },
+      {
+        "idx": 6,
+        "label": "DMET bath-1 (N \u03c3)",
+        "occupancy": 0.16,
+        "region": "active",
+        "energy_ev": -2.1
+      },
+      {
+        "idx": 7,
+        "label": "Fe 4d_z2",
+        "occupancy": 0.06,
+        "region": "active",
+        "energy_ev": 4.3
+      },
+      {
+        "idx": 8,
+        "label": "Fe 4d_xz",
+        "occupancy": 0.05,
+        "region": "active",
+        "energy_ev": 4.8
+      },
+      {
+        "idx": 9,
+        "label": "Fe 4d_yz",
+        "occupancy": 0.04,
+        "region": "active",
+        "energy_ev": 4.9
+      },
+      {
+        "idx": 10,
+        "label": "Fe 4d_xy",
+        "occupancy": 0.03,
+        "region": "active",
+        "energy_ev": 6.2
+      },
+      {
+        "idx": 11,
+        "label": "Fe 4d_x2-y2",
+        "occupancy": 0.03,
+        "region": "active",
+        "energy_ev": 6.7
+      }
+    ]
+  },
+  "hooh": {
+    "system_label": "Hydrogen Peroxide (HOOH \u2014 Live DMET-CAS)",
+    "basis": "STO-3G (4 atoms)",
+    "n_atoms": 4,
+    "total_electrons": 18,
+    "total_orbitals": 12,
+    "active_electrons": 4,
+    "active_orbitals": 4,
+    "jw_qubits": 8,
+    "z2_qubits": 6,
+    "full_jw_qubits": 24,
+    "hilbert_determinants": 36,
+    "spin_gap_kcal": null,
+    "energies": [
+      {
+        "method": "Hartree\u2013Fock (RHF)",
+        "energy_ha": -148.124116,
+        "delta_vs_cas_mha": 15.354
+      },
+      {
+        "method": "MP2 (Classical Pert.)",
+        "energy_ha": -148.26597,
+        "delta_vs_cas_mha": -126.501
+      },
+      {
+        "method": "VQE (UCCSD est. in AS)",
+        "energy_ha": -148.139462,
+        "delta_vs_cas_mha": 0.007
+      },
+      {
+        "method": "DMET-CASCI (Exact AS)",
+        "energy_ha": -148.139469,
+        "delta_vs_cas_mha": 0.0
+      }
+    ],
+    "orbitals": [
+      {
+        "idx": 1,
+        "label": "MO 1 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -551.83
+      },
+      {
+        "idx": 2,
+        "label": "MO 2 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -551.82
+      },
+      {
+        "idx": 3,
+        "label": "MO 3 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -36.63
+      },
+      {
+        "idx": 4,
+        "label": "MO 4 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -35.75
+      },
+      {
+        "idx": 5,
+        "label": "MO 5 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -16.64
+      },
+      {
+        "idx": 6,
+        "label": "MO 6 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -14.44
+      },
+      {
+        "idx": 7,
+        "label": "MO 7 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -11.9
+      },
+      {
+        "idx": 8,
+        "label": "MO 8 (DMET-AS)",
+        "occupancy": 1.995,
+        "region": "active",
+        "energy_ev": -10.96
+      },
+      {
+        "idx": 9,
+        "label": "MO 9 (DMET-AS)",
+        "occupancy": 1.995,
+        "region": "active",
+        "energy_ev": -7.71
+      },
+      {
+        "idx": 10,
+        "label": "MO 10 (DMET-AS)",
+        "occupancy": 0.005,
+        "region": "active",
+        "energy_ev": 2.7
+      },
+      {
+        "idx": 11,
+        "label": "MO 11 (DMET-AS)",
+        "occupancy": 0.005,
+        "region": "active",
+        "energy_ev": 25.96
+      },
+      {
+        "idx": 12,
+        "label": "MO 12 (Virtual)",
+        "occupancy": 0.0,
+        "region": "virtual",
+        "energy_ev": 26.95
+      }
+    ]
+  },
+  "h2o": {
+    "system_label": "Water (H\u2082O \u2014 Live PySCF CASCI)",
+    "basis": "STO-3G (3 atoms)",
+    "n_atoms": 3,
+    "total_electrons": 10,
+    "total_orbitals": 7,
+    "active_electrons": 4,
+    "active_orbitals": 4,
+    "jw_qubits": 8,
+    "z2_qubits": 6,
+    "full_jw_qubits": 14,
+    "hilbert_determinants": 36,
+    "spin_gap_kcal": null,
+    "energies": [
+      {
+        "method": "Hartree\u2013Fock (RHF)",
+        "energy_ha": -74.963023,
+        "delta_vs_cas_mha": 7.431
+      },
+      {
+        "method": "MP2 (Classical Pert.)",
+        "energy_ha": -74.998569,
+        "delta_vs_cas_mha": -28.114
+      },
+      {
+        "method": "VQE (UCCSD est. in AS)",
+        "energy_ha": -74.970451,
+        "delta_vs_cas_mha": 0.003
+      },
+      {
+        "method": "CASCI (Exact AS)",
+        "energy_ha": -74.970454,
+        "delta_vs_cas_mha": 0.0
+      }
+    ],
+    "orbitals": [
+      {
+        "idx": 1,
+        "label": "MO 1 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -550.81
+      },
+      {
+        "idx": 2,
+        "label": "MO 2 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -34.51
+      },
+      {
+        "idx": 3,
+        "label": "MO 3 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -16.8
+      },
+      {
+        "idx": 4,
+        "label": "MO 4 (Active)",
+        "occupancy": 1.992,
+        "region": "active",
+        "energy_ev": -12.33
+      },
+      {
+        "idx": 5,
+        "label": "MO 5 (Active)",
+        "occupancy": 1.998,
+        "region": "active",
+        "energy_ev": -10.65
+      },
+      {
+        "idx": 6,
+        "label": "MO 6 (Active)",
+        "occupancy": 0.006,
+        "region": "active",
+        "energy_ev": 16.47
+      },
+      {
+        "idx": 7,
+        "label": "MO 7 (Active)",
+        "occupancy": 0.004,
+        "region": "active",
+        "energy_ev": 20.18
+      }
+    ]
+  },
+  "n2": {
+    "system_label": "Dinitrogen (N\u2082 \u2014 Triple Bond Active Space)",
+    "basis": "STO-3G (2 atoms)",
+    "n_atoms": 2,
+    "total_electrons": 14,
+    "total_orbitals": 10,
+    "active_electrons": 6,
+    "active_orbitals": 6,
+    "jw_qubits": 12,
+    "z2_qubits": 10,
+    "full_jw_qubits": 20,
+    "hilbert_determinants": 400,
+    "spin_gap_kcal": null,
+    "energies": [
+      {
+        "method": "Hartree\u2013Fock (RHF)",
+        "energy_ha": -107.495975,
+        "delta_vs_cas_mha": 126.04
+      },
+      {
+        "method": "MP2 (Classical Pert.)",
+        "energy_ha": -107.650174,
+        "delta_vs_cas_mha": -28.159
+      },
+      {
+        "method": "VQE (UCCSD est. in AS)",
+        "energy_ha": -107.621958,
+        "delta_vs_cas_mha": 0.057
+      },
+      {
+        "method": "CASCI (Exact AS)",
+        "energy_ha": -107.622015,
+        "delta_vs_cas_mha": 0.0
+      }
+    ],
+    "orbitals": [
+      {
+        "idx": 1,
+        "label": "MO 1 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -422.26
+      },
+      {
+        "idx": 2,
+        "label": "MO 2 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -422.21
+      },
+      {
+        "idx": 3,
+        "label": "MO 3 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -39.25
+      },
+      {
+        "idx": 4,
+        "label": "MO 4 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -19.66
+      },
+      {
+        "idx": 5,
+        "label": "MO 5 (Active)",
+        "occupancy": 1.931,
+        "region": "active",
+        "energy_ev": -15.59
+      },
+      {
+        "idx": 6,
+        "label": "MO 6 (Active)",
+        "occupancy": 1.931,
+        "region": "active",
+        "energy_ev": -15.59
+      },
+      {
+        "idx": 7,
+        "label": "MO 7 (Active)",
+        "occupancy": 1.984,
+        "region": "active",
+        "energy_ev": -14.68
+      },
+      {
+        "idx": 8,
+        "label": "MO 8 (Active)",
+        "occupancy": 0.072,
+        "region": "active",
+        "energy_ev": 7.65
+      },
+      {
+        "idx": 9,
+        "label": "MO 9 (Active)",
+        "occupancy": 0.072,
+        "region": "active",
+        "energy_ev": 7.65
+      },
+      {
+        "idx": 10,
+        "label": "MO 10 (Active)",
+        "occupancy": 0.011,
+        "region": "active",
+        "energy_ev": 30.54
+      }
+    ]
+  },
+  "lih": {
+    "system_label": "Lithium Hydride (LiH \u2014 Frozen Core)",
+    "basis": "STO-3G (2 atoms)",
+    "n_atoms": 2,
+    "total_electrons": 4,
+    "total_orbitals": 6,
+    "active_electrons": 2,
+    "active_orbitals": 2,
+    "jw_qubits": 4,
+    "z2_qubits": 2,
+    "full_jw_qubits": 12,
+    "hilbert_determinants": 4,
+    "spin_gap_kcal": null,
+    "energies": [
+      {
+        "method": "Hartree\u2013Fock (RHF)",
+        "energy_ha": -7.862024,
+        "delta_vs_cas_mha": 0.262
+      },
+      {
+        "method": "MP2 (Classical Pert.)",
+        "energy_ha": -7.874888,
+        "delta_vs_cas_mha": -12.603
+      },
+      {
+        "method": "VQE (UCCSD est. in AS)",
+        "energy_ha": -7.862285,
+        "delta_vs_cas_mha": 0.0
+      },
+      {
+        "method": "CASCI (Exact AS)",
+        "energy_ha": -7.862286,
+        "delta_vs_cas_mha": 0.0
+      }
+    ],
+    "orbitals": [
+      {
+        "idx": 1,
+        "label": "MO 1 (Core)",
+        "occupancy": 2.0,
+        "region": "core",
+        "energy_ev": -63.91
+      },
+      {
+        "idx": 2,
+        "label": "MO 2 (Active)",
+        "occupancy": 1.999,
+        "region": "active",
+        "energy_ev": -7.77
+      },
+      {
+        "idx": 3,
+        "label": "MO 3 (Active)",
+        "occupancy": 0.001,
+        "region": "active",
+        "energy_ev": 2.13
+      },
+      {
+        "idx": 4,
+        "label": "MO 4 (Virtual)",
+        "occupancy": 0.0,
+        "region": "virtual",
+        "energy_ev": 4.46
+      },
+      {
+        "idx": 5,
+        "label": "MO 5 (Virtual)",
+        "occupancy": 0.0,
+        "region": "virtual",
+        "energy_ev": 4.46
+      },
+      {
+        "idx": 6,
+        "label": "MO 6 (Virtual)",
+        "occupancy": 0.0,
+        "region": "virtual",
+        "energy_ev": 14.94
+      }
+    ]
+  }
+}

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import katex from 'katex';
 import MetricKpiCard from '../common/MetricKpiCard';
@@ -60,12 +60,81 @@ const INSTRUMENTS = [
 
 const SERIES_COLORS = ['#1d4ed8', '#0369a1', '#475569', '#0284c7', '#047857', '#b45309'];
 
+const SAMPLE_BORROWER_CSV = [
+  'borrower_id,dti,utilization,late_payments,ltv,default',
+  'B001,0.22,0.18,0,0.58,0',
+  'B002,0.68,0.89,3,0.92,1',
+  'B003,0.28,0.31,0,0.62,0',
+  'B004,0.74,0.94,4,0.95,1',
+  'B005,0.34,0.42,1,0.71,0',
+  'B006,0.61,0.78,2,0.87,1',
+  'B007,0.19,0.15,0,0.52,0',
+  'B008,0.79,0.91,5,0.97,1',
+  'B009,0.31,0.29,0,0.65,0',
+  'B010,0.58,0.74,2,0.84,1',
+  'B011,0.26,0.24,0,0.60,0',
+  'B012,0.66,0.85,3,0.90,1',
+  'B013,0.38,0.48,1,0.74,0',
+  'B014,0.71,0.82,4,0.93,1',
+  'B015,0.24,0.21,0,0.55,0',
+  'B016,0.63,0.79,2,0.88,1',
+  'B017,0.33,0.37,0,0.69,0',
+  'B018,0.55,0.70,2,0.82,1',
+  'B019,0.29,0.27,0,0.63,0',
+  'B020,0.76,0.93,4,0.96,1',
+  'B021,0.36,0.44,1,0.72,0',
+  'B022,0.60,0.76,3,0.86,1',
+  'B023,0.21,0.19,0,0.57,0',
+  'B024,0.69,0.88,3,0.91,1',
+].join('\n');
+
+const SAMPLE_PRICES_CSV = [
+  'Date,RELIANCE,TCS,HDFCBANK,INFY,ITC,SUNPHARMA',
+  '2025-01-01,2400,3800,1650,1520,460,1780',
+  '2025-02-01,2460,3750,1690,1490,472,1830',
+  '2025-03-01,2520,3840,1710,1550,468,1870',
+  '2025-04-01,2490,3790,1740,1510,480,1920',
+  '2025-05-01,2580,3910,1760,1560,485,1960',
+  '2025-06-01,2640,3960,1790,1590,492,2010',
+  '2025-07-01,2600,3890,1810,1570,498,1990',
+  '2025-08-01,2710,4020,1840,1630,505,2080',
+  '2025-09-01,2760,4080,1860,1660,512,2130',
+  '2025-10-01,2810,4050,1890,1640,518,2170',
+  '2025-11-01,2870,4140,1920,1690,526,2220',
+  '2025-12-01,2920,4190,1950,1720,534,2280',
+].join('\n');
+
+function detectCsvSchema(csvText) {
+  const lines = String(csvText || '').trim().split(/\r?\n/).filter((l) => l.trim());
+  if (lines.length < 3) return { type: 'unknown', headers: [] };
+  const sep = (lines[0].match(/\t/g)?.length || 0) > (lines[0].match(/,/g)?.length || 0) ? '\t' : ',';
+  const headers = lines[0].split(sep).map((h) => h.replace(/^["']|["']$/g, '').trim());
+  const lower = headers.map((h) => h.toLowerCase());
+  const hasDateCol = lower.some((h) => ['date', 'timestamp', 'time', 'day', 'period', 'month'].includes(h));
+  const targetNames = ['default', 'is_default', 'defaulted', 'bad_loan', 'charged_off', 'loan_status', 'target', 'label', 'status', 'y'];
+  const hasTargetName = lower.some((h) => targetNames.includes(h));
+  const rows = lines.slice(1).map((l) => l.split(sep).map((v) => v.replace(/^["']|["']$/g, '').trim()));
+  const lastIdx = headers.length - 1;
+  const lastUniq = new Set(rows.map((r) => (r[lastIdx] || '').toLowerCase()).filter(Boolean));
+  const lastIsBinary = lastUniq.size === 2;
+  if (hasTargetName || (!hasDateCol && lastIsBinary)) return { type: 'borrower_default', headers };
+  if (hasDateCol && headers.length >= 3) return { type: 'price_series', headers };
+  const numericCols = headers.filter((_, j) => {
+    const vals = rows.map((r) => Number(String(r[j] || '').replace(/[$,%\s]/g, '')));
+    return vals.filter((v) => Number.isFinite(v) && v > 0).length / Math.max(1, rows.length) >= 0.7;
+  });
+  if (numericCols.length >= 2 && !lastIsBinary) return { type: 'price_series', headers };
+  return { type: 'unknown', headers };
+}
+
 export default function TrackBMarketsTab({ session, onReportData }) {
   const navigate = useNavigate();
   const [moduleId, setModuleId] = useState('classic');
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [pendingCsvRoute, setPendingCsvRoute] = useState(null);
   const [lastRunInfo, setLastRunInfo] = useState({});
+  const autoSyncedRef = useRef({});
 
   // #6 Portfolio state (Strict single-source-of-truth dataset switching)
   const [activeSolverCard, setActiveSolverCard] = useState('qaoa');
@@ -159,6 +228,8 @@ export default function TrackBMarketsTab({ session, onReportData }) {
     el_budget: 0.65,
     custom_csv: null,
   });
+  const [riskUploadMeta, setRiskUploadMeta] = useState(null);
+  const [creditUploadMeta, setCreditUploadMeta] = useState(null);
   const [crData, setCrData] = useState(() => ({
     ...FINANCE_PRESETS.verified_benchmarks.credit_default,
     browser_fallback: true,
@@ -198,20 +269,58 @@ export default function TrackBMarketsTab({ session, onReportData }) {
     try {
       const res = await fn(payload);
       setter(res);
+      if (res?.api_notice) setErrorMsg(`Backend notice (used offline parser): ${res.api_notice}`);
       const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
       const ts = new Date().toLocaleTimeString();
       setLastRunInfo((prev) => ({ ...prev, [key]: { ts, ms, fallback: Boolean(res?.browser_fallback) } }));
+      return res;
     } catch (err) {
       setErrorMsg(String(err?.message || err));
-      const fb = fallbackFn(payload);
-      setter(fb);
-      const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
-      const ts = new Date().toLocaleTimeString();
-      setLastRunInfo((prev) => ({ ...prev, [key]: { ts, ms, fallback: true } }));
+      // Do not silently revert to synthetic benchmark when a custom CSV fails validation
+      if (!payload?.custom_csv) {
+        try {
+          const fb = fallbackFn(payload);
+          setter(fb);
+          const ms = Math.round((typeof performance !== 'undefined' ? performance.now() : Date.now()) - t0);
+          const ts = new Date().toLocaleTimeString();
+          setLastRunInfo((prev) => ({ ...prev, [key]: { ts, ms, fallback: true } }));
+          return fb;
+        } catch { /* keep previous data */ }
+      }
+      return null;
     } finally {
       setBusy(false);
     }
   };
+
+  // Auto-sync live FastAPI scientific backend once per visited module (silent offline fallback on Netlify)
+  useEffect(() => {
+    if (moduleId === 'classic' || autoSyncedRef.current[moduleId]) return;
+    autoSyncedRef.current[moduleId] = true;
+    const sync = async () => {
+      try {
+        let res = null;
+        if (moduleId === 'portfolio' && !pfParams.custom_csv) res = await runPortfolioLab({ ...pfParams, warm_start: pfParams.init_strategy === 'warm_start' });
+        else if (moduleId === 'derivatives') res = await runDerivativesLab(dvParams);
+        else if (moduleId === 'risk' && !rkParams.custom_csv) res = await runRiskLab(rkParams);
+        else if (moduleId === 'credit' && !crParams.custom_csv) res = await runCreditLab(crParams);
+        else if (moduleId === 'fraud') res = await runFraudAmlLab(frParams);
+        else if (moduleId === 'execution') res = await runAlgoExecutionLab(exParams);
+        else if (moduleId === 'forecasting') res = await runForecastingRegimesLab(fcParams);
+        if (!res || res.browser_fallback) return;
+        if (moduleId === 'portfolio') setPfData(res);
+        else if (moduleId === 'derivatives') setDvData(res);
+        else if (moduleId === 'risk') setRkData(res);
+        else if (moduleId === 'credit') setCrData(res);
+        else if (moduleId === 'fraud') setFrData(res);
+        else if (moduleId === 'execution') setExData(res);
+        else if (moduleId === 'forecasting') setFcData(res);
+        setLastRunInfo((prev) => ({ ...prev, [moduleId]: { ts: new Date().toLocaleTimeString(), ms: 0, fallback: false } }));
+      } catch { /* stay on offline fallback */ }
+    };
+    sync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [moduleId]);
 
   const renderRunMeta = (key) => {
     if (busy) return <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '0.68rem', color: '#1d4ed8' }}><span className="lab-spinner" /> Running…</span>;
@@ -291,25 +400,76 @@ export default function TrackBMarketsTab({ session, onReportData }) {
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const text = String(reader.result || '');
+      const schema = detectCsvSchema(text);
+      setPendingCsvRoute(null);
+      setErrorMsg('');
       if (target === 'portfolio') {
+        if (schema.type === 'borrower_default') {
+          setPendingCsvRoute({ fileName: file.name, text, bytes: file.size, detectedType: 'borrower_default', attemptedTarget: 'portfolio' });
+          return;
+        }
         try {
           applyParsedCustomPortfolio(text, file.name, pfParams.missing_strategy || 'ffill', null);
         } catch (err) {
           setErrorMsg(String(err?.message || err));
         }
       } else if (target === 'risk') {
+        if (schema.type === 'borrower_default') {
+          setPendingCsvRoute({ fileName: file.name, text, bytes: file.size, detectedType: 'borrower_default', attemptedTarget: 'risk' });
+          return;
+        }
         const next = { ...rkParams, custom_csv: text };
-        setRkParams(next);
-        execute(runRiskLab, runRiskInBrowser, setRkData, next);
+        const res = await execute(runRiskLab, runRiskInBrowser, setRkData, next, 'risk');
+        if (res && res.data_provenance === 'USER UPLOADED CSV') {
+          setRkParams(next);
+          setRiskUploadMeta({ fileName: file.name, hash: shortHash(text), bytes: file.size });
+        }
       } else {
-        const next = { ...crParams, custom_csv: text };
-        setCrParams(next);
-        execute(runCreditLab, runCreditInBrowser, setCrData, next);
+        if (schema.type === 'price_series') {
+          setPendingCsvRoute({ fileName: file.name, text, bytes: file.size, detectedType: 'price_series', attemptedTarget: 'credit' });
+          return;
+        }
+        const next = { ...crParams, custom_csv: text, p_zeros: null };
+        const res = await execute(runCreditLab, runCreditInBrowser, setCrData, next, 'credit');
+        if (res && res.scoring_data_provenance === 'USER UPLOADED CSV') {
+          setCrParams(next);
+          setCreditUploadMeta({ fileName: file.name, hash: shortHash(text), bytes: file.size });
+        }
       }
     };
     reader.readAsText(file);
+  };
+
+  const routeUploadedCsv = async (dest) => {
+    if (!pendingCsvRoute) return;
+    const { fileName, text, bytes } = pendingCsvRoute;
+    setPendingCsvRoute(null);
+    setErrorMsg('');
+    setModuleId(dest);
+    autoSyncedRef.current[dest] = true;
+    if (dest === 'portfolio') {
+      try {
+        applyParsedCustomPortfolio(text, fileName, pfParams.missing_strategy || 'ffill', null);
+      } catch (err) {
+        setErrorMsg(String(err?.message || err));
+      }
+    } else if (dest === 'risk') {
+      const next = { ...rkParams, custom_csv: text };
+      const res = await execute(runRiskLab, runRiskInBrowser, setRkData, next, 'risk');
+      if (res && res.data_provenance === 'USER UPLOADED CSV') {
+        setRkParams(next);
+        setRiskUploadMeta({ fileName, hash: shortHash(text), bytes });
+      }
+    } else if (dest === 'credit') {
+      const next = { ...crParams, custom_csv: text, p_zeros: null };
+      const res = await execute(runCreditLab, runCreditInBrowser, setCrData, next, 'credit');
+      if (res && res.scoring_data_provenance === 'USER UPLOADED CSV') {
+        setCrParams(next);
+        setCreditUploadMeta({ fileName, hash: shortHash(text), bytes });
+      }
+    }
   };
 
   const activeData =
@@ -364,9 +524,53 @@ export default function TrackBMarketsTab({ session, onReportData }) {
           )}
         </div>
       </div>
+      {pendingCsvRoute && (
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', padding: '10px 14px', borderRadius: '5px', background: '#eff6ff', border: '1px solid #93c5fd', borderLeft: '3px solid #1d4ed8', fontSize: '0.68rem', color: '#0f172a' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '2px', minWidth: 0 }}>
+            <div>
+              <strong>{pendingCsvRoute.fileName}</strong> looks like a{' '}
+              <strong>{pendingCsvRoute.detectedType === 'price_series' ? 'stock-price time-series CSV' : 'borrower-default classification CSV'}</strong>, not a{' '}
+              {pendingCsvRoute.attemptedTarget === 'credit' ? 'borrower-default CSV (needs binary 0/1 target column such as default)' : 'stock-price CSV (needs Date + asset price columns)'}.
+            </div>
+            <div style={{ fontSize: '0.62rem', color: '#475569' }}>
+              {pendingCsvRoute.detectedType === 'price_series'
+                ? 'Open this file directly in #6 Portfolio Optimization or #8 VaR/CVaR Risk Stress — or download a sample borrower CSV to test #9 Credit Scoring.'
+                : 'Open this file directly in #9 Credit Scoring — or download a sample stock-price CSV.'}
+            </div>
+          </div>
+          <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
+            {pendingCsvRoute.detectedType === 'price_series' ? (
+              <>
+                <button type="button" className="lab-btn lab-btn-primary" style={{ fontSize: '0.63rem', padding: '4px 10px' }} onClick={() => routeUploadedCsv('portfolio')}>
+                  → Use in #6 Portfolio
+                </button>
+                <button type="button" className="lab-btn lab-btn-secondary" style={{ fontSize: '0.63rem', padding: '4px 10px' }} onClick={() => routeUploadedCsv('risk')}>
+                  → Use in #8 Risk (VaR/CVaR)
+                </button>
+                <button type="button" className="lab-btn lab-btn-secondary" style={{ fontSize: '0.63rem', padding: '4px 10px' }} onClick={() => downloadFile('sample_borrowers.csv', SAMPLE_BORROWER_CSV, 'text/csv')}>
+                  Download Sample Borrower CSV
+                </button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="lab-btn lab-btn-primary" style={{ fontSize: '0.63rem', padding: '4px 10px' }} onClick={() => routeUploadedCsv('credit')}>
+                  → Use in #9 Credit Scoring
+                </button>
+                <button type="button" className="lab-btn lab-btn-secondary" style={{ fontSize: '0.63rem', padding: '4px 10px' }} onClick={() => downloadFile('sample_prices.csv', SAMPLE_PRICES_CSV, 'text/csv')}>
+                  Download Sample Price CSV
+                </button>
+              </>
+            )}
+            <button type="button" className="lab-btn lab-btn-secondary" style={{ fontSize: '0.62rem', padding: '4px 8px' }} onClick={() => setPendingCsvRoute(null)}>
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
       {errorMsg && (
-        <div style={{ padding: '7px 12px', borderRadius: '5px', background: '#fffbeb', border: '1px solid rgba(245,158,11,0.35)', fontSize: '0.68rem', color: '#b45309' }}>
-          Fallback notice: {errorMsg}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', padding: '7px 12px', borderRadius: '5px', background: '#fffbeb', border: '1px solid #fcd34d', fontSize: '0.68rem', color: '#b45309' }}>
+          <span>Notice: {errorMsg}</span>
+          <button type="button" style={{ background: 'none', border: 'none', color: '#b45309', fontWeight: 700, cursor: 'pointer', padding: '0 4px' }} onClick={() => setErrorMsg('')}>×</button>
         </div>
       )}
 
@@ -1019,13 +1223,63 @@ export default function TrackBMarketsTab({ session, onReportData }) {
             <button type="button" className="lab-btn lab-btn-primary" style={{ width: '100%' }} disabled={busy} onClick={() => execute(runRiskLab, runRiskInBrowser, setRkData, rkParams, 'risk')}>
               {busy ? 'Simulating…' : 'Run Stress & Tail Risk Analysis'}
             </button>
-            <label className="lab-btn lab-btn-secondary" style={{ width: '100%', fontSize: '0.66rem', cursor: 'pointer' }}>
-              Upload Returns/Price CSV
-              <input type="file" accept=".csv" hidden onChange={(e) => handleCsvUpload(e.target.files?.[0], 'risk')} />
-            </label>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <label className="lab-btn lab-btn-secondary" style={{ flex: 1, fontSize: '0.64rem', cursor: 'pointer' }}>
+                Upload Price CSV
+                <input type="file" accept=".csv,.tsv,.txt" hidden onChange={(e) => { handleCsvUpload(e.target.files?.[0], 'risk'); e.target.value = ''; }} />
+              </label>
+              <button type="button" className="lab-btn lab-btn-secondary" style={{ fontSize: '0.64rem', padding: '5px 8px' }} onClick={() => downloadFile('sample_prices.csv', SAMPLE_PRICES_CSV, 'text/csv')}>
+                Sample
+              </button>
+            </div>
+            {riskUploadMeta && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '5px 8px', background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '4px', fontSize: '0.61rem', fontFamily: 'var(--lab-font-mono)', color: '#1d4ed8' }}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={riskUploadMeta.fileName}>
+                  CSV: {riskUploadMeta.fileName}
+                </span>
+                <button
+                  type="button"
+                  style={{ background: 'none', border: 'none', color: '#b91c1c', fontWeight: 700, cursor: 'pointer', padding: 0, flexShrink: 0 }}
+                  onClick={() => {
+                    setRiskUploadMeta(null);
+                    setErrorMsg('');
+                    const next = { ...rkParams, custom_csv: null };
+                    setRkParams(next);
+                    execute(runRiskLab, runRiskInBrowser, setRkData, next, 'risk');
+                  }}
+                >
+                  Reset
+                </button>
+              </div>
+            )}
             {renderRunMeta('risk')}
           </aside>
           <div className="fin-mod-canvas">
+          {riskUploadMeta && rkData.data_provenance === 'USER UPLOADED CSV' && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', padding: '9px 13px', background: '#eff6ff', border: '1px solid #93c5fd', borderLeft: '3px solid #1d4ed8', borderRadius: '5px', fontSize: '0.66rem', color: '#0f172a' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 12px', fontFamily: 'var(--lab-font-mono)' }}>
+                <span style={{ padding: '1px 7px', borderRadius: '10px', background: '#ffffff', border: '1px solid #93c5fd', color: '#1d4ed8', fontWeight: 700, fontSize: '0.58rem' }}>
+                  CUSTOM PRICE CSV ACTIVE
+                </span>
+                <strong>{riskUploadMeta.fileName}</strong>
+                <span style={{ color: '#475569' }}>#{riskUploadMeta.hash}</span>
+              </div>
+              <button
+                type="button"
+                className="lab-btn lab-btn-secondary"
+                style={{ fontSize: '0.61rem', padding: '3px 9px', color: '#b91c1c', borderColor: '#fecaca', background: '#fef2f2' }}
+                onClick={() => {
+                  setRiskUploadMeta(null);
+                  setErrorMsg('');
+                  const next = { ...rkParams, custom_csv: null };
+                  setRkParams(next);
+                  execute(runRiskLab, runRiskInBrowser, setRkData, next, 'risk');
+                }}
+              >
+                Reset to Preset
+              </button>
+            </div>
+          )}
           <SolverProvenanceBanner
             title={`Module #8 · Risk Management (VaR / CVaR) Provenance · ${rkData.scenario?.name || ''}`}
             data={rkData}
@@ -1101,13 +1355,66 @@ export default function TrackBMarketsTab({ session, onReportData }) {
             <button type="button" className="lab-btn lab-btn-primary" style={{ width: '100%' }} disabled={busy} onClick={() => execute(runCreditLab, runCreditInBrowser, setCrData, crParams, 'credit')}>
               {busy ? 'Computing…' : 'Run GCI + QSVM + Loan QUBO'}
             </button>
-            <label className="lab-btn lab-btn-secondary" style={{ width: '100%', fontSize: '0.66rem', cursor: 'pointer' }}>
-              Upload Borrower CSV
-              <input type="file" accept=".csv" hidden onChange={(e) => handleCsvUpload(e.target.files?.[0], 'credit')} />
-            </label>
+            <div style={{ display: 'flex', gap: '6px' }}>
+              <label className="lab-btn lab-btn-secondary" style={{ flex: 1, fontSize: '0.64rem', cursor: 'pointer' }}>
+                Upload Borrower CSV
+                <input type="file" accept=".csv,.tsv,.txt" hidden onChange={(e) => { handleCsvUpload(e.target.files?.[0], 'credit'); e.target.value = ''; }} />
+              </label>
+              <button type="button" className="lab-btn lab-btn-secondary" style={{ fontSize: '0.64rem', padding: '5px 8px' }} onClick={() => downloadFile('sample_borrowers.csv', SAMPLE_BORROWER_CSV, 'text/csv')}>
+                Sample
+              </button>
+            </div>
+            {creditUploadMeta && (
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '5px 8px', background: '#eff6ff', border: '1px solid #93c5fd', borderRadius: '4px', fontSize: '0.61rem', fontFamily: 'var(--lab-font-mono)', color: '#1d4ed8' }}>
+                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={creditUploadMeta.fileName}>
+                  CSV: {creditUploadMeta.fileName}
+                </span>
+                <button
+                  type="button"
+                  style={{ background: 'none', border: 'none', color: '#b91c1c', fontWeight: 700, cursor: 'pointer', padding: 0, flexShrink: 0 }}
+                  onClick={() => {
+                    setCreditUploadMeta(null);
+                    setErrorMsg('');
+                    const next = { ...crParams, custom_csv: null, p_zeros: [0.15, 0.25] };
+                    setCrParams(next);
+                    execute(runCreditLab, runCreditInBrowser, setCrData, next, 'credit');
+                  }}
+                >
+                  Reset
+                </button>
+              </div>
+            )}
             {renderRunMeta('credit')}
           </aside>
           <div className="fin-mod-canvas">
+          {creditUploadMeta && crData.scoring_data_provenance === 'USER UPLOADED CSV' && (
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px', padding: '9px 13px', background: '#eff6ff', border: '1px solid #93c5fd', borderLeft: '3px solid #1d4ed8', borderRadius: '5px', fontSize: '0.66rem', color: '#0f172a' }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 12px', fontFamily: 'var(--lab-font-mono)' }}>
+                <span style={{ padding: '1px 7px', borderRadius: '10px', background: '#ffffff', border: '1px solid #93c5fd', color: '#1d4ed8', fontWeight: 700, fontSize: '0.58rem' }}>
+                  CUSTOM BORROWER CSV ACTIVE
+                </span>
+                <strong>{creditUploadMeta.fileName}</strong>
+                <span style={{ color: '#475569' }}>#{creditUploadMeta.hash}</span>
+                <span style={{ color: '#334155' }}>Rows: <strong>{crData.dataset_stats?.n_rows ?? ((crData.dataset_stats?.n_train || 0) + (crData.dataset_stats?.n_test || 0))}</strong> (train {crData.dataset_stats?.n_train} / test {crData.dataset_stats?.n_test})</span>
+                <span style={{ color: '#334155' }}>Target: <strong>{crData.dataset_stats?.target_col || 'default'}</strong> ({((crData.dataset_stats?.default_rate || 0) * 100).toFixed(1)}% default)</span>
+                <span style={{ color: '#334155' }}>Features: <strong>{(crData.features || []).join(', ')}</strong></span>
+              </div>
+              <button
+                type="button"
+                className="lab-btn lab-btn-secondary"
+                style={{ fontSize: '0.61rem', padding: '3px 9px', color: '#b91c1c', borderColor: '#fecaca', background: '#fef2f2' }}
+                onClick={() => {
+                  setCreditUploadMeta(null);
+                  setErrorMsg('');
+                  const next = { ...crParams, custom_csv: null, p_zeros: [0.15, 0.25] };
+                  setCrParams(next);
+                  execute(runCreditLab, runCreditInBrowser, setCrData, next, 'credit');
+                }}
+              >
+                Reset to Preset
+              </button>
+            </div>
+          )}
 
           <div className="lab-kpi-grid">
             <MetricKpiCard label="GCI Expected Loss (Lin / Exact)" value={`${crData.gci_credit_risk.expected_loss_linear_approx} / ${crData.gci_credit_risk.expected_loss_exact_gci}`} subtext={`Classical MC: ${crData.gci_credit_risk.expected_loss_mc}`} highlight="cyan" />
@@ -1175,6 +1482,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                 <span className="lab-card-title">Borrower Default Classifiers (Same Split)</span>
                 <ProvenanceBadge label={crData.scoring_data_provenance} />
               </div>
+              <div className="fin-table-wrap">
               <table className="lab-table">
                 <thead><tr><th>Model</th><th>ROC</th><th>PR</th><th>Acc</th><th>F1</th><th>FPR</th><th>TP/FP/TN/FN</th></tr></thead>
                 <tbody>
@@ -1191,6 +1499,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
 
             <div className="lab-card">
@@ -1198,6 +1507,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                 <span className="lab-card-title">Loan-Book Pricing QUBO Candidates</span>
                 <ProvenanceBadge label="CLASSICAL + QUBO" />
               </div>
+              <div className="fin-table-wrap">
               <table className="lab-table">
                 <thead><tr><th>Loans</th><th>Net Margin</th><th>RWA</th><th>EL</th><th>Feas</th></tr></thead>
                 <tbody>
@@ -1212,6 +1522,7 @@ export default function TrackBMarketsTab({ session, onReportData }) {
                   ))}
                 </tbody>
               </table>
+              </div>
             </div>
           </div>
           </div>

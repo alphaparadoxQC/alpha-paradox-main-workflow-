@@ -1,6 +1,18 @@
 import React from 'react';
 import { calculateFciEnergy } from '../../../quantum-engine/labs/chemistry-engine';
 
+function downloadCsv(filename, headers, rows) {
+  const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const csv = [headers.map(esc).join(','), ...rows.map((r) => r.map(esc).join(','))].join('\n');
+  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 /**
  * Light-theme scientific bottom output panel tabs for the Molecular Workbench.
  */
@@ -114,11 +126,21 @@ export default function ChemistryOutputTabs({
                       </>
                     )}
               </span>
-              {backendSimMeta ? (
-                <span className="chem-ide-pill live">{backendSimMeta.solver_mode === 'QISKIT_NATURE_VQE_STATEVECTOR' ? 'Qiskit Nature · VQE' : 'Exact Eigensolver'}</span>
-              ) : (
-                <span className="chem-ide-pill fallback">Estimate</span>
-              )}
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <button
+                  type="button"
+                  className="chem-ide-btn xs"
+                  disabled={!vqePts.length}
+                  onClick={() => downloadCsv('vqe_convergence.csv', ['iteration', 'energy_ha', 'error_mha', 'within_chem_acc'], vqePts.map((p, i) => [p.iteration ?? i + 1, p.energy, p.error_mHa ?? '', p.withinChemicalAccuracy ?? '']))}
+                >
+                  Download CSV
+                </button>
+                {backendSimMeta ? (
+                  <span className="chem-ide-pill live">{backendSimMeta.solver_mode === 'QISKIT_NATURE_VQE_STATEVECTOR' ? 'Qiskit Nature · VQE' : 'Exact Eigensolver'}</span>
+                ) : (
+                  <span className="chem-ide-pill fallback">Estimate</span>
+                )}
+              </div>
             </div>
 
             <div style={{ background: '#ffffff', border: '1px solid var(--ide-border)', borderRadius: '4px', padding: '8px 10px' }}>
@@ -315,7 +337,16 @@ export default function ChemistryOutputTabs({
 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                   <div style={{ background: '#f8fafc', border: '1px solid var(--ide-border)', borderRadius: '4px', padding: '8px 10px' }}>
-                    <div style={{ color: '#0f172a', fontWeight: 600, fontSize: '11px', marginBottom: '4px' }}>Eigenvalues (Ha)</div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                      <span style={{ color: '#0f172a', fontWeight: 600, fontSize: '11px' }}>Eigenvalues (Ha)</span>
+                      <button
+                        type="button"
+                        className="chem-ide-btn xs"
+                        onClick={() => downloadCsv('hamiltonian_eigenvalues.csv', ['state', 'energy_ha'], (backendSimMeta.eigenvalues_total || []).map((ev, i) => [`E${i}`, ev]))}
+                      >
+                        Download CSV
+                      </button>
+                    </div>
                     <table className="chem-ide-table">
                       <tbody>
                         {(backendSimMeta.eigenvalues_total || []).slice(0, 6).map((ev, i) => (
@@ -372,6 +403,9 @@ export default function ChemistryOutputTabs({
                         : 'Force-Field (Offline)'}
                   </span>
                 )}
+                <button type="button" className="chem-ide-btn xs" disabled={!relaxResult?.steps?.length} onClick={() => downloadCsv('geometry_opt_trajectory.csv', ['step', 'energy_ha', 'delta_e_kcal', 'grad_norm'], (relaxResult?.steps || []).map((s) => [s.step, s.energy_ha, ((s.energy_ha - relaxResult.initial_energy_ha) * 627.509).toFixed(4), s.grad_norm]))}>
+                  Download CSV
+                </button>
                 <button type="button" className="chem-ide-btn primary xs" disabled={relaxBusy} onClick={onRunRelax}>
                   {relaxBusy ? 'Optimizing…' : 'Optimize Geometry'}
                 </button>
@@ -488,6 +522,14 @@ export default function ChemistryOutputTabs({
               <span className="chem-ide-mono" style={{ color: '#334155', whiteSpace: 'nowrap' }}>Bond R = {bondLength.toFixed(2)} Å</span>
               <input type="range" min={0.4} max={3.0} step={0.02} className="chem-ide-slider" value={bondLength} onChange={(e) => onBondLengthChange(parseFloat(e.target.value))} />
               <span className="chem-ide-mono" style={{ color: '#475569', whiteSpace: 'nowrap' }}>ω_e: {vibFreq?.vibrationalFreq_cm1 ?? '—'} cm⁻¹</span>
+              <button
+                type="button"
+                className="chem-ide-btn xs"
+                disabled={!pesData.length}
+                onClick={() => downloadCsv('pes_scan.csv', ['R_angstrom', 'hf_energy_ha', 'fci_energy_ha'], pesData.map((p) => [p.R, p.hfEnergy ?? '', p.fciEnergy]))}
+              >
+                Download CSV
+              </button>
             </div>
           </div>
         )}
@@ -520,6 +562,9 @@ export default function ChemistryOutputTabs({
                         : 'FF Hessian (Offline)'}
                   </span>
                 )}
+                <button type="button" className="chem-ide-btn xs" disabled={!freqResult?.modes?.length} onClick={() => downloadCsv('ir_modes.csv', ['mode', 'freq_cm1', 'scaled_freq_cm1', 'ir_intensity_proxy', 'imaginary'], (freqResult?.modes || []).map((m) => [m.mode, m.freq_cm1, m.scaled_freq_cm1, m.ir_intensity_proxy, m.is_imaginary]))}>
+                  Download CSV
+                </button>
                 <button type="button" className={`chem-ide-btn xs ${isVibPlaying ? 'active' : ''}`} disabled={!freqResult?.modes?.length} onClick={onToggleVibPlay}>
                   {isVibPlaying ? 'Pause' : 'Animate'}
                 </button>
@@ -629,6 +674,16 @@ export default function ChemistryOutputTabs({
                   <div className="chem-ide-mono" style={{ fontSize: '13.5px', fontWeight: 700, color: c }}>{v}</div>
                 </div>
               ))}
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+              <button
+                type="button"
+                className="chem-ide-btn xs"
+                disabled={!displayPauli.length}
+                onClick={() => downloadCsv('pauli_terms.csv', ['pauli', 'coeff'], displayPauli.map((t) => [t.pauli, t.coeff]))}
+              >
+                Download CSV
+              </button>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '5px' }}>
               {displayPauli.slice(0, 24).map((t, idx) => (

@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import '../../../styles/chem-flagship.css';
+import HpFolding3DTab from './HpFolding3DTab';
+import DockingQDockOptTab from './DockingQDockOptTab';
+import DmetQmmmTab from './DmetQmmmTab';
 import TrackAChemistryTab from './TrackAChemistryTab';
 import TrackBPharmaTab from './TrackBPharmaTab';
 import TrackBDockingTab from './TrackBDockingTab';
@@ -10,7 +14,7 @@ import PennyLaneNewChemTab from './PennyLaneNewChemTab';
 import { CHEM_BIO_TABS } from './chemBioTabs';
 
 export default function ChemBioWorkbench({ activeTab = null, onTabChange = null, hideTabBar = false }) {
-  const [internalTab, setInternalTab] = useState('track_a');
+  const [internalTab, setInternalTab] = useState('hp_folding_3d');
   const tab = activeTab ?? internalTab;
   const setTab = (next) => {
     if (onTabChange) onTabChange(next);
@@ -22,23 +26,23 @@ export default function ChemBioWorkbench({ activeTab = null, onTabChange = null,
       {!hideTabBar && (
         <div
           style={{
-            padding: '8px 10px',
-            background: '#0a0d12',
-            border: '1px solid #1e2633',
-            borderRadius: '5px',
+            padding: '9px 12px',
+            background: '#f8fafc',
+            border: '1px solid #d8e0ea',
+            borderRadius: '6px',
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
             <div>
-              <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#e6ecf5' }}>
-                Quantum Chemistry, Pharma &amp; Bio-Simulation Suite (Phases 1–4 + PennyLane New)
+              <div style={{ fontSize: '0.86rem', fontWeight: 700, color: '#0f172a' }}>
+                Quantum Chemistry, Pharma &amp; Bio-Simulation Suite (Phases 1–4 + Flagship Folding / QDockOpt / DMET-QM/MM)
               </div>
-              <div style={{ fontSize: '0.68rem', color: '#8b98ad', marginTop: '2px' }}>
-                Dual-mode execution with verified local <code>qiskit_nature 0.8.0</code> + <code>PySCF</code> benchmarks, zero-RDKit <code>.smi</code>/<code>.fasta</code>/<code>.pdb</code>/<code>.fcidump</code>/<code>.csv</code> parsing, and offline browser fallbacks.
+              <div style={{ fontSize: '0.68rem', color: '#475569', marginTop: '2px' }}>
+                Dual-mode execution with verified local <code>qiskit_nature 0.8.0</code> + <code>PySCF</code> benchmarks, ENCCS HP-QAOA, QDockOpt Ro5/PAINS, DMET-CAS/QM-MM, and offline browser fallbacks.
               </div>
             </div>
-            <span style={{ fontSize: '0.6rem', color: '#8b98ad', border: '1px solid #1e2633', borderRadius: '3px', padding: '2px 7px', fontFamily: 'var(--ide-mono)' }}>
-              Apache-2.0 · qiskit-nature, PySCF &amp; PennyLaneAI/qml
+            <span style={{ fontSize: '0.6rem', color: '#475569', border: '1px solid #cbd5e1', background: '#ffffff', borderRadius: '3px', padding: '2px 7px', fontFamily: 'var(--ide-mono)' }}>
+              Apache-2.0 / MIT / CC0 · PySCF, qiskit-nature, ENCCS, QDockOpt
             </span>
           </div>
 
@@ -58,6 +62,9 @@ export default function ChemBioWorkbench({ activeTab = null, onTabChange = null,
         </div>
       )}
 
+      {tab === 'hp_folding_3d' && <HpFolding3DTab />}
+      {tab === 'docking_qdockopt' && <DockingQDockOptTab />}
+      {tab === 'dmet_qmmm' && <DmetQmmmTab />}
       {tab === 'track_a' && <TrackAChemistryTab />}
       {tab === 'track_b' && <TrackBPharmaTab />}
       {tab === 'track_b_dock' && <TrackBDockingTab />}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import MetricKpiCard from '../common/MetricKpiCard';
 import { useCircuitStore } from '../../../stores/circuitStore';
@@ -24,6 +24,7 @@ export default function TrackCAlliedTab() {
   const [mod, setMod] = useState('insurance');
   const [busy, setBusy] = useState(false);
   const [lastRunInfo, setLastRunInfo] = useState({});
+  const autoSyncedRef = useRef({});
 
   const [insP, setInsP] = useState({ lambda_freq: 2.4, pareto_alpha: 2.2, attachment: 4.0, limit: 6.0 });
   const [insD, setInsD] = useState(() => runInsuranceInBrowser());
@@ -62,6 +63,26 @@ export default function TrackCAlliedTab() {
   };
 
   const active = mod === 'insurance' ? insD : mod === 'supply_chain' ? scD : macD;
+
+  useEffect(() => {
+    if (autoSyncedRef.current[mod]) return;
+    autoSyncedRef.current[mod] = true;
+    const sync = async () => {
+      try {
+        let res = null;
+        if (mod === 'insurance') res = await runInsuranceLab(insP);
+        else if (mod === 'supply_chain') res = await runSupplyChainLab(scP);
+        else if (mod === 'macro') res = await runMacroLab(macP);
+        if (!res || res.browser_fallback) return;
+        if (mod === 'insurance') setInsD(res);
+        else if (mod === 'supply_chain') setScD(res);
+        else if (mod === 'macro') setMacD(res);
+        setLastRunInfo((prev) => ({ ...prev, [mod]: { ts: new Date().toLocaleTimeString(), ms: 0, fallback: false } }));
+      } catch { /* stay offline */ }
+    };
+    sync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mod]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>

@@ -131,7 +131,17 @@ async function postFinanceApi(path, body, timeoutMs = 10000) {
       });
       const ct = (resp.headers.get('content-type') || '').toLowerCase();
       if (ct.includes('text/html')) continue;
-      if (!resp.ok) continue;
+      if (!resp.ok) {
+        if (resp.status >= 400 && resp.status < 500) {
+          let detail = `Backend rejected request (HTTP ${resp.status}).`;
+          try {
+            const errJson = await resp.json();
+            if (errJson?.detail) detail = String(errJson.detail);
+          } catch { /* ignore */ }
+          return { _apiError: detail, _status: resp.status };
+        }
+        continue;
+      }
       const data = await resp.json();
       if (data && typeof data === 'object') {
         return { ...data, browser_fallback: false, backend_mode: 'FASTAPI SCIENTIFIC BACKEND' };
@@ -1354,11 +1364,426 @@ export function runRiskInBrowser(params = {}) {
 // ---------------------------------------------------------------------------
 // Module #9: Credit Scoring & Loan Portfolio Pricing (Offline JS — GCI + QSVM + QUBO)
 // ---------------------------------------------------------------------------
+function splitCsvLine(line, sep) {
+  const out = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+      else inQuotes = !inQuotes;
+    } else if (ch === sep && !inQuotes) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
+}
+
+export function parseBorrowerCsvJS(csvText) {
+  const lines = String(csvText || '').trim().split(/\r?\n/).filter((l) => l.trim().length > 0);
+  if (lines.length < 5) throw new Error('Borrower CSV needs a header row and at least 4 data rows.');
+  const headerLine = lines[0];
+  const sep = (headerLine.match(/\t/g)?.length || 0) > (headerLine.match(/,/g)?.length || 0)
+    ? '\t'
+    : (headerLine.match(/;/g)?.length || 0) > (headerLine.match(/,/g)?.length || 0)
+      ? ';'
+      : ',';
+  const headers = splitCsvLine(headerLine, sep).map((h) => h.replace(/^["']|["']$/g, '').trim());
+  if (headers.length < 2) throw new Error('Borrower CSV needs at least 2 columns (features + target).');
+
+  const rows = lines.slice(1).map((l) => splitCsvLine(l, sep).map((v) => v.replace(/^["']|["']$/g, '').trim()));
+  const colLookup = headers.map((h) => h.toLowerCase());
+  const targetCandidates = [
+    'default', 'is_default', 'defaulted', 'bad_loan', 'charged_off',
+    'loan_status', 'target', 'label', 'status', 'y',
+  ];
+  let targetIdx = -1;
+  for (const cand of targetCandidates) {
+    const idx = colLookup.indexOf(cand);
+    if (idx >= 0) { targetIdx = idx; break; }
+  }
+  if (targetIdx < 0) {
+    for (let j = headers.length - 1; j >= 0; j--) {
+      const uniq = new Set(rows.map((r) => (r[j] || '').toLowerCase()).filter(Boolean));
+      if (uniq.size === 2) { targetIdx = j; break; }
+    }
+  }
+  if (targetIdx < 0) targetIdx = headers.length - 1;
+
+  const posWords = new Set(['1', '1.0', 'true', 'yes', 'y', 'default', 'defaulted', 'bad', 'charged off', 'charged_off', 'late', 'delinquent']);
+  const negWords = new Set(['0', '0.0', 'false', 'no', 'n', 'paid', 'fully paid', 'fully_paid', 'good', 'current', 'ok', 'approved']);
+  const parseTarget = (val) => {
+    const s = String(val ?? '').trim().toLowerCase();
+    if (!s) return NaN;
+    if (posWords.has(s)) return 1;
+    if (negWords.has(s)) return 0;
+    const num = Number(s.replace(/[$,%\s]/g, ''));
+    return Number.isFinite(num) ? (num > 0 ? 1 : 0) : NaN;
+  };
+  const parseNum = (val) => {
+    const s = String(val ?? '').replace(/[$,%\s]/g, '');
+    if (!s) return NaN;
+    const num = Number(s);
+    return Number.isFinite(num) ? num : NaN;
+  };
+
+  const idTokens = ['id', 'name', 'email', 'phone', 'date', 'time', 'uuid', 'code', 'account', 'borrower'];
+  const featCols = [];
+  for (let j = 0; j < headers.length; j++) {
+    if (j === targetIdx) continue;
+    const cname = headers[j].toLowerCase();
+    if (idTokens.some((tok) => tok === cname || cname.endsWith(`_${tok}`) || cname.startsWith(`${tok}_`))) continue;
+    const vals = rows.map((r) => parseNum(r[j]));
+    const valid = vals.filter((v) => Number.isFinite(v));
+    if (valid.length / Math.max(1, rows.length) >= 0.5 && new Set(valid).size > 1) {
+      featCols.push({ name: headers[j], idx: j });
+    }
+  }
+  if (featCols.length === 0) {
+    throw new Error(`No numeric feature columns detected in borrower CSV (target column: "${headers[targetIdx]}").`);
+  }
+  const picked = featCols.slice(0, 4);
+
+  const rawY = [];
+  const rawX = [];
+  let droppedRows = 0;
+  for (const r of rows) {
+    const yv = parseTarget(r[targetIdx]);
+    const xv = picked.map((c) => parseNum(r[c.idx]));
+    if (!Number.isFinite(yv) || !xv.some((v) => Number.isFinite(v))) {
+      droppedRows++;
+      continue;
+    }
+    rawY.push(yv);
+    rawX.push(xv);
+  }
+  if (rawY.length < 4) throw new Error(`Only ${rawY.length} usable borrower rows after cleaning (need ≥4).`);
+  const nPos = rawY.filter((v) => v === 1).length;
+  if (nPos === 0 || nPos === rawY.length) {
+    throw new Error(`Target column "${headers[targetIdx]}" has only one class; need both 0 (paid) and 1 (default).`);
+  }
+
+  let filledCells = 0;
+  const medians = picked.map((_, j) => {
+    const vals = rawX.map((row) => row[j]).filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+    return vals.length ? vals[Math.floor(vals.length / 2)] : 0;
+  });
+  const X = rawX.map((row) => row.map((v, j) => {
+    if (Number.isFinite(v)) return v;
+    filledCells++;
+    return medians[j];
+  }));
+
+  return {
+    X,
+    y: rawY,
+    features: picked.map((c) => c.name),
+    targetCol: headers[targetIdx],
+    defaultRate: nPos / rawY.length,
+    filledCells,
+    droppedRows,
+  };
+}
+
+function sigmoid(z) {
+  const c = Math.max(-20, Math.min(20, z));
+  return 1 / (1 + Math.exp(-c));
+}
+
+function zzFeatureStateJS(angles, reps = 2) {
+  const n = Math.min(4, Math.max(1, angles.length));
+  const dim = 1 << n;
+  const re = new Float64Array(dim);
+  const im = new Float64Array(dim);
+  re[0] = 1;
+  const applyH = () => {
+    const s = 1 / Math.SQRT2;
+    for (let q = 0; q < n; q++) {
+      const bit = 1 << q;
+      for (let i = 0; i < dim; i++) {
+        if ((i & bit) !== 0) continue;
+        const j = i | bit;
+        const r0 = re[i]; const i0 = im[i];
+        const r1 = re[j]; const i1 = im[j];
+        re[i] = (r0 + r1) * s; im[i] = (i0 + i1) * s;
+        re[j] = (r0 - r1) * s; im[j] = (i0 - i1) * s;
+      }
+    }
+  };
+  for (let rep = 0; rep < reps; rep++) {
+    applyH();
+    for (let state = 0; state < dim; state++) {
+      let phase = 0;
+      for (let q = 0; q < n; q++) {
+        const xq = angles[q];
+        const bq = (state >> q) & 1;
+        phase += bq ? -2 * xq : 0;
+        for (let r = q + 1; r < n; r++) {
+          const br = (state >> r) & 1;
+          const sign = bq === br ? 1 : -1;
+          phase += sign * (Math.PI - xq) * (Math.PI - angles[r]);
+        }
+      }
+      const c = Math.cos(phase); const sn = Math.sin(phase);
+      const nr = re[state] * c - im[state] * sn;
+      const ni = re[state] * sn + im[state] * c;
+      re[state] = nr; im[state] = ni;
+    }
+  }
+  return { re, im };
+}
+
+function stateOverlapSq(s1, s2) {
+  let rr = 0; let ii = 0;
+  for (let i = 0; i < s1.re.length; i++) {
+    rr += s1.re[i] * s2.re[i] + s1.im[i] * s2.im[i];
+    ii += s1.re[i] * s2.im[i] - s1.im[i] * s2.re[i];
+  }
+  return rr * rr + ii * ii;
+}
+
+function trainKernelLogitJS(Ktr, yTr, Kte, lr = 0.25, epochs = 180, reg = 0.04) {
+  const n = Ktr.length;
+  const alpha = new Float64Array(n);
+  let bias = 0;
+  const nPos = Math.max(1, yTr.reduce((a, b) => a + b, 0));
+  const nNeg = Math.max(1, n - nPos);
+  const wPos = n / (2 * nPos);
+  const wNeg = n / (2 * nNeg);
+  for (let ep = 0; ep < epochs; ep++) {
+    const grad = new Float64Array(n);
+    let gBias = 0;
+    for (let i = 0; i < n; i++) {
+      let z = bias;
+      for (let j = 0; j < n; j++) z += alpha[j] * Ktr[i][j];
+      const w = yTr[i] === 1 ? wPos : wNeg;
+      const diff = (sigmoid(z) - yTr[i]) * w;
+      grad[i] = diff;
+      gBias += diff;
+    }
+    for (let j = 0; j < n; j++) {
+      let ka = 0;
+      for (let i = 0; i < n; i++) ka += Ktr[i][j] * grad[i];
+      alpha[j] -= (lr / n) * (ka + reg * alpha[j]);
+    }
+    bias -= (lr / n) * gBias;
+  }
+  return Kte.map((row) => {
+    let z = bias;
+    for (let j = 0; j < n; j++) z += alpha[j] * row[j];
+    return sigmoid(z);
+  });
+}
+
+function trainLinearLogitJS(Xtr, yTr, Xte, lr = 0.2, epochs = 260, reg = 0.02) {
+  const n = Xtr.length; const d = Xtr[0].length;
+  const w = new Float64Array(d);
+  let b = 0;
+  const nPos = Math.max(1, yTr.reduce((a, y) => a + y, 0));
+  const nNeg = Math.max(1, n - nPos);
+  const wp = n / (2 * nPos); const wn = n / (2 * nNeg);
+  for (let ep = 0; ep < epochs; ep++) {
+    const gw = new Float64Array(d); let gb = 0;
+    for (let i = 0; i < n; i++) {
+      let z = b;
+      for (let j = 0; j < d; j++) z += w[j] * Xtr[i][j];
+      const diff = (sigmoid(z) - yTr[i]) * (yTr[i] === 1 ? wp : wn);
+      for (let j = 0; j < d; j++) gw[j] += diff * Xtr[i][j];
+      gb += diff;
+    }
+    for (let j = 0; j < d; j++) w[j] -= (lr / n) * (gw[j] + reg * w[j]);
+    b -= (lr / n) * gb;
+  }
+  return Xte.map((row) => {
+    let z = b;
+    for (let j = 0; j < d; j++) z += w[j] * row[j];
+    return sigmoid(z);
+  });
+}
+
+function trainStumpEnsembleJS(Xtr, yTr, Xte, nTrees = 24, seed = 42) {
+  const rng = makeRng(seed + 17);
+  const n = Xtr.length; const d = Xtr[0].length;
+  const stumps = [];
+  for (let t = 0; t < nTrees; t++) {
+    const idxs = Array.from({ length: n }, () => Math.floor(rng.rand() * n));
+    let bestErr = Infinity; let bestF = 0; let bestThr = 0; let bestPol = 1;
+    let bestPLeft = 0.5; let bestPRight = 0.5;
+    for (let f = 0; f < d; f++) {
+      const vals = idxs.map((i) => Xtr[i][f]).sort((a, b) => a - b);
+      for (let q = 1; q <= 5; q++) {
+        const thr = vals[Math.min(vals.length - 1, Math.floor((q / 6) * vals.length))];
+        let lPos = 0; let lTot = 0; let rPos = 0; let rTot = 0;
+        for (const i of idxs) {
+          if (Xtr[i][f] <= thr) { lTot++; lPos += yTr[i]; }
+          else { rTot++; rPos += yTr[i]; }
+        }
+        const pL = lTot ? lPos / lTot : 0.5;
+        const pR = rTot ? rPos / rTot : 0.5;
+        const gini = (lTot * (2 * pL * (1 - pL)) + rTot * (2 * pR * (1 - pR))) / Math.max(1, n);
+        if (gini < bestErr) {
+          bestErr = gini; bestF = f; bestThr = thr; bestPol = pR >= pL ? 1 : -1;
+          bestPLeft = pL; bestPRight = pR;
+        }
+      }
+    }
+    stumps.push({ f: bestF, thr: bestThr, pol: bestPol, pL: bestPLeft, pR: bestPRight });
+  }
+  return Xte.map((row) => {
+    const s = stumps.reduce((acc, st) => acc + (row[st.f] <= st.thr ? st.pL : st.pR), 0);
+    return Math.min(0.99, Math.max(0.01, s / Math.max(1, stumps.length)));
+  });
+}
+
+function metricsPackJS(yTrue, probs, threshold = 0.5) {
+  const n = yTrue.length;
+  let tp = 0; let fp = 0; let tn = 0; let fn = 0; let brier = 0;
+  for (let i = 0; i < n; i++) {
+    const p = probs[i];
+    const pred = p >= threshold ? 1 : 0;
+    if (yTrue[i] === 1 && pred === 1) tp++;
+    else if (yTrue[i] === 0 && pred === 1) fp++;
+    else if (yTrue[i] === 0 && pred === 0) tn++;
+    else fn++;
+    brier += (p - yTrue[i]) ** 2;
+  }
+  const acc = (tp + tn) / Math.max(1, n);
+  const prec = tp / Math.max(1, tp + fp);
+  const rec = tp / Math.max(1, tp + fn);
+  const fpr = fp / Math.max(1, fp + tn);
+  const f1 = (prec + rec) > 0 ? (2 * prec * rec) / (prec + rec) : 0;
+  const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => probs[b] - probs[a]);
+  const nPos = Math.max(1, yTrue.reduce((a, b) => a + b, 0));
+  const nNeg = Math.max(1, n - nPos);
+  const roc = [{ fpr: 0, tpr: 0 }];
+  let cp = 0; let cn = 0; let auc = 0; let prevFpr = 0; let prevTpr = 0; let ap = 0;
+  for (const idx of order) {
+    if (yTrue[idx] === 1) { cp++; ap += cp / (cp + cn); }
+    else cn++;
+    const f = cn / nNeg; const t = cp / nPos;
+    auc += (f - prevFpr) * (t + prevTpr) * 0.5;
+    prevFpr = f; prevTpr = t;
+    roc.push({ fpr: Number(f.toFixed(4)), tpr: Number(t.toFixed(4)) });
+  }
+  const prAuc = Math.min(1, Math.max(0, ap / nPos));
+  return {
+    roc_auc: Number(Math.min(1, Math.max(0, auc)).toFixed(4)),
+    pr_auc: Number(prAuc.toFixed(4)),
+    f1: Number(f1.toFixed(4)),
+    accuracy: Number(acc.toFixed(4)),
+    precision: Number(prec.toFixed(4)),
+    recall: Number(rec.toFixed(4)),
+    fpr: Number(fpr.toFixed(4)),
+    brier: Number((brier / Math.max(1, n)).toFixed(4)),
+    threshold_used: threshold,
+    confusion_matrix: { tp, fp, tn, fn },
+    roc_curve: roc,
+  };
+}
+
 export function runCreditInBrowser(params = {}) {
-  const { threshold = 0.5, p_zeros = [0.15, 0.25], rhos = [0.10, 0.05], lgd = [1, 2], alpha = 0.05, capital_cap = 10.5, el_budget = 0.65, seed = 42 } = params;
+  const {
+    threshold = 0.5,
+    p_zeros = [0.15, 0.25],
+    rhos = [0.10, 0.05],
+    lgd = [1, 2],
+    alpha = 0.05,
+    capital_cap = 10.5,
+    el_budget = 0.65,
+    seed = 42,
+    custom_csv = null,
+  } = params;
+
+  const baseCredit = FINANCE_PRESETS.verified_benchmarks.credit_default;
+  let scoringProv = 'BENCHMARK SYNTHETIC';
+  let features = baseCredit.features;
+  let datasetStats = baseCredit.dataset_stats;
+  let models = baseCredit.models;
+  let effPZeros = Array.isArray(p_zeros) && p_zeros.length ? p_zeros : [0.15, 0.25];
+
+  if (custom_csv && custom_csv.trim()) {
+    const parsed = parseBorrowerCsvJS(custom_csv);
+    scoringProv = 'USER UPLOADED CSV';
+    features = parsed.features;
+    const rngSplit = makeRng(seed);
+    const nAll = parsed.y.length;
+    const allIdx = Array.from({ length: nAll }, (_, i) => i);
+    for (let i = nAll - 1; i > 0; i--) {
+      const j = Math.floor(rngSplit.rand() * (i + 1));
+      const tmp = allIdx[i]; allIdx[i] = allIdx[j]; allIdx[j] = tmp;
+    }
+    const capped = allIdx.slice(0, Math.min(84, nAll));
+    const nPosCap = capped.filter((i) => parsed.y[i] === 1).length;
+    let trIdx; let teIdx;
+    if (nPosCap >= 2 && capped.length - nPosCap >= 2) {
+      const posIdx = capped.filter((i) => parsed.y[i] === 1);
+      const negIdx = capped.filter((i) => parsed.y[i] === 0);
+      const pTe = Math.max(1, Math.round(posIdx.length * 0.3));
+      const nTe = Math.max(1, Math.round(negIdx.length * 0.3));
+      teIdx = [...posIdx.slice(0, pTe), ...negIdx.slice(0, nTe)];
+      trIdx = [...posIdx.slice(pTe), ...negIdx.slice(nTe)];
+    } else {
+      const cut = Math.max(2, Math.floor(capped.length * 0.7));
+      trIdx = capped.slice(0, cut);
+      teIdx = capped.slice(cut);
+    }
+    const d = parsed.features.length;
+    const mean = new Array(d).fill(0);
+    const std = new Array(d).fill(0);
+    for (const i of trIdx) for (let j = 0; j < d; j++) mean[j] += parsed.X[i][j];
+    for (let j = 0; j < d; j++) mean[j] /= Math.max(1, trIdx.length);
+    for (const i of trIdx) for (let j = 0; j < d; j++) std[j] += (parsed.X[i][j] - mean[j]) ** 2;
+    for (let j = 0; j < d; j++) std[j] = Math.sqrt(std[j] / Math.max(1, trIdx.length)) || 1;
+    const scaleRow = (row) => row.map((v, j) => (v - mean[j]) / std[j]);
+    const Xtr = trIdx.map((i) => scaleRow(parsed.X[i]));
+    const Xte = teIdx.map((i) => scaleRow(parsed.X[i]));
+    const yTr = trIdx.map((i) => parsed.y[i]);
+    const yTe = teIdx.map((i) => parsed.y[i]);
+
+    const toAng = (row) => row.map((v) => Math.max(0.05, Math.min(Math.PI - 0.05, ((v + 2.5) / 5.0) * Math.PI)));
+    const trStates = Xtr.map((r) => zzFeatureStateJS(toAng(r), 2));
+    const teStates = Xte.map((r) => zzFeatureStateJS(toAng(r), 2));
+    const KtrQ = trStates.map((s1) => trStates.map((s2) => stateOverlapSq(s1, s2)));
+    const KteQ = teStates.map((s1) => trStates.map((s2) => stateOverlapSq(s1, s2)));
+    const qsvmProbs = trainKernelLogitJS(KtrQ, yTr, KteQ, 0.35, 160, 0.03);
+
+    const gamma = 1 / Math.max(1, d);
+    const rbf = (a, b) => Math.exp(-gamma * a.reduce((acc, v, j) => acc + (v - b[j]) ** 2, 0));
+    const KtrR = Xtr.map((a) => Xtr.map((b) => rbf(a, b)));
+    const KteR = Xte.map((a) => Xtr.map((b) => rbf(a, b)));
+    const rbfProbs = trainKernelLogitJS(KtrR, yTr, KteR, 0.35, 160, 0.03);
+    const lrProbs = trainLinearLogitJS(Xtr, yTr, Xte, 0.25, 240, 0.02);
+    const rfProbs = trainStumpEnsembleJS(Xtr, yTr, Xte, 24, seed);
+
+    models = [
+      { name: '4-Qubit ZZ-QSVM', provenance: 'QUANTUM (SIMULATED) · Statevector (noiseless)', ...metricsPackJS(yTe, qsvmProbs, threshold) },
+      { name: 'Logistic Regression', provenance: 'CLASSICAL', ...metricsPackJS(yTe, lrProbs, threshold) },
+      { name: 'Classical RBF-SVM', provenance: 'CLASSICAL', ...metricsPackJS(yTe, rbfProbs, threshold) },
+      { name: 'Random Forest', provenance: 'CLASSICAL', ...metricsPackJS(yTe, rfProbs, threshold) },
+    ];
+    datasetStats = {
+      n_rows: parsed.y.length,
+      n_train: trIdx.length,
+      n_test: teIdx.length,
+      default_rate: Number(parsed.defaultRate.toFixed(3)),
+      target_col: parsed.targetCol,
+      filled_cells: parsed.filledCells,
+      dropped_rows: parsed.droppedRows,
+    };
+    effPZeros = [
+      Number(Math.min(0.80, Math.max(0.02, parsed.defaultRate * 0.72)).toFixed(3)),
+      Number(Math.min(0.90, Math.max(0.04, parsed.defaultRate * 1.28)).toFixed(3)),
+    ];
+  }
+
   // Exact GCI model (09_credit_risk_analysis.ipynb)
-  const K = Math.min(p_zeros.length, rhos.length, lgd.length, 4);
-  const p0s = p_zeros.slice(0, K); const rs = rhos.slice(0, K); const lgds = lgd.slice(0, K);
+  const K = Math.min(effPZeros.length, rhos.length, lgd.length, 4);
+  const p0s = effPZeros.slice(0, K); const rs = rhos.slice(0, K); const lgds = lgd.slice(0, K);
   const nZ = 2; const zMax = 2.0;
   const zVals = [-2, -2 / 3, 2 / 3, 2];
   const pzRaw = zVals.map((z) => normPdf(z));
@@ -1440,8 +1865,6 @@ export function runCreditInBrowser(params = {}) {
   }
   rows.sort((a, b) => b.score - a.score);
 
-  // Reuse verified QSVM vs Classical borrower scoring metrics from finance-presets.js (re-thresholded if offline)
-  const baseCredit = FINANCE_PRESETS.verified_benchmarks.credit_default;
   const gciQasm = [
     'OPENQASM 2.0;', 'include "qelib1.inc";', `qreg q[${nZ + K}];`, `creg c[${nZ + K}];`,
     ...Array.from({ length: nZ }, (_, z) => `h q[${z}];`),
@@ -1454,11 +1877,11 @@ export function runCreditInBrowser(params = {}) {
     module: 'credit_scoring_loan_pricing',
     backend_mode: 'BROWSER FALLBACK (OFFLINE)',
     browser_fallback: true,
-    scoring_data_provenance: 'BENCHMARK SYNTHETIC',
-    features: baseCredit.features,
-    dataset_stats: baseCredit.dataset_stats,
+    scoring_data_provenance: scoringProv,
+    features,
+    dataset_stats: datasetStats,
     threshold,
-    models: baseCredit.models,
+    models,
     gci_credit_risk: {
       n_z: nZ, z_max: zMax, alpha, p_zeros: p0s, rhos: rs, lgd: lgds, slopes, offsets,
       expected_loss_linear_approx: Number(elLin.toFixed(4)),
@@ -1490,21 +1913,35 @@ export function runCreditInBrowser(params = {}) {
 // ---------------------------------------------------------------------------
 export async function runPortfolioLab(params) {
   const remote = await postFinanceApi('/api/finance/track-b/portfolio', params);
+  if (remote?._apiError) throw new Error(remote._apiError);
   return remote || runPortfolioInBrowser(params);
 }
 
 export async function runDerivativesLab(params) {
   const remote = await postFinanceApi('/api/finance/track-b/derivatives', params);
+  if (remote?._apiError) throw new Error(remote._apiError);
   return remote || runDerivativesInBrowser(params);
 }
 
 export async function runRiskLab(params) {
   const remote = await postFinanceApi('/api/finance/track-b/risk', params);
+  if (remote?._apiError) throw new Error(remote._apiError);
   return remote || runRiskInBrowser(params);
 }
 
 export async function runCreditLab(params) {
   const remote = await postFinanceApi('/api/finance/track-b/credit', params);
+  if (remote?._apiError) {
+    // If backend rejected custom_csv due to formatting edge case, try our resilient JS parser before throwing
+    if (params?.custom_csv) {
+      try {
+        return { ...runCreditInBrowser(params), api_notice: remote._apiError };
+      } catch (jsErr) {
+        throw new Error(remote._apiError || jsErr.message);
+      }
+    }
+    throw new Error(remote._apiError);
+  }
   return remote || runCreditInBrowser(params);
 }
 

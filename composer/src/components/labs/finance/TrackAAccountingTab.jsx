@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import MetricKpiCard from '../common/MetricKpiCard';
 import { useCircuitStore } from '../../../stores/circuitStore';
@@ -32,6 +32,7 @@ export default function TrackAAccountingTab() {
   const [mod, setMod] = useState('audit');
   const [busy, setBusy] = useState(false);
   const [lastRunInfo, setLastRunInfo] = useState({});
+  const autoSyncedRef = useRef({});
 
   const [auditP, setAuditP] = useState({ anomaly_rate: 0.14, threshold: 0.5, pennylane_dataset: '' });
   const [auditD, setAuditD] = useState(() => runAuditInBrowser());
@@ -76,6 +77,30 @@ export default function TrackAAccountingTab() {
   };
 
   const active = mod === 'audit' ? auditD : mod === 'capex' ? capD : mod === 'wc' ? wcD : mod === 'tax' ? taxD : almD;
+
+  useEffect(() => {
+    if (autoSyncedRef.current[mod]) return;
+    autoSyncedRef.current[mod] = true;
+    const sync = async () => {
+      try {
+        let res = null;
+        if (mod === 'audit') res = await runAuditLab(auditP);
+        else if (mod === 'capex') res = await runCapitalBudgetingLab(capP);
+        else if (mod === 'wc') res = await runWorkingCapitalLab(wcP);
+        else if (mod === 'tax') res = await runTaxTransferLab(taxP);
+        else if (mod === 'alm') res = await runAlmLab(almP);
+        if (!res || res.browser_fallback) return;
+        if (mod === 'audit') setAuditD(res);
+        else if (mod === 'capex') setCapD(res);
+        else if (mod === 'wc') setWcD(res);
+        else if (mod === 'tax') setTaxD(res);
+        else if (mod === 'alm') setAlmD(res);
+        setLastRunInfo((prev) => ({ ...prev, [mod]: { ts: new Date().toLocaleTimeString(), ms: 0, fallback: false } }));
+      } catch { /* stay offline */ }
+    };
+    sync();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mod]);
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 }}>

@@ -38,6 +38,26 @@ from chem_pennylane_new import (
     run_vibronic_dynamics_lab,
     run_xas_rixs_lab,
 )
+from chem_flagship_engine import (
+    get_dmet_job_status,
+    get_runtime_capabilities,
+    run_dmet_qmmm_lab,
+    run_hp_folding_qaoa_lab,
+    run_openmm_mm_check,
+    run_qdockopt_screen_lab,
+    run_vina_docking_lab,
+    submit_fe_porphyrin_job,
+)
+from chem_custom_jobs import (
+    build_peptide_backbone_pdb,
+    delete_bio_job,
+    execute_bio_job,
+    fetch_pdb_preset_or_rcsb,
+    get_bio_job,
+    list_bio_jobs,
+    save_draft_bio_job,
+    validate_bio_entity,
+)
 def _load_surfaces_module():
     try:
         import chem_bio_surfaces
@@ -231,6 +251,73 @@ class RelaxGeometryRequest(BaseModel):
     charge: Optional[int] = Field(default=None)
     spin: Optional[int] = Field(default=None)
     max_steps: int = Field(default=15, ge=2, le=40)
+
+
+class HpFoldingQaoaRequest(BaseModel):
+    sequence: str = Field(default="HPPHPH")
+    p_layers: int = Field(default=2, ge=1, le=4)
+    mixer_type: str = Field(default="xy_mixer")
+    init_method: str = Field(default="annealing")
+    annealing_schedule: str = Field(default="linear")
+    shots: int = Field(default=0, ge=0, le=50000)
+    lambda_vec: Optional[list] = Field(default=None)
+    seed: int = Field(default=42)
+    encoding_mode: str = Field(default="compact_turn")
+
+
+class VinaDockingRequest(BaseModel):
+    ligand_smiles: str = Field(default="CC(=O)Oc1ccccc1C(=O)O")
+    receptor_pdbqt: Optional[str] = Field(default=None)
+    ligand_pdbqt: Optional[str] = Field(default=None)
+    center: Optional[list] = Field(default=None)
+    box_size: Optional[list] = Field(default=None)
+    exhaustiveness: int = Field(default=4, ge=1, le=16)
+    n_poses: int = Field(default=5, ge=1, le=10)
+    use_bundled_1hsg: bool = Field(default=True)
+
+
+class FePorphyrinSubmitRequest(BaseModel):
+    basis: str = Field(default="cc-pvdz")
+    active_electrons: int = Field(default=8, ge=4, le=12)
+    active_orbitals: int = Field(default=11, ge=4, le=12)
+
+
+class ValidateEntityRequest(BaseModel):
+    type: str = Field(default="protein")
+    value: str = Field(default="")
+    file_text: Optional[str] = Field(default=None)
+    file_name: Optional[str] = Field(default=None)
+    copies: int = Field(default=1, ge=1, le=12)
+
+
+class BioJobPayloadRequest(BaseModel):
+    job_id: Optional[str] = Field(default=None)
+    title: str = Field(default="Untitled Quantum Job")
+    module: str = Field(default="hp_folding_3d")
+    entities: list = Field(default_factory=list)
+    params: dict = Field(default_factory=dict)
+
+
+class QDockOptScreenRequest(BaseModel):
+    docking_system: str = Field(default="DP_6QB_8SKH")
+    use_flexible_epsilon: bool = Field(default=True)
+    use_dc_terms: bool = Field(default=False)
+    p_layers: int = Field(default=2, ge=1, le=4)
+    shots: int = Field(default=0, ge=0, le=50000)
+    select_k: int = Field(default=2, ge=1, le=5)
+    keep_pains: bool = Field(default=False)
+    alpha_affinity: float = Field(default=1.0, ge=0.0, le=5.0)
+    lambda_drug: float = Field(default=0.6, ge=0.0, le=5.0)
+    lambda_div: float = Field(default=0.45, ge=0.0, le=5.0)
+    lambda_card: float = Field(default=2.8, ge=0.5, le=10.0)
+    seed: int = Field(default=42)
+
+
+class DmetQmmmRequest(BaseModel):
+    system: str = Field(default="fe_porphyrin")
+    active_electrons: Optional[int] = Field(default=None)
+    active_orbitals: Optional[int] = Field(default=None)
+    embedding_mode: str = Field(default="electrostatic")
 
 
 @router.get("/presets")
@@ -571,3 +658,164 @@ def post_relax_geometry(req: RelaxGeometryRequest):
         )
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/capabilities")
+def get_chem_capabilities():
+    return get_runtime_capabilities()
+
+
+@router.post("/hp-folding-qaoa")
+def post_hp_folding_qaoa(req: HpFoldingQaoaRequest):
+    try:
+        return run_hp_folding_qaoa_lab(
+            sequence=req.sequence,
+            p_layers=req.p_layers,
+            mixer_type=req.mixer_type,
+            init_method=req.init_method,
+            annealing_schedule=req.annealing_schedule,
+            shots=req.shots,
+            lambda_vec=req.lambda_vec,
+            seed=req.seed,
+            encoding_mode=req.encoding_mode,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/docking/vina")
+def post_vina_docking(req: VinaDockingRequest):
+    try:
+        return run_vina_docking_lab(
+            ligand_smiles=req.ligand_smiles,
+            receptor_pdbqt=req.receptor_pdbqt,
+            ligand_pdbqt=req.ligand_pdbqt,
+            center=req.center,
+            box_size=req.box_size,
+            exhaustiveness=req.exhaustiveness,
+            n_poses=req.n_poses,
+            use_bundled_1hsg=req.use_bundled_1hsg,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/dmet/fe-porphyrin/submit")
+def post_fe_porphyrin_submit(req: FePorphyrinSubmitRequest):
+    try:
+        return submit_fe_porphyrin_job(
+            basis=req.basis,
+            active_electrons=req.active_electrons,
+            active_orbitals=req.active_orbitals,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/dmet/jobs/{job_id}")
+def get_fe_porphyrin_job(job_id: str):
+    rec = get_dmet_job_status(job_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"DMET job '{job_id}' not found.")
+    return rec
+
+
+@router.post("/dmet/openmm-check")
+def post_openmm_check():
+    try:
+        return run_openmm_mm_check()
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/qdockopt-screen")
+def post_qdockopt_screen(req: QDockOptScreenRequest):
+    try:
+        return run_qdockopt_screen_lab(
+            docking_system=req.docking_system,
+            use_flexible_epsilon=req.use_flexible_epsilon,
+            use_dc_terms=req.use_dc_terms,
+            p_layers=req.p_layers,
+            shots=req.shots,
+            select_k=req.select_k,
+            keep_pains=req.keep_pains,
+            alpha_affinity=req.alpha_affinity,
+            lambda_drug=req.lambda_drug,
+            lambda_div=req.lambda_div,
+            lambda_card=req.lambda_card,
+            seed=req.seed,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.post("/dmet-qmmm")
+def post_dmet_qmmm(req: DmetQmmmRequest):
+    try:
+        return run_dmet_qmmm_lab(
+            system=req.system,
+            active_electrons=req.active_electrons,
+            active_orbitals=req.active_orbitals,
+            embedding_mode=req.embedding_mode,
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+class BackbonePdbRequest(BaseModel):
+    sequence: str = Field(default="HHPPHH")
+    label: str = Field(default="CUSTOM")
+    copies: int = Field(default=1, ge=1, le=4)
+
+
+@router.post("/jobs/generate-backbone")
+def post_generate_backbone(req: BackbonePdbRequest):
+    try:
+        pdb_txt, ss_meta = build_peptide_backbone_pdb(req.sequence, label=req.label, copies=req.copies)
+        return {"pdb": pdb_txt, "ss_meta": ss_meta}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/pdb/{pdb_id}")
+def get_pdb_structure(pdb_id: str):
+    try:
+        return fetch_pdb_preset_or_rcsb(pdb_id)
+    except Exception as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.post("/jobs/validate-entity")
+def post_validate_entity(req: ValidateEntityRequest):
+    return validate_bio_entity(req.model_dump())
+
+
+@router.get("/jobs")
+def get_bio_jobs(module: Optional[str] = None, status: Optional[str] = None):
+    return {"jobs": list_bio_jobs(module=module, status=status)}
+
+
+@router.post("/jobs/draft")
+def post_save_draft_job(req: BioJobPayloadRequest):
+    return save_draft_bio_job(req.model_dump())
+
+
+@router.post("/jobs/run")
+def post_run_bio_job(req: BioJobPayloadRequest):
+    return execute_bio_job(req.model_dump())
+
+
+@router.get("/jobs/{job_id}")
+def get_single_bio_job(job_id: str):
+    rec = get_bio_job(job_id)
+    if rec is None:
+        raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found.")
+    return rec
+
+
+@router.delete("/jobs/{job_id}")
+def remove_bio_job(job_id: str):
+    ok = delete_bio_job(job_id)
+    if not ok:
+        raise HTTPException(status_code=404, detail=f"Job '{job_id}' not found.")
+    return {"deleted": True, "job_id": job_id}

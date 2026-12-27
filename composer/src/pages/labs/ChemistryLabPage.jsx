@@ -679,7 +679,8 @@ export default function ChemistryLabPage({ session }) {
       id: `custom-${Date.now().toString(36)}`,
       name: `${mol.name || formula} (edited)`,
       formula,
-      electronCount: totalZ,
+      electronCount: Math.max(0, totalZ - netCharge),
+      charge: netCharge,
       atoms: newAtoms.map((a) => ({ ...a, radius: a.element === 'H' ? 6 : 10, color: PERIODIC_MAP[a.element]?.color || '#64748b' })),
       bonds: [],
       bondOrders: [],
@@ -898,7 +899,16 @@ export default function ChemistryLabPage({ session }) {
       </div>
 
       {suiteTab !== 'core_vqe' ? (
-        <div className="chem-ide-embedded-tracks" style={{ padding: '14px 18px 36px', maxWidth: '1440px', width: '100%', margin: '0 auto', boxSizing: 'border-box' }}>
+        <div
+          className="chem-ide-embedded-tracks"
+          style={{
+            padding: '12px 16px 36px',
+            maxWidth: '1480px',
+            width: '100%',
+            margin: '0 auto',
+            boxSizing: 'border-box',
+          }}
+        >
           <ChemBioWorkbench activeTab={suiteTab} onTabChange={setSuiteTab} hideTabBar />
         </div>
       ) : (
@@ -947,7 +957,21 @@ export default function ChemistryLabPage({ session }) {
               <button type="button" className="chem-ide-btn xs" onClick={() => triggerDownload(`${mol.formula || 'molecule'}.qasm`, exportVqeCircuitToQasm(mol.id || 'custom', ansatz, bondLength))}>
                 QASM
               </button>
-              <button type="button" className="chem-ide-btn xs" onClick={() => triggerDownload(`${mol.formula || 'molecule'}_results.json`, JSON.stringify({ molecule: mol.formula, basisSet, backendSimMeta, orbitalsData, freqResult }, null, 2), 'application/json')}>
+              <button type="button" className="chem-ide-btn xs" onClick={() => triggerDownload(`${String(mol.id || 'molecule').replace(/[^a-zA-Z0-9_-]/g, '_')}_results.json`, JSON.stringify({
+                molecule: mol.formula,
+                id: mol.id,
+                atom_count: displayAtoms.length,
+                explicit_hydrogens: displayAtoms.filter((a) => String(a.element || '').toUpperCase() === 'H').length,
+                electron_count: orbitalsData?.total_electrons ?? backendSimMeta?.total_electrons ?? activeSpaceInfo.totalElectrons,
+                charge: netCharge,
+                basisSet: displayBasisLabel,
+                activeSpace: activeCasNotation,
+                activeQubits,
+                provenance: backendSimMeta || (orbitalsData && !orbitalsData.browser_fallback) ? 'FASTAPI SCIENTIFIC BACKEND' : 'BROWSER FALLBACK (OFFLINE)',
+                backendSimMeta,
+                orbitalsData,
+                freqResult,
+              }, null, 2), 'application/json')}>
                 JSON
               </button>
             </div>
@@ -1651,7 +1675,11 @@ export default function ChemistryLabPage({ session }) {
         molecule={mol}
         bondLength={bondLength}
         workflowResult={workflowResult}
-        config={{ basisSet, solvent, casElectrons, casOrbitals, qubitTapering, fermionMapper, ansatz, optimizer, hardwareBackend }}
+        backendSimMeta={backendSimMeta}
+        orbitalsData={orbitalsData}
+        activeQubits={activeQubits}
+        activeAtoms={displayAtoms}
+        config={{ basisSet, solvent, casElectrons, casOrbitals, charge: netCharge, multiplicity: spinMultiplicity, qubitTapering, fermionMapper, ansatz, optimizer, hardwareBackend }}
       />
       <PeriodicTableWorkbench
         isOpen={periodicWorkbenchOpen}
